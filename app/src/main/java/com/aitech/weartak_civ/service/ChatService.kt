@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.text.format.DateFormat
 import android.util.Log
 import com.aitech.weartak_civ.R
+import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.Utils.startForegroundServiceCompat
 import com.aitech.weartak_civ.Utils.stopForegroundServiceCompat
 import com.aitech.weartak_civ.cot.ChatMessage
@@ -26,12 +27,17 @@ import com.aitech.weartak_civ.cot.CotMessageParser
 import com.aitech.weartak_civ.cot.ChatInboxMerge
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.events.TakChatEvent
+import com.aitech.weartak_civ.integration.plugin.DurableChatIngress
+import com.aitech.weartak_civ.integration.plugin.DurableIngressJournal
 import com.aitech.weartak_civ.presentation.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -41,16 +47,20 @@ class ChatService : Service() {
     private lateinit var dataRepository: DataRepository
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val chatRoomMap = LinkedHashMap<String, ChatRoom>() // in memory "inbox" roomId → ChatRoom
+    private val durableOperations = Mutex()
+    internal var durableIngressProvider: (() -> DurableChatIngress?)? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
         private val TAG = "WearTAK-${ChatService::class.java.simpleName}"
         private const val CHAT_SERVICE_NOTIFICATION_ID = 101
+        private const val DURABLE_REPLAY_BATCH_SIZE = 50
         val isRunning : AtomicBoolean = AtomicBoolean(false)
         @Volatile private var _instance: ChatService? = null
         fun getInstance(): ChatService? = _instance
-        fun markRoomReadStatic(id: String) { _instance?.markRoomRead(id) }
+        suspend fun markRoomReadStatic(id: String) { _instance?.markRoomRead(id) }
+        internal fun onDurableChatCommitted() { _instance?.scheduleDurableReplay(notify = true) }
     }
 
     override fun onCreate() {
@@ -67,6 +77,7 @@ class ChatService : Service() {
         purgeSensitiveEnrollments()
         com.aitech.weartak_civ.command.SensitiveEnrollment.purgeNotifications(this)
         openConversation(ChatDestinations.allRooms(getString(R.string.chat_all_rooms)))
+        scheduleDurableReplay(notify = false)
 
         startSendChatReplyCollector()
         startAutomatedChatCollector()
@@ -198,7 +209,18 @@ class ChatService : Service() {
 
     // update the inbox
     @Subscribe(threadMode = ThreadMode.ASYNC)
-    fun onTakChat(event: TakChatEvent) = synchronized(chatRoomMap) {
+    fun onTakChat(event: TakChatEvent) {
+        synchronized(chatRoomMap) {
+            mergeTakChat(event, notify = true, restoreReadState = false)
+        }
+    }
+
+    private fun mergeTakChat(
+        event: TakChatEvent,
+        notify: Boolean,
+        restoreReadState: Boolean,
+        publish: Boolean = true,
+    ): Boolean {
         // Direct TAK ingestion supplies parsed rooms; legacy sources still supply raw XML only.
         val incomingRooms = event.parsedRooms ?: CotMessageParser.parseChatRooms(
             event.rawXml,
@@ -221,24 +243,67 @@ class ChatService : Service() {
             if (ChatInboxMerge.addedMessages(existing, incoming).any { it.uid != MainActivity.device_uid }) {
                 hasNewIncomingMessage = true
             }
-            chatRoomMap[incoming.uid] = ChatInboxMerge.merge(existing, incoming)
+            val merged = ChatInboxMerge.merge(existing, incoming)
+            chatRoomMap[incoming.uid] = if (restoreReadState) {
+                val lastClosed = maxOf(merged.timeLastClosed, incoming.timeLastClosed)
+                merged.copy(
+                    timeLastClosed = lastClosed,
+                    newMessagesPresent = merged.messageList.any { it.timeReceived > lastClosed },
+                )
+            } else merged
         }
 
-        // 3) Sort & publish once
+        if (publish) publishChatChanges(notify && hasNewIncomingMessage)
+        return hasNewIncomingMessage
+    }
+
+    private fun publishChatChanges(notify: Boolean) {
         val sortedInbox = getInbox()
-
-        // 4) Notify the data layer (updates per‐room booleans correctly)
         publishInboxToRepo()
-
-        if (hasNewIncomingMessage) {
+        if (notify) {
             runCatching {
                 com.aitech.weartak_civ.Utils.vibrateWatch(vibDurationMs = 150L, numberOfVibes = 2, timeBtwnVibesMs = 120L)
             }.onFailure { Log.w(TAG, "Chat vibration failed", it) }
         }
-
-        // 5) (Optional) log for debugging
         logChatRooms(sortedInbox)
     }
+
+    private fun durableIngressOrNull(): DurableChatIngress? {
+        durableIngressProvider?.let { return it() }
+        val app = application as? WearTakApplication ?: return null
+        if (!getDatabasePath(DurableIngressJournal.DATABASE_NAME).exists()) return null
+        return app.durableChatIngress
+    }
+
+    private fun scheduleDurableReplay(notify: Boolean) {
+        serviceScope.launch {
+            try {
+                durableIngressOrNull()?.let { replayDurableChat(it, notify) }
+            } catch (error: android.database.sqlite.SQLiteException) {
+                Log.e(TAG, "Durable chat replay failed", error)
+            } catch (error: IllegalStateException) {
+                Log.e(TAG, "Durable chat replay failed", error)
+            }
+        }
+    }
+
+    internal suspend fun replayDurableChat(ingress: DurableChatIngress, notify: Boolean = false) =
+        withContext(Dispatchers.IO) {
+            durableOperations.withLock {
+                val events = ingress.replay()
+                var hasNew = false
+                events.chunked(DURABLE_REPLAY_BATCH_SIZE).forEach { batch ->
+                    synchronized(chatRoomMap) {
+                        batch.forEach {
+                            hasNew = mergeTakChat(it, notify = false, restoreReadState = true, publish = false) || hasNew
+                        }
+                    }
+                }
+                synchronized(chatRoomMap) {
+                    publishChatChanges(notify && hasNew)
+                }
+            }
+        }
 
     private fun publishInboxToRepo() {
         val list = getInbox()
@@ -309,33 +374,51 @@ class ChatService : Service() {
      * @param roomId the UID of the room to delete
      * @return true if the room existed and was removed, false otherwise
      */
-    fun deleteChatRoom(roomId: String): Boolean = synchronized(chatRoomMap) {
-        val existed = chatRoomMap.remove(roomId) != null
-        if (existed) {
-            Log.d(TAG, "Deleted chat room: $roomId")
-            // TODO: notify your UI or repository that the inbox changed
+    suspend fun deleteChatRoom(roomId: String): Boolean = withContext(Dispatchers.IO) {
+        durableOperations.withLock {
+            durableIngressOrNull()?.discardRoom(roomId)
+            synchronized(chatRoomMap) {
+                val existed = chatRoomMap.remove(roomId) != null
+                if (existed) {
+                    Log.d(TAG, "Deleted chat room: $roomId")
+                    // TODO: notify your UI or repository that the inbox changed
+                }
+                existed
+            }
         }
-        existed
     }
 
     /**
-     * Clears out every chat room and message from memory.
+     * Clears the inbox and durable chat content while retaining receipt tombstones.
      */
-    fun clearAllChatRooms() = synchronized(chatRoomMap) {
-        chatRoomMap.clear()
-        Log.d(TAG, "Cleared all chat rooms")
-        // TODO: notify UI / repo of full wipe
+    suspend fun clearAllChatRooms() = withContext(Dispatchers.IO) {
+        durableOperations.withLock {
+            durableIngressOrNull()?.discardAll()
+            synchronized(chatRoomMap) {
+                chatRoomMap.clear()
+                Log.d(TAG, "Cleared all chat rooms")
+                // TODO: notify UI / repo of full wipe
+            }
+        }
     }
 
     /**
      * Call this when the user opens a room to mark everything up to now as “read.”
      */
-    fun markRoomRead(roomId: String) = synchronized(chatRoomMap) {
-        chatRoomMap[roomId]?.let { room ->
-            chatRoomMap[roomId] = room.copy(
-                timeLastClosed = System.currentTimeMillis(),
-                newMessagesPresent = false
-            )
+    suspend fun markRoomRead(roomId: String) = withContext(Dispatchers.IO) {
+        durableOperations.withLock {
+            val exists = synchronized(chatRoomMap) { roomId in chatRoomMap }
+            if (!exists) return@withLock
+            val readAt = System.currentTimeMillis()
+            durableIngressOrNull()?.markRoomRead(roomId, readAt)
+            synchronized(chatRoomMap) {
+                chatRoomMap[roomId]?.let { room ->
+                    chatRoomMap[roomId] = room.copy(
+                        timeLastClosed = readAt,
+                        newMessagesPresent = room.messageList.any { it.timeReceived > readAt },
+                    )
+                }
+            }
         }
     }
 }
