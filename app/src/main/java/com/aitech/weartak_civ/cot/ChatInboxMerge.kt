@@ -5,14 +5,17 @@ object ChatInboxMerge {
         val sender: String,
         val id: String?,
         val time: Long?,
-        val text: String?
+        val text: String?,
+        val durableReceiptId: String?,
     )
 
     private fun key(message: ChatMessage): MessageKey {
-        val id = message.messageId?.takeIf { it.isNotBlank() }
+        val durableReceiptId = message.durableReceiptId?.takeIf { it.isNotBlank() }
+        val id = if (durableReceiptId == null) message.messageId?.takeIf { it.isNotBlank() } else null
         return MessageKey(message.uid, id,
-            if (id == null) message.timeReceived else null,
-            if (id == null) message.message else null)
+            if (id == null && durableReceiptId == null) message.timeReceived else null,
+            if (id == null && durableReceiptId == null) message.message else null,
+            durableReceiptId)
     }
 
     fun addedMessages(existing: ChatRoom?, incoming: ChatRoom): List<ChatMessage> {

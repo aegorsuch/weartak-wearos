@@ -11,6 +11,7 @@ import com.aitech.weartak_civ.cot.ChatRoom
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.service.ChatService
 import com.aitech.weartak_civ.events.TakChatEvent
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -153,7 +154,7 @@ class ChatPickerFlowTest {
         assertEquals(listOf("alice", "team"), repo.chatRoomsFlow.value.map { it.uid })
     }
 
-    @Test fun markingRoomReadDoesNotMutatePreviouslyPublishedRoom() {
+    @Test fun markingRoomReadDoesNotMutatePreviouslyPublishedRoom() = runBlocking {
         MainActivity.device_uid = "watch"
         MainActivity.versionNumber = "test"
         val repo = DataRepository(RuntimeEnvironment.getApplication())

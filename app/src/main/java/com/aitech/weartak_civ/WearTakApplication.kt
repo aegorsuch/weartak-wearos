@@ -63,6 +63,15 @@ class WearTakApplication : Application() {
     private val takServerMigrationReady = CompletableDeferred<Result<Unit>>()
     private val pluginPackageChangedReceiver = PluginPackageChangedReceiver()
     internal val marketUpdateMonitor by lazy { MarketUpdateMonitor(applicationContext) }
+    internal val durableIngressJournal by lazy {
+        com.aitech.weartak_civ.integration.plugin.DurableIngressJournal(applicationContext)
+    }
+    internal val durableChatIngress by lazy {
+        com.aitech.weartak_civ.integration.plugin.DurableChatIngress(durableIngressJournal)
+    }
+    internal val durableIngressCoordinator by lazy {
+        com.aitech.weartak_civ.integration.plugin.DurableIngressCoordinator(durableChatIngress)
+    }
 
     lateinit var repo: DataRepository; private set
     private lateinit var batteryPowerObserver: BatteryPowerObserver

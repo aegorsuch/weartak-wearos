@@ -16,6 +16,7 @@ data class ChatMessage(
     val sentAtEpochMillis: Long? = null,
     val transportSenderUid: String? = null,
     val transportSenderCallsign: String? = null,
+    val durableReceiptId: String? = null,
 )
 
 data class ChatRoom(

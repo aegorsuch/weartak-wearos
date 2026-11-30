@@ -154,6 +154,28 @@ class PluginSdkTests(unittest.TestCase):
             official,
         )
 
+    def test_377_candidate_is_scoped_manual_and_does_not_change_production_pin(self):
+        ci = (ROOT / ".gitlab-ci.yml").read_text()
+        job = ci.split("\nqualify_weartak_377_plugin_sdk_linux_candidate:", 1)[1].split(
+            "\nqualify_weartak_373_plugin_sdk_windows_candidate:", 1
+        )[0]
+        self.assertIn("SDK_COMMIT=91aaf513fa8c5a364179f49171e4eb5b44e2eb84", job)
+        self.assertIn("SDK_TREE=7d9e38eefd709c5aad67c3f7d856b7c9cd526325", job)
+        self.assertIn("sh ci/build_plugin_sdk.sh --checksum-only", job)
+        self.assertIn("trap 'cp \"$PIN_BACKUP\" ci/plugin-sdk.json", job)
+        self.assertIn("candidate_only:true, publishing:false", job)
+        self.assertIn("sha256sum -c SHA256SUMS", job)
+        self.assertIn("weartak-377-sdk-candidate/", job)
+        self.assertIn("access: developer", job)
+        self.assertIn("when: on_success", job)
+        self.assertIn("when: manual", job)
+        self.assertIn("when: never", job)
+        self.assertIn('CI_MERGE_REQUEST_SOURCE_PROJECT_ID == "6739"', job)
+        self.assertIn('CI_MERGE_REQUEST_PROJECT_ID == "6739"', job)
+        self.assertNotIn("CI_MERGE_REQUEST_TARGET_PROJECT_ID", job)
+        self.assertIn('CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "aegorsuch-weartak-377-receipts"', job)
+        self.assertNotIn("release_sha256", job)
+
     def test_android_bootstrap_uses_existing_shell_tools(self):
         helper = ROOT / "ci" / "build_plugin_sdk.sh"
         shell = shutil.which("sh")
