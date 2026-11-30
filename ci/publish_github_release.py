@@ -299,7 +299,7 @@ def artifact(root):
         raise PublishError("APK does not match the production-signature verification checksum.")
     metadata = json.loads((directory / "output-metadata.json").read_text())
     elements = metadata.get("elements", [])
-    if (metadata.get("applicationId") != "com.aitech.weartak_civ"
+    if (metadata.get("applicationId") != "com.weartak.wearos"
             or metadata.get("variantName") != "release" or len(elements) != 1
             or elements[0].get("outputFile") != apk.name):
         raise PublishError("Gradle metadata must describe the single WearTAK release APK.")

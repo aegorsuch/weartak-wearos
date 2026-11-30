@@ -136,7 +136,7 @@ class PublisherTests(unittest.TestCase):
             f"{self.digest}  {self.apk.relative_to(self.root).as_posix()}\n"
         )
         self.metadata = {
-            "applicationId": "com.aitech.weartak_civ", "variantName": "release",
+            "applicationId": "com.weartak.wearos", "variantName": "release",
             "elements": [{
                 "versionCode": 583, "versionName": "5.8.0.3", "outputFile": self.apk.name,
             }],
@@ -529,7 +529,8 @@ class PublisherTests(unittest.TestCase):
             p.artifact(self.root)
 
     def test_debug_or_wrong_output_metadata_is_rejected(self):
-        for key, value in (("applicationId", "com.aitech.weartak_civ.dev"),
+        for key, value in (("applicationId", "com.weartak.wearos.dev"),
+                           ("applicationId", "com.aitech.weartak_civ"),
                            ("variantName", "debug")):
             original = copy.deepcopy(self.metadata)
             self.metadata[key] = value

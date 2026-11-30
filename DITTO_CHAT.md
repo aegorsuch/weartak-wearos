@@ -193,7 +193,7 @@ wrist/settings and explicit Retry policy remain unchanged.
 
 An emulator-only offline UI fixture uses the same production settings page:
 `gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PweartakDittoUiDemo=true -PweartakDebugAbi=x86_64`.
-This opt-in debug package is `com.aitech.weartak_civ.ditto.diagnostics.fixture`,
+This opt-in debug package is `com.weartak.wearos.ditto.diagnostics.fixture`,
 separate from `.dev`, with a **Ditto diagnostics - SYNTHETIC** launcher entry.
 It uses a non-operational Application, no SDK instance, DataStore writes or
 authentication, and a persistent **SYNTHETIC / OFFLINE** label outside production

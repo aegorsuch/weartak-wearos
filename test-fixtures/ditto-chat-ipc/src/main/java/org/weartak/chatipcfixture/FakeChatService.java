@@ -18,7 +18,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 public final class FakeChatService extends Service {
-    private static final String HOST = "com.aitech.weartak_civ.ditto.diagnostics.fixture";
+    private static final String HOST = "com.weartak.wearos.ditto.diagnostics.fixture";
     private static final String DESCRIPTOR = "org.weartak.chatipcfixture.IFakeChat";
     private IBinder session;
     private long generation;

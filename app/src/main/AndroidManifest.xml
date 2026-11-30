@@ -516,7 +516,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:persistableMode="persistNever"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -529,7 +529,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -541,7 +541,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -553,7 +553,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -565,7 +565,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -577,7 +577,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -589,7 +589,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -616,7 +616,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -628,7 +628,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
-            android:taskAffinity="com.aitech.weartak_civ"
+            android:taskAffinity="${applicationId}"
             android:theme="@style/MainActivityTheme.Starting" />
     </application>
 

@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
+        <package android:name="com.weartak.wearos" />
+        <package android:name="com.weartak.wearos.dev" />
+        <package android:name="com.weartak.wearos.nearbyfixture" />
+        <package android:name="com.weartak.wearos.ditto.diagnostics.fixture" />
         <package android:name="com.aitech.weartak_civ" />
         <package android:name="com.aitech.weartak_civ.dev" />
         <package android:name="com.aitech.weartak_civ.nearbyfixture" />

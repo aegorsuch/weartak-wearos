@@ -43,7 +43,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.aitech.weartak_civ"
+        applicationId "com.weartak.wearos"
         minSdk 34
         targetSdk 34
         def baseVersionCode = wearBaseCode.toInteger()

@@ -113,11 +113,11 @@ does not import a client identity or private key.
    app's external files directory. For regular WearTAK:
 
    ```powershell
-   adb -s WATCH_SERIAL shell mkdir -p /sdcard/Android/data/com.aitech.weartak_civ/files/trust
-   adb -s WATCH_SERIAL push .\server-ca.pem /sdcard/Android/data/com.aitech.weartak_civ/files/trust/ca.crt
+   adb -s WATCH_SERIAL shell mkdir -p /sdcard/Android/data/com.weartak.wearos/files/trust
+   adb -s WATCH_SERIAL push .\server-ca.pem /sdcard/Android/data/com.weartak.wearos/files/trust/ca.crt
    ```
 
-   WearTAK Dev uses `com.aitech.weartak_civ.dev` instead. ADB must already be
+   WearTAK Dev uses `com.weartak.wearos.dev` instead. ADB must already be
    authorized; Knox policy may prohibit ADB or external app-file access. Such
    devices need an administrator-approved staging mechanism. No file-picker,
    Companion protocol change or automatic download/trust is required.

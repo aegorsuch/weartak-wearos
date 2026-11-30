@@ -51,7 +51,7 @@ class ChangelogTests(unittest.TestCase):
             f"{self.digest}  {self.apk.relative_to(self.root).as_posix()}\n"
         )
         (output / "output-metadata.json").write_text(json.dumps({
-            "applicationId": "com.aitech.weartak_civ", "variantName": "release",
+            "applicationId": "com.weartak.wearos", "variantName": "release",
             "elements": [{"versionCode": self.code, "versionName": self.version,
                           "outputFile": self.apk.name}],
         }))
