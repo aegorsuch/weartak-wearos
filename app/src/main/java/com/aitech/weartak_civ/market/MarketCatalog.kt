@@ -50,6 +50,10 @@ internal data class MarketCatalog(val plugins: List<MarketPlugin>)
 internal object MarketHostIdentity {
     const val PRODUCT_ID = "weartak-wearos"
     const val EDITION_ID = "civ"
+    const val LEGACY_PACKAGE = "com.aitech.weartak_civ"
+    private val renamedPackages = setOf("com.weartak.wearos", "com.weartak.wearos.dev")
+
+    fun isRenamedPackage(packageName: String): Boolean = packageName in renamedPackages
 }
 
 private data class HostVersionRange(
@@ -120,7 +124,7 @@ internal object MarketCatalogParser {
             ) {
                 throw MarketCatalogException("Catalog contains duplicate plugin identifiers.")
             }
-            return MarketCatalog(plugins)
+            return MarketCatalog(plugins.filterNot { it.hostUpdate && it.packageName != hostPackage })
         } catch (error: MarketCatalogException) {
             throw error
         } catch (error: Exception) {
@@ -176,6 +180,12 @@ internal object MarketCatalogParser {
 
         if (hostVersionRange == null) return null
         if (packageName == hostPackage) {
+            if (publisherType != MarketPublisherType.OFFICIAL || !hostUpdate) {
+                throw MarketCatalogException("Only official host updates may target WearTAK.")
+            }
+        } else if (schemaVersion == 1 && MarketHostIdentity.isRenamedPackage(hostPackage) &&
+            packageName == MarketHostIdentity.LEGACY_PACKAGE
+        ) {
             if (publisherType != MarketPublisherType.OFFICIAL || !hostUpdate) {
                 throw MarketCatalogException("Only official host updates may target WearTAK.")
             }
@@ -334,6 +344,7 @@ internal object MarketSecurityPolicy {
         installedSignerSha256: Set<String>?,
         playManagedHost: Boolean,
     ): MarketInstallState {
+        if (plugin.hostUpdate && plugin.packageName != hostPackage) return MarketInstallState.INCOMPATIBLE
         if (!hostCompatible(plugin, hostVersionCode)) return MarketInstallState.INCOMPATIBLE
         if (plugin.packageName == hostPackage && playManagedHost) {
             return MarketInstallState.PLAY_MANAGED_HOST

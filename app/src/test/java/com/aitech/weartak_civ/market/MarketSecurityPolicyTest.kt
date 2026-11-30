@@ -72,6 +72,20 @@ class MarketSecurityPolicyTest {
     }
 
     @Test
+    fun blocksHostUpdateForAnotherPackageEvenIfPresentedForInstall() {
+        val legacyHost = plugin(packageName = "com.aitech.weartak_civ", hostUpdate = true)
+        assertEquals(
+            MarketInstallState.INCOMPATIBLE,
+            MarketSecurityPolicy.installState(legacyHost, "com.weartak.wearos", 100, null, null, false),
+        )
+        val renamedHost = legacyHost.copy(packageName = "com.weartak.wearos")
+        assertEquals(
+            MarketInstallState.PLAY_MANAGED_HOST,
+            MarketSecurityPolicy.installState(renamedHost, "com.weartak.wearos", 100, 4, setOf(signer), true),
+        )
+    }
+
+    @Test
     fun uninstalledPluginRemainsInCatalogWithoutTriggeringUpdateWarning() {
         val release = plugin().copy(minHostVersionCode = 1, maxHostVersionCode = null)
         val snapshot = refreshSnapshot(listOf(release), emptyMap())
