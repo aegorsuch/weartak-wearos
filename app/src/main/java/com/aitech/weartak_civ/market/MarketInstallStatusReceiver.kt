@@ -3,6 +3,7 @@ package com.aitech.weartak_civ.market
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageInstaller
 import android.util.Log
 
@@ -64,6 +65,15 @@ class MarketInstallStatusReceiver : BroadcastReceiver() {
         const val STATUS_FAILED = "failed"
         private const val PREFERENCES = "takwerx_market_install_status"
         private const val TAG = "TakwerxMarket"
+
+        fun observeStatusChanges(context: Context, onChange: () -> Unit): AutoCloseable {
+            val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key?.endsWith(".status") == true) onChange()
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
 
         fun lastStatus(context: Context, packageName: String): Pair<String, String>? {
             val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)

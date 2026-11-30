@@ -1,5 +1,6 @@
 package com.aitech.weartak_civ.presentation
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -84,8 +86,8 @@ internal fun TakwerxMarketPage(
     var operationMessage by remember { mutableStateOf<String?>(null) }
     var operationPackage by remember { mutableStateOf<String?>(null) }
     var activePackage by remember { mutableStateOf<String?>(null) }
-    var installedRevision by remember { mutableIntStateOf(0) }
-    val displayPlugins = remember(catalog, installedRevision) {
+    val installedRevision = rememberMarketInstalledRevision(context)
+    val displayPlugins = remember(catalog, installedRevision.intValue) {
         catalog?.plugins.orEmpty().map { plugin ->
             try {
                 MarketPluginDisplay(
@@ -114,7 +116,7 @@ internal fun TakwerxMarketPage(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                installedRevision++
+                installedRevision.intValue++
                 pluginViewModel.refreshBindings()
                 pluginViewModel.refresh()
             }
@@ -128,7 +130,7 @@ internal fun TakwerxMarketPage(
             operationMessage = null
             operationPackage = plugin.packageName
             MarketInstallStatusReceiver.clearStatus(context, plugin.packageName)
-            installedRevision++
+            installedRevision.intValue++
             activePackage = plugin.packageName
             try {
                 when (val result = installer.install(plugin)) {
@@ -156,7 +158,7 @@ internal fun TakwerxMarketPage(
                 operationMessage = error.message ?: installError
             } finally {
                 activePackage = null
-                installedRevision++
+                installedRevision.intValue++
             }
         }
     }
@@ -219,6 +221,18 @@ internal fun TakwerxMarketPage(
         navController = navController,
         screenTag = "takwerx_market",
     )
+}
+
+@Composable
+internal fun rememberMarketInstalledRevision(context: Context): MutableIntState {
+    val revision = remember(context) { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val observer = MarketInstallStatusReceiver.observeStatusChanges(context) {
+            revision.intValue++
+        }
+        onDispose { observer.close() }
+    }
+    return revision
 }
 
 private data class MarketPluginDisplay(

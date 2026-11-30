@@ -1,7 +1,12 @@
 package com.aitech.weartak_civ.presentation
 
 import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,6 +14,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.aitech.weartak_civ.market.MarketInstallStatusReceiver
 import com.aitech.weartak_civ.market.MarketInstallState
 import com.aitech.weartak_civ.market.MarketPlugin
 import com.aitech.weartak_civ.market.MarketPublisherType
@@ -27,6 +34,44 @@ import org.robolectric.annotation.GraphicsMode
 class MarketPluginEntryTest {
     val compose = createComposeRule()
     @get:Rule val composeRules = org.junit.rules.RuleChain.outerRule(registerComposeTestActivity()).around(compose)
+
+    @Test
+    fun completedInstallRefreshesMarketStateWithoutAnotherTap() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val packageName = "org.example.market.test"
+        MarketInstallStatusReceiver.clearStatus(context, packageName)
+        var installed = false
+        compose.setContent {
+            val revision = rememberMarketInstalledRevision(LocalContext.current)
+            val state = remember(revision.intValue) {
+                if (installed) MarketInstallState.UP_TO_DATE else MarketInstallState.UPDATE
+            }
+            WearTAKCIVTheme {
+                MarketPluginEntry(
+                    plugin = hostPlugin(),
+                    installState = state,
+                    canStartInstall = true,
+                    installing = false,
+                    installResult = null,
+                    onInstall = {},
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Update", useUnmergedTree = true).assertIsDisplayed()
+
+        compose.runOnIdle {
+            installed = true
+            MarketInstallStatusReceiver().onReceive(
+                context,
+                Intent()
+                    .putExtra(MarketInstallStatusReceiver.EXTRA_PACKAGE_NAME, packageName)
+                    .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_SUCCESS),
+            )
+        }
+
+        compose.onNodeWithContentDescription("Up to date", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("WearTAK-WearOS").assertIsNotEnabled()
+    }
 
     @Test
     fun downloadShowsSpinnerThenInlineFailureAndRetryAction() {
