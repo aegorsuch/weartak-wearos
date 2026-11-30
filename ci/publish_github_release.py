@@ -483,7 +483,7 @@ def changelog_draft(root, state, previous, version, code):
         "appending to README Changelog. This artifact sends no notification and provides "
         "no approval UI. It never writes README or commits changes.\n"
         "\nThe Download APK link identifies this build in the single rolling release; "
-        "it stops working when a newer APK replaces it. Before approval, verify this "
+        "it may stop working if an asset is removed. Before approval, verify this "
         "asset is still published and refresh any README links labeled current APK. "
         "A current APK link on a historical row does not download that historical build.\n"
     )
@@ -577,11 +577,7 @@ def publish(api, state, apk, digest, version, code, *, receipt_root=None):
             or not any(a["id"] == uploaded["id"] and a.get("state") == "uploaded"
                        and a.get("size") == size for a in confirmed_assets)):
         raise PublishError("Release update could not be verified; previous assets retained.")
-    # Delete only older assets explicitly owned by this publisher, after verification.
-    for old in assets:
-        owner = asset_pipeline(old)
-        if owner is not None and owner < state["pipeline_iid"]:
-            api.request("DELETE", f"releases/assets/{old['id']}")
+    # Existing signed Market catalogs may still reference an older APK URL.
     if receipt_root is not None:
         confirmed_asset = next(a for a in confirmed_assets if a["id"] == uploaded["id"])
         receipt = dict(state, posted_asset={

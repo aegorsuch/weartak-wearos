@@ -97,7 +97,7 @@ class ChangelogTests(unittest.TestCase):
         self.assertIn(f"/-/compare/{self.base}...{self.source}", text)
         self.assertIn(f"/-/commit/{self.source}", text)
         self.assertNotIn("/releases/latest/download/", text)
-        self.assertIn("it stops working when a newer APK replaces it", text)
+        self.assertIn("it may stop working if an asset is removed", text)
         self.assertIn("does not download that historical build", text)
 
     def test_p644_download_uses_confirmed_asset_without_p638_or_archive_urls(self):

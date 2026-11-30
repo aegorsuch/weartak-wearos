@@ -432,8 +432,8 @@ Each candidate entry includes a **Download APK** link to the exact versioned
 public GitHub release asset, using the confirmed asset name from publication.
 TAK.gov pipeline, comparison and commit links remain separate provenance.
 No mutable latest-build URL or authenticated, expiring GitLab artifact URL is
-used for the download. The single rolling release retains only the current APK;
-older entries' download links stop working when their assets are replaced.
+used for the download. The rolling release retains older APK assets while
+existing signed Market catalogs may still refer to their exact URLs.
 This does not change artifact retention or create additional releases.
 Before approving a draft, check that its exact asset still exists in the rolling
 release. Refresh README links labeled current APK to the verified current asset
@@ -541,8 +541,8 @@ not reported as a successful upload. The script also enforces the source gates.
 
 ### Immediate Market catalog refresh
 
-After verifying the uploaded stable APK and published release, removing older
-owned assets, and saving the publication receipt, the publisher requests a Market
+After verifying the uploaded stable APK and published release and saving the
+publication receipt, the publisher requests a Market
 catalog refresh on `aegorsuch/weartak-wearos` `main`. It does not notify for
 source-only synchronization, draft generation, superseded pipelines, or failed
 publication. Dispatch queues the existing GitHub Actions workflow; it does not
@@ -648,8 +648,8 @@ outside it and do not edit its provenance marker or boundaries. Existing unbound
 releases migrate only an exact recognized historical generated block. Otherwise
 only the ownership marker is replaced by a new managed block and all unknown
 prose is retained, even if it resembles old generated text. Missing, duplicate or
-misordered boundaries fail before upload or cleanup. The complete updated body,
-including retained notes, must match the API readback before old assets are removed.
+misordered boundaries fail before upload. The complete updated body,
+including retained notes, must match the API readback.
 This prevents automated overwrites of existing notes, not concurrent editing by
 another writer during a publish; retain the single-writer restriction above.
 
@@ -657,20 +657,14 @@ The first release is created as a draft. Each APK receives a unique `WearTAK-<ve
 name (the pipeline IID is part of `<version>`), is uploaded alongside the previous APK, then is downloaded using the
 authenticated asset API and checked for exact size and SHA256. Only after that
 does the job publish/update the release metadata and confirm it by reading it back.
-It then deletes **only older assets on this one release** with both the exact
-`WearTAK-<version>-p<IID>.apk` naming scheme and an identical label (GitHub
-shows the label in place of the file name), or the legacy
-`weartak-development-p<IID>-<SHA256>.apk` name with its
-`weartak-rolling-v1:<SHA256>` label.
-
-Other releases, tags, unrelated assets, and future-pipeline assets are untouched.
-There is no historical-release sweep. A failure before replacement verification
-leaves previous usable assets in place; a failed first upload may leave a draft.
-Failure during cleanup is reported as a failure even if the new APK is usable.
-Retrying the same job reuses and re-verifies a matching existing upload and resumes
-cleanup; it does not blindly overwrite assets. GitHub updates are not transactional:
-a lost response may leave a new asset or updated metadata, but never justifies
-deleting old usable assets without verification.
+Older assets remain on the rolling release because a previously signed Market
+catalog may still reference their exact URLs. Storage grows with releases; do not
+resume automated cleanup until legacy catalog references and rollback needs are
+explicitly retired. Other releases, tags, unrelated assets, and future-pipeline
+assets are untouched. A failure before replacement verification leaves previous
+usable assets in place; a failed first upload may leave a draft. Retrying the
+same job reuses and re-verifies a matching existing upload. GitHub updates are
+not transactional: a lost response may leave a new asset or updated metadata.
 
 If an upload is incomplete/corrupt, the retry fails safely rather than deleting it
 blindly. An authorized administrator must inspect/remove **only that pipeline's
