@@ -171,7 +171,8 @@ class PluginSdkTests(unittest.TestCase):
         self.assertIn("when: manual", job)
         self.assertIn("when: never", job)
         self.assertIn('CI_MERGE_REQUEST_SOURCE_PROJECT_ID == "6739"', job)
-        self.assertIn('CI_MERGE_REQUEST_TARGET_PROJECT_ID == "6739"', job)
+        self.assertIn('CI_MERGE_REQUEST_PROJECT_ID == "6739"', job)
+        self.assertNotIn("CI_MERGE_REQUEST_TARGET_PROJECT_ID", job)
         self.assertIn('CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "aegorsuch-weartak-377-receipts"', job)
         self.assertNotIn("release_sha256", job)
 
