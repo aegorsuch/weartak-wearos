@@ -118,6 +118,8 @@ class ReleaseMemoryTests(unittest.TestCase):
         self.assertIn("shrinkResources true", release_type)
         self.assertIn("Release signing verified.", release)
         self.assertIn("OpenVPN plugin release signing verified.", release)
+        self.assertIn('manifest application-id "$APK"', release)
+        self.assertIn('[ "$HOST_PACKAGE" != "com.weartak.wearos" ]', release)
         self.assertIn("PLUGIN_DEBUGGABLE", release)
         self.assertIn("verified-plugin-apk.sha256", release)
         self.assertIn("verified-apk.sha256", release)

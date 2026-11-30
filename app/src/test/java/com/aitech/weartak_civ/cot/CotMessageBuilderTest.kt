@@ -16,32 +16,24 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
 
 class CotMessageBuilderTest {
-    @Test fun pliUsesOnlyNativeHailUntilPluginCutoverIsVerified() {
-        for (nativeDetail in listOf("<__hail>native</__hail>", "")) {
-            var nativeCalls = 0
-            var pluginCalls = 0
-            val detail = HailPliDetailSelector.select(
-                native = { nativeCalls++; nativeDetail },
-                plugin = { pluginCalls++; "<__hail>plugin</__hail>" },
-            )
-            val xml = CotMessageBuilder.pli(pliSnapshot(),
-                CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", false, detail))
-            val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                .parse(InputSource(StringReader(xml))).documentElement
-            val hail = event.getElementsByTagName("__hail")
-            assertEquals(1, nativeCalls)
-            assertEquals(0, pluginCalls)
-            assertEquals(if (nativeDetail.isEmpty()) 0 else 1, hail.length)
-            if (nativeDetail.isNotEmpty()) assertEquals("native", hail.item(0).textContent)
-        }
+    @Test fun pliOmitsHailUntilPluginCutoverIsVerified() {
+        var pluginCalls = 0
+        val detail = HailPliDetailSelector.select(
+            plugin = { pluginCalls++; "<__hail>plugin</__hail>" },
+        )
+        val xml = CotMessageBuilder.pli(pliSnapshot(),
+            CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", false, detail))
+        val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(InputSource(StringReader(xml))).documentElement
+        assertEquals(0, pluginCalls)
+        assertEquals(0, event.getElementsByTagName("__hail").length)
+        assertEquals(1, event.getElementsByTagName("contact").length)
     }
 
-    @Test fun pliNeverFallsBackToNativeHailWhenPluginDetailIsEmpty() {
+    @Test fun pliUsesOnlyPluginDetailAfterCutover() {
         for (pluginDetail in listOf("<__hail>plugin</__hail>", "")) {
-            var nativeCalls = 0
             var pluginCalls = 0
             val detail = HailPliDetailSelector.select(
-                native = { nativeCalls++; "<__hail>native</__hail>" },
                 plugin = { pluginCalls++; pluginDetail },
                 usePlugin = true,
             )
@@ -50,7 +42,6 @@ class CotMessageBuilderTest {
             val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(InputSource(StringReader(xml))).documentElement
             val hail = event.getElementsByTagName("__hail")
-            assertEquals(0, nativeCalls)
             assertEquals(1, pluginCalls)
             assertEquals("watch-1", event.getAttribute("uid"))
             assertEquals(1, event.getElementsByTagName("point").length)

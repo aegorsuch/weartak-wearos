@@ -95,7 +95,7 @@ android_host_regression:
       --tests '*HostPkcs12ImportControlTest' --tests '*ReviewedCertificateApplyTest'
       --tests '*SettingsImeInputConnectionTest' --tests '*ChatP12*Test'
       --tests '*CompanionWatchInfoTest' --tests '*CompanionSettingsChangedTest'
-      --tests '*CotMessageParserTest' --tests '*CompanionPhoneUserRelayTest'
+      --tests '*CotMessageParserTest' --tests '*CompanionPhoneUserRelayTest' --tests '*ChatPickerFlowTest'
       --tests '*StaleItemPolicyTest' --tests '*StaleItemExpiryTest' --tests '*CotArchiveDetailTest'
       :app:compileDebugAndroidTestKotlin :openvpn-plugin:compileDebugKotlin
       :weartak-plugin-host-services-sdk:assembleRelease :weartak-plugin-host-services-sdk:lintRelease
@@ -114,6 +114,7 @@ android_host_regression:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_ID == "6739" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-378-wearos-package" && $CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-313-alert-point-feedback" && $CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-310-hail-core-removal" && $CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-333-remove-core-crm" && $CI_PIPELINE_SOURCE == "push"'
@@ -487,6 +488,14 @@ agp_resolution_diagnostic:
       APKANALYZER="/opt/android-sdk-linux/cmdline-tools/latest/bin/apkanalyzer"
       if [ ! -x "$APKANALYZER" ]; then
         echo "ERROR: apkanalyzer not found at $APKANALYZER"
+        exit 1
+      fi
+      HOST_PACKAGE="$("$APKANALYZER" manifest application-id "$APK")" || {
+        echo "ERROR: Unable to inspect WearTAK APK application ID."
+        exit 1
+      }
+      if [ "$HOST_PACKAGE" != "com.weartak.wearos" ]; then
+        echo "ERROR: Unexpected WearTAK APK application ID: $HOST_PACKAGE"
         exit 1
       fi
       PLUGIN_DEBUGGABLE="$("$APKANALYZER" manifest debuggable "$PLUGIN_APK")" || {

@@ -43,7 +43,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.aitech.weartak_civ"
+        applicationId "com.weartak.wearos"
         minSdk 34
         targetSdk 34
         def baseVersionCode = wearBaseCode.toInteger()
@@ -375,7 +375,6 @@ apply from: rootProject.file('gradle/plugin-sdk.gradle')
 
 dependencies {
     implementation files('libs/samsung-health-sensor-api-1.4.1.aar')
-    implementation files('libs/hail-sdk.aar')
 
     implementation libs.protolite.well.known.types
     implementation 'com.google.protobuf:protobuf-javalite:3.25.5'

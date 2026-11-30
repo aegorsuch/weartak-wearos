@@ -236,11 +236,13 @@ requirements still apply.
 6. Launch the app:
 
    ```bash
-   adb shell am start -n com.aitech.weartak_civ.dev/.presentation.MainActivity
+   adb shell am start -n com.weartak.wearos.dev/com.aitech.weartak_civ.presentation.MainActivity
    ```
 
 Debug builds add `.dev` to the application ID; release builds use
-`com.aitech.weartak_civ`. Use the installed package ID for ADB commands.
+`com.weartak.wearos`. Use the installed package ID for ADB commands. This is a
+separate Android app from the former `com.aitech.weartak_civ` package; existing
+settings and data do not transfer automatically.
 
 The app requests permissions at runtime. On a physical device, grant only the permissions required for the services you intend to enable (for example, location, body sensors, activity recognition, notifications, Bluetooth, and microphone access).
 
@@ -508,19 +510,19 @@ Neither guarantees that vendor firmware preserves an ADB session.
 
 Wireless debugging is part of the **While charging** toggle, not a separate switch.
 It is a developer-menu option, not a debug-build-only feature. The release
-application ID is `com.aitech.weartak_civ`; the debug build adds `.dev`
+application ID is `com.weartak.wearos`; the debug build adds `.dev`
 in `app/build.gradle`. Without the grant, the toggle remains usable and retains
 its saved choice: stay-awake still works, no ADB settings are written, and the
 row subtitle says **Wireless debugging needs adb grant**. Make the one-time grant
 from a trusted computer. For the signed release APK:
 
 ```text
-adb shell pm grant com.aitech.weartak_civ android.permission.WRITE_SECURE_SETTINGS
+adb shell pm grant com.weartak.wearos android.permission.WRITE_SECURE_SETTINGS
 ```
 
 The permission is declared in the main manifest for both build types. The
 on-screen command uses `BuildConfig.APPLICATION_ID`, so a debug APK shows
-`com.aitech.weartak_civ.dev` instead. Reopen the screen after granting it.
+`com.weartak.wearos.dev` instead. Reopen the screen after granting it.
 This option does not pair a computer, bypass watch authentication,
 or guarantee Samsung/Wear firmware support. Settings writes and their read-back
 values are logged under `WearTAK-ChargingADB`.
@@ -1450,7 +1452,7 @@ companion snapshot when its BLE generation ends, and caps it at 512 users.
 Only live `a-*` PLI with a TAK user identity is accepted; dropped points,
 emergencies, and the watch or phone's own identity are rejected.
 
-The Wear OS app (`:app`) uses package ID `com.aitech.weartak_civ`; the optional
+The Wear OS app (`:app`) uses package ID `com.weartak.wearos`; the optional
 Host Services SDK is a separate Android library module.
 
 - **Android API levels:** min SDK 34, target SDK 34, compile SDK 35
@@ -1459,7 +1461,10 @@ Host Services SDK is a separate Android library module.
 - **Target hardware:** Samsung Galaxy Watch 7/8 and Galaxy Watch Ultra 7/8 are the intended hardware family. Samsung-specific sensor features require compatible Samsung hardware and services.
 - **Native libraries:** debug APKs are built for `armeabi-v7a`.
 
-The project includes local binary dependencies for the Samsung Health Sensor API, HAIL SDK, and WearTAK plugin SDK. Keep these files available when building locally.
+The project includes local binary dependencies for the Samsung Health Sensor API and WearTAK plugin SDK. Keep these files available when building locally.
+
+Native HAIL is not bundled. HAIL PLI details remain unavailable until the separate
+HAIL plugin is qualified with this host and the plugin cutover is verified.
 
 Optional, backward-compatible plugin map actions and host-mediated TAK mTLS REST
 are provided by the source-built [Host Services SDK 1.0.0](weartak-plugin-host-services-sdk/README.md).
@@ -2497,12 +2502,12 @@ After a session, connect using your existing authorized wireless ADB workflow
 For the signed production package:
 
 ```powershell
-adb pull /sdcard/Android/data/com.aitech.weartak_civ/files/diagnostics .\wear-tak-diagnostics
+adb pull /sdcard/Android/data/com.weartak.wearos/files/diagnostics .\wear-tak-diagnostics
 ```
 
 Keep all available `events.jsonl`, `events.1.jsonl`, and `events.2.jsonl`;
 oldest is `.2`, newest is unsuffixed. Read only complete JSON lines if Android
-terminated a write. Debug builds use package `com.aitech.weartak_civ.dev`.
+terminated a write. Debug builds use package `com.weartak.wearos.dev`.
 Scoped-storage access depends on the watch OS/ADB policy. If direct pull is
 denied, **Export logs** uses Android's document picker to save a bounded JSON
 snapshot to a user-selected destination, then retrieve that file with ADB.
@@ -2512,7 +2517,7 @@ no broad storage permission or exported provider is introduced.
 For corroboration, collect existing OS evidence without resetting state:
 
 ```powershell
-adb shell dumpsys batterystats com.aitech.weartak_civ > .\wear-tak-batterystats.txt
+adb shell dumpsys batterystats com.weartak.wearos > .\wear-tak-batterystats.txt
 adb logcat -b crash -d > .\wear-tak-crash.txt
 ```
 
@@ -3778,7 +3783,7 @@ adb logcat
 To inspect app-private files on a debuggable install:
 
 ```bash
-adb shell run-as com.aitech.weartak_civ ls files
+adb shell run-as com.weartak.wearos ls files
 ```
 
 ### Security and data handling
@@ -3844,8 +3849,8 @@ is bundled in the app at
 Distribution remains subject to the applicable Ditto Agreement and Order Form.
 
 In particular, redistribution and GPLv3 linking compatibility have not been
-established for `app/libs/samsung-health-sensor-api-1.4.1.aar` or
-`app/libs/hail-sdk.aar`; neither archive includes a license or notice document.
+established for `app/libs/samsung-health-sensor-api-1.4.1.aar`; the archive
+does not include a license or notice document.
 Google Play services and other integrations require review under their own
 terms. The model assets under `app/src/main/assets/` also
 require provenance and distribution-rights confirmation. These unresolved

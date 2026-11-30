@@ -136,7 +136,7 @@ class PublisherTests(unittest.TestCase):
             f"{self.digest}  {self.apk.relative_to(self.root).as_posix()}\n"
         )
         self.metadata = {
-            "applicationId": "com.aitech.weartak_civ", "variantName": "release",
+            "applicationId": "com.weartak.wearos", "variantName": "release",
             "elements": [{
                 "versionCode": 583, "versionName": "5.8.0.3", "outputFile": self.apk.name,
             }],
@@ -344,7 +344,7 @@ class PublisherTests(unittest.TestCase):
         self.publish(newer)
         self.assert_no_writes(newer)
 
-    def test_only_older_owned_assets_deleted_after_verification(self):
+    def test_older_assets_remain_available_for_existing_market_catalogs(self):
         api = FakeGitHub(dict(self.state, pipeline_iid=11))
         old = asset(2, 11)
         unrelated = dict(asset(3, 10), label=None)
@@ -352,10 +352,10 @@ class PublisherTests(unittest.TestCase):
         notes = {"id": 5, "name": "release-notes.txt", "label": None}
         api.items = [old, unrelated, future, notes]
         self.publish(api)
-        self.assertEqual({a["id"] for a in api.items}, {3, 4, 5, 100})
+        self.assertEqual({a["id"] for a in api.items}, {2, 3, 4, 5, 100})
         methods = [c[0] for c in api.calls]
-        self.assertLess(methods.index("PATCH"), methods.index("DELETE"))
-        self.assertLess(methods.index("DELETE"), methods.index("MARKET"))
+        self.assertNotIn("DELETE", methods)
+        self.assertLess(methods.index("PATCH"), methods.index("MARKET"))
         self.assertTrue(all("tags/" not in c[1] for c in api.calls if c[0] != "GET"))
         self.assertFalse(any(c[:2] == ("DELETE", "releases/1") for c in api.calls))
 
@@ -402,11 +402,11 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(api.items[0]["name"], "WearTAK-5.8.4-p12.apk")
         self.assertIn("5.8.4-p12+de139f69", api.release["body"])
 
-    def test_legacy_named_assets_are_cleaned_up(self):
+    def test_legacy_named_assets_remain_available(self):
         api = FakeGitHub(dict(self.state, pipeline_iid=11))
         api.items = [legacy_asset(2, 11), dict(legacy_asset(3, 10), label=None)]
         self.publish(api)
-        self.assertEqual({a["id"] for a in api.items}, {3, 100})
+        self.assertEqual({a["id"] for a in api.items}, {2, 3, 100})
 
     def test_other_archived_disabled_or_unknown_destination_fails_without_writes(self):
         for change in ({"full_name": "other/repository"}, {"full_name": None},
@@ -474,17 +474,15 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(len(api.items), 1)
         self.assertFalse(any(c[0] == "POST" and c[1] != "dispatches" for c in api.calls))
 
-    def test_cleanup_failure_is_reported_and_retry_can_finish(self):
+    def test_retry_keeps_old_assets_and_reuses_uploaded_apk(self):
         api = FakeGitHub(dict(self.state, pipeline_iid=11))
         api.items = [asset(2, 11)]
-        api.fail = lambda method, path: method == "DELETE"
-        with self.assertRaises(p.PublishError):
-            self.publish(api)
-        self.assertFalse(any(c[0] == "MARKET" for c in api.calls))
-        self.assertEqual(len(api.items), 2)
-        api.fail = None
         self.publish(api)
-        self.assertEqual(len(api.items), 1)
+        self.assertEqual(len(api.items), 2)
+        api.calls.clear()
+        self.publish(api)
+        self.assertEqual(len(api.items), 2)
+        self.assertFalse(any(c[0] in ("POST", "DELETE") for c in api.calls))
 
     def test_notification_retry_reuses_published_verified_apk(self):
         api = FakeGitHub()
@@ -529,7 +527,8 @@ class PublisherTests(unittest.TestCase):
             p.artifact(self.root)
 
     def test_debug_or_wrong_output_metadata_is_rejected(self):
-        for key, value in (("applicationId", "com.aitech.weartak_civ.dev"),
+        for key, value in (("applicationId", "com.weartak.wearos.dev"),
+                           ("applicationId", "com.aitech.weartak_civ"),
                            ("variantName", "debug")):
             original = copy.deepcopy(self.metadata)
             self.metadata[key] = value

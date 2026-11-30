@@ -75,7 +75,6 @@ class OutboundPliAnnouncementServiceTest {
         every { repo.sitxStatus } returns MutableStateFlow(DataRepository.SitxServerStatus.DISCONNECTED)
         every { repo.outboundReadyRoutes } returns routes
         every { repo.endpointConnected } returns endpoints
-        every { repo.buildHailDetail } returns MutableStateFlow(false)
         every { repo.requestInteractionPliRefresh(any()) } answers { requests.add(firstArg()); Unit }
         coEvery { repo.snapshotOutboundAnnouncement(any()) } coAnswers { realRepo.snapshotOutboundAnnouncement(firstArg()) }
         val hostApp = mockk<WearTakApplication>(relaxed = true)

@@ -116,6 +116,11 @@ not Android's provider ordering or AndroidKeyStore, including in minified builds
 
 Schema version 1 remains supported during rollout; it uses the legacy
 `minHostVersionCode` and `maxHostVersionCode` fields on each plugin entry.
+The renamed WearOS app ignores the validated official v1 host-update entry
+for `com.aitech.weartak_civ`, while retaining plugin entries. It never offers
+that legacy package as an update; a matching renamed-host release requires
+separate catalog publisher and signing qualification. Existing clients and the
+catalog endpoint are unchanged.
 Schema version 2 scopes compatibility by product and edition:
 
 ```json

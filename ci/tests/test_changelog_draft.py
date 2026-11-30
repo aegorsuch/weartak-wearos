@@ -51,7 +51,7 @@ class ChangelogTests(unittest.TestCase):
             f"{self.digest}  {self.apk.relative_to(self.root).as_posix()}\n"
         )
         (output / "output-metadata.json").write_text(json.dumps({
-            "applicationId": "com.aitech.weartak_civ", "variantName": "release",
+            "applicationId": "com.weartak.wearos", "variantName": "release",
             "elements": [{"versionCode": self.code, "versionName": self.version,
                           "outputFile": self.apk.name}],
         }))
@@ -97,7 +97,7 @@ class ChangelogTests(unittest.TestCase):
         self.assertIn(f"/-/compare/{self.base}...{self.source}", text)
         self.assertIn(f"/-/commit/{self.source}", text)
         self.assertNotIn("/releases/latest/download/", text)
-        self.assertIn("it stops working when a newer APK replaces it", text)
+        self.assertIn("it may stop working if an asset is removed", text)
         self.assertIn("does not download that historical build", text)
 
     def test_p644_download_uses_confirmed_asset_without_p638_or_archive_urls(self):

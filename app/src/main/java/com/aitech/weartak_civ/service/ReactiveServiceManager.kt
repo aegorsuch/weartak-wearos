@@ -286,10 +286,6 @@ class ReactiveServiceManager : Service() {
         // START phase: dependencies before dependents (bottom up)
         order.forEach { t ->
             if (!runnableServicesList.contains(t)) {
-                if (desiredServicesStateMap[t] == true && t == ServiceType.HAIL && !HailService.initialized.get()) {
-                    HailService.initialize(appId = "com.rain.hail", context = applicationContext, deviceUid = MainActivity.device_uid)
-                    changedTypes += t; change = true
-                }
                 return@forEach
             }
             val desired = desiredServicesStateMap[t] == true
@@ -306,9 +302,6 @@ class ReactiveServiceManager : Service() {
         // STOP phase: dependents before dependencies (top down)
         order.asReversed().forEach { t ->
             if (!runnableServicesList.contains(t)) {
-                if (desiredServicesStateMap[t] == false && t == ServiceType.HAIL && HailService.initialized.get()) {
-                    changedTypes += t; change = true
-                }
                 return@forEach
             }
             val desired = desiredServicesStateMap[t] == true
@@ -364,17 +357,7 @@ class ReactiveServiceManager : Service() {
     ): Boolean {
         var changed = false
         for (t in order) {
-            // Non-runnable: only HAIL has side-effects here
             if (!isRunnable(t)) {
-                if (shouldInitHail(t)) {
-                    HailService.initialize(
-                        appId = "com.rain.hail",
-                        context = applicationContext,
-                        deviceUid = MainActivity.device_uid
-                    )
-                    changedTypes += t
-                    changed = true
-                }
                 continue
             }
 
@@ -394,13 +377,7 @@ class ReactiveServiceManager : Service() {
     ): Boolean {
         var changed = false
         for (t in orderReversed) {
-            // Non-runnable: only HAIL has side-effects here
             if (!isRunnable(t)) {
-                if (shouldMarkHailStop(t)) {
-                    // Original code only marked change; it did not call a stop.
-                    changedTypes += t
-                    changed = true
-                }
                 continue
             }
 
@@ -448,18 +425,6 @@ class ReactiveServiceManager : Service() {
 
     private fun isRunnable(t: ServiceType): Boolean =
         runnableServicesList.contains(t)
-
-    /* -------------------- HAIL special-cases (unchanged semantics) -------------------- */
-
-    private fun shouldInitHail(t: ServiceType): Boolean =
-        (desiredServicesStateMap[t] == true) &&
-                (t == ServiceType.HAIL) &&
-                !HailService.initialized.get()
-
-    private fun shouldMarkHailStop(t: ServiceType): Boolean =
-        (desiredServicesStateMap[t] == false) &&
-                (t == ServiceType.HAIL) &&
-                HailService.initialized.get()
 
     /* -------------------- Logging -------------------- */
 
@@ -890,7 +855,7 @@ class ReactiveServiceManager : Service() {
         val isForegroundService: Boolean = false,
         val dependencies: List<ServiceType> = emptyList(),
         val isKnoxMgdService: Boolean = false,
-        val isNotRunnable: Boolean = false,  // PHYSIO is virtual, we can't start custom access, hail isn't a runnable a service
+        val isNotRunnable: Boolean = false,
     ) {
         TAK_CONNECT(true, isKnoxMgdService = false),
         CHAT(true, dependencies = listOf(TAK_CONNECT), isKnoxMgdService = true),
@@ -903,7 +868,6 @@ class ReactiveServiceManager : Service() {
         SKIN_TEMP(true, dependencies = listOf(PHYSIO), isKnoxMgdService = true),
         PRESSURE(true, isKnoxMgdService = true),
         ACTIVITY_RECOGNITION(true, isKnoxMgdService = true),
-        HAIL(isKnoxMgdService = true, isNotRunnable = true),
         DITTO(true, isKnoxMgdService = true),
         BLE_BEACON(true, isKnoxMgdService = true),
         OFF_BODY_DETECT(true, isKnoxMgdService = false),

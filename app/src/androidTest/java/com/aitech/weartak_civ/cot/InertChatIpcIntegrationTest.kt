@@ -40,7 +40,7 @@ class InertChatIpcIntegrationTest {
     @Test
     fun separateUidStreamsSyntheticChatThroughRealDecoderAndIngestor() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assumeTrue(context.packageName == "com.aitech.weartak_civ.ditto.diagnostics.fixture")
+        assumeTrue(context.packageName == "com.weartak.wearos.ditto.diagnostics.fixture")
         val connected = CountDownLatch(1)
         val remote = AtomicReference<IBinder>()
         val connection = object : ServiceConnection {

@@ -405,6 +405,10 @@ internal class OpenVpnPluginBinder : IWearTakPlugin.Stub() {
         const val PLUGIN_PACKAGE = OpenVpnHostContract.PLUGIN_PACKAGE
         private const val TAG = "WearTAKOpenVPNPlugin"
         private val TRUSTED_HOST_PACKAGES = setOf(
+            "com.weartak.wearos",
+            "com.weartak.wearos.dev",
+            "com.weartak.wearos.nearbyfixture",
+            "com.weartak.wearos.ditto.diagnostics.fixture",
             "com.aitech.weartak_civ",
             "com.aitech.weartak_civ.dev",
             "com.aitech.weartak_civ.nearbyfixture",
