@@ -594,8 +594,8 @@
     <string name="chat_service_description" translatable="false">Enable or disable Chat service</string>
     <string name="chat_service_enabled_default" translatable="false">true</string>
 
-    <string name="hail_service_title" translatable="false">Enable Hail Service</string>
-    <string name="hail_service_description" translatable="false">Enable or disable Hail service</string>
+    <string name="hail_service_title" translatable="false">Enable HAIL plugin details</string>
+    <string name="hail_service_description" translatable="false">Allow HAIL plugin PLI details after plugin compatibility is verified</string>
     <string name="hail_service_enabled_default" translatable="false">false</string>
 
     <string name="batdok_title" translatable="false">Enable BATTAK sharing</string>

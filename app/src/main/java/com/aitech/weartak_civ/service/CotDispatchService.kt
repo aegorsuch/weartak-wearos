@@ -29,10 +29,8 @@ import com.aitech.weartak_civ.integration.plugin.PluginCotEgress
 import com.aitech.weartak_civ.integration.plugin.HailPliPolicy
 import com.aitech.weartak_civ.data.CompanionAppRepository
 import com.aitech.weartak_civ.data.DataRepository
-import com.aitech.weartak_civ.data.DataRepository.PhysioData
 import com.aitech.weartak_civ.data.DataRepository.SitxServerStatus
 import com.aitech.weartak_civ.cot.CotCompanionPayload
-import com.aitech.weartak_civ.cot.CotDetail
 import com.aitech.weartak_civ.cot.CotEndpointAvailability
 import com.aitech.weartak_civ.cot.CotEndpointDispatcher
 import com.aitech.weartak_civ.cot.CotDispatchPolicy
@@ -60,13 +58,10 @@ import com.aitech.weartak_civ.presentation.MainActivity.Constants.teamValue
 import com.aitech.weartak_civ.presentation.requestBloodhoundComplicationUpdate
 import com.aitech.weartak_civ.presentation.requestPhysioStatusAndAlertingComplicationUpdate
 import com.aitech.weartak_civ.presentation.requestSosComplicationUpdate
-import com.aitech.weartak_civ.service.HailService.checkLicense
-import com.aitech.weartak_civ.service.HailService.checkLocalHailLicense
 import com.aitech.weartak_civ.service.LicenseManager.isLicenseValid
 import com.aitech.weartak_civ.service.TAKConnectService.Companion.sendDataTAKServers
 import com.aitech.weartak_civ.service.sitx.SitxServiceCommand
 import com.aitech.weartak_civ.service.sitx.SitxServiceCommandBus
-import com.rain.hail.sdk.HailDetail
 import com.weartak.plugin.sdk.pli.v1.PliSnapshotV1
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -148,8 +143,6 @@ class CotDispatchService : Service() {
     private val pendingChatMsgQueue = java.util.concurrent.ConcurrentLinkedDeque<DataRepository.SendChatRequest>()
     private val chatDispatchMutex = Mutex()
     private val pendingDittoChat by lazy { PendingDittoChat(serviceScope, ::offerPendingDittoChat) }
-
-    private var combatId: Int = 0
 
     private var sentBatteryWarnChatMsg = false
     private var sentBatteryAlertChatMsg = false
@@ -278,8 +271,6 @@ class CotDispatchService : Service() {
         startDispatchScheduler()
 
         startBatteryAlerts()
-
-        collectHailFlows()
 
         collectReportingIntervalSecs()
         startReportingIntervalRepoBridge()
@@ -1493,7 +1484,6 @@ class CotDispatchService : Service() {
         compatibilityPayloads.tabletCommandJson?.let { tabletCommandJsonMsg = it }
 
         val hailDetail = HailPliDetailSelector.select(
-            native = { buildHailDetail(snapshot.physioData.data, callsign) },
             plugin = { buildPluginHailDetail(snapshot) },
         )
         val xml = CotMessageBuilder.pli(
@@ -1524,94 +1514,6 @@ class CotDispatchService : Service() {
         )
         return connection.buildHailPliDetails(request.toBundle(), HailPliPolicy.policyCode(managedPolicy))
     }
-
-    private var gateCtr = 0
-    private fun lgGate(msg: String) = Log.d(TAG, "[gate#${++gateCtr}] $msg")
-
-    private fun collectHailFlows() {
-        serviceScope.launch {
-            dataRepository.hailLicenseInfoFlow.first()?.let { HailService.hailLicenseInfo = it }
-        }
-
-        serviceScope.launch {
-            dataRepository.hailCheckLicenseButtonPressed
-                .collect { pressed ->
-                    if (pressed) {
-                        dataRepository.hailCheckLicenseButtonPressed.emit(false)
-                        if (!dataRepository.getEnableHailService.first()) {
-                            return@collect
-                        }
-                        Log.d(TAG,"Hail Check Button pressed ... Entering CHECKING state")
-                        checkLicense {
-                            checkLocalHailLicense()
-                        }
-                    }
-                }
-        }
-
-        serviceScope.launch {
-            dataRepository.getCombatId
-                .collect { id -> combatId = id ?: 0 }
-        }
-
-        serviceScope.launch {
-            dataRepository.hailInfoStateFlow
-                .collect { info ->
-                    lgGate("""
-                    hailInfoStateFlow changed:
-                    %-20s %s
-                    %-20s %s
-                    %-20s %s
-                    %-20s %s
-                    %-20s %s
-                    %-20s %s
-                    """.trimIndent().format(
-                        "Pairing code:", info?.pairingCode ?: "null",
-                        "Expiration date:", info?.expirationDate ?: "null",
-                        "Soft exp. date:", info?.softExpirationDate ?: "null",
-                        "Account number:", info?.accountNumber ?: "null",
-                        "License ID:", info?.licenseId ?: "null",
-                        "Device ID:", info?.deviceId ?: "null"
-                    )
-                    )
-                }
-        }
-    }
-
-    private fun buildHailDetail(physioData: PhysioData, callsign: String = MainActivity.callsign): String {
-        val licenseValid = HailService.isHailLicenseValid()
-        if (!dataRepository.buildHailDetail.value || !licenseValid) {
-            return ""
-        } else {
-            val hailEncoded: Result<String> = HailService.encodeHailDetail(combatId, callsign) { hail ->
-                hail.setHeartRate(physioData.heartRateBpm?.toShort() ?: 0)
-                hail.setSkinTemp(physioData.skinTempF?.toInt()?.toShort() ?: 0)
-                hail.setWeight(physioData.weightKg?.toShort() ?: -1)
-                hail.setAge(physioData.ageYears?.toByte() ?: -1)
-                if (manualAlertMap.isEmpty()) {
-                    hail.setMedevent(false)
-                } else {
-                    hail.setMedevent(true)
-                }
-            }
-
-            val cotDetail = hailEncoded.fold(
-                onSuccess = { encoded ->
-                    CotDetail(HailDetail.HAIL_DETAIL)
-                        .setAttribute("version", HailDetail.HAIL_DETAIL_ENCODE_VERSION.toString())
-                        .setInnerText(encoded)
-                },
-                onFailure = { e ->
-                    Log.e("HAIL", "Error creating Hail CotDetail", e)
-                    null
-                }
-            )
-            return cotDetail?.toXmlString() ?: ""
-        }
-    }
-
-
-
 
     private fun escapeXmlText(s: String): String {
         val out = StringBuilder(s.length)
@@ -2279,7 +2181,6 @@ class CotDispatchService : Service() {
             EventBus.getDefault().unregister(this)
         }
         stopDispatchScheduler()
-        HailService.hailScope.cancel()
         serviceScope.cancel()
         isRunning.set(false)
     }

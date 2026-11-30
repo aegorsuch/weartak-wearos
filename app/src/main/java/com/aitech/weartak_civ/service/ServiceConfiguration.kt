@@ -99,7 +99,6 @@ class ServiceConfiguration(
         }.distinctUntilChanged()
 
         ServiceType.DITTO -> kotlinx.coroutines.flow.flowOf(false)
-        ServiceType.HAIL -> dataRepository.getEnableHailService.distinctUntilChanged()
         ServiceType.CHAT  -> dataRepository.getEnableChatService.distinctUntilChanged()
         ServiceType.BLE_BEACON -> dataRepository.getEnableBleBeaconService.distinctUntilChanged()
         ServiceType.GEOFENCE  -> dataRepository.getEnableGeofenceService.distinctUntilChanged()
@@ -156,8 +155,6 @@ class ServiceConfiguration(
             add(android.Manifest.permission.BLUETOOTH_SCAN)
             add(android.Manifest.permission.BLUETOOTH_CONNECT)
         }
-
-        ServiceType.HAIL,
 
         ServiceType.OFF_BODY_DETECT -> listOf(
             android.Manifest.permission.BODY_SENSORS,

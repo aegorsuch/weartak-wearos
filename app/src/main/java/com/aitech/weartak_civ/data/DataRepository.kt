@@ -77,7 +77,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_DITTO_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DYNAMIC_REPORTING
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ESRI_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_GEOFENCE_SERVICE
-import com.aitech.weartak_civ.DEFAULT_ENABLE_HAIL_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HEART_RATE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_LOCATION_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_MULTICAST_ON_WIFI
@@ -144,8 +143,6 @@ import com.aitech.weartak_civ.Utils.SettingsUtils.CategoryRolesEntry
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.service.ActivityRecognitionService.Companion.ActivityRecognized
 import com.aitech.weartak_civ.service.CotDispatchService
-import com.aitech.weartak_civ.service.HailService
-import com.aitech.weartak_civ.service.HailService.HailLicenseStates
 import com.aitech.weartak_civ.service.ReactiveServiceManager.ServiceType
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.integration.managedconfig.ManagedHailPolicyCache
@@ -1093,23 +1090,6 @@ class DataRepository(
         _blockedServices.emit(blocked)
     }
 
-    // ======== ======== HAIL SECTION START ======== ========
-
-    /**
-     * Hail Service is controlled by the User (or in Knox mgd configs), this gate
-     * initiates hail licensing and injection of data into a Hail Cot Detail, given
-     * the license is valid.
-     */
-    suspend fun storeEnableHailService(enable: Boolean) {
-        context.dataStore.edit { prefs ->
-            prefs[ENABLE_HAIL_SERVICE] = enable
-        }
-    }
-
-    val getEnableHailService: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[ENABLE_HAIL_SERVICE] ?: DEFAULT_ENABLE_HAIL_SERVICE
-    }
-
     data class ManagedHailServicePolicy(
         val loaded: Boolean,
         val enabled: Boolean?,
@@ -1136,143 +1116,6 @@ class DataRepository(
     val getEnableBatdokCot: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[ENABLE_BATDOK_COT] ?: DEFAULT_ENABLE_BATDOK_COT
     }
-
-
-
-    /**
-     * Hail License State can be one of the four states below and controls
-     * UI screens, license authentication, and activation of building
-     * the Hail CotDetail. See HailService.HailLicenseStates{} for more info:
-     *
-     *     enum class HailLicenseStates {
-     *         VALID,
-     *         CHECKING,
-     *         SOFT_EXPIRED,
-     *         EXPIRED,
-     *         INVALID
-     *     }
-     **/
-    private fun String.toHailStateOr(default: HailLicenseStates): HailLicenseStates =
-        runCatching { enumValueOf<HailLicenseStates>(this) }.getOrElse { default }
-
-    val hailLicenseState: StateFlow<HailLicenseStates> =
-        context.dataStore.data
-            .map { prefs ->
-                prefs[HAIL_LICENSE_STATE]?.toHailStateOr(HailLicenseStates.INVALID)
-                    ?: HailLicenseStates.INVALID
-            }
-            .stateIn(
-                scope = repoScope,
-                started = SharingStarted.Eagerly,
-                initialValue = HailLicenseStates.INVALID
-            )
-
-    suspend fun storeHailLicenseState(state: HailLicenseStates?) {
-        context.dataStore.edit { prefs ->
-            if (state == null) {
-                prefs.remove(HAIL_LICENSE_STATE)   // don’t persist “null”
-            } else {
-                prefs[HAIL_LICENSE_STATE] = state.name
-            }
-        }
-    }
-
-    val getHailLicenseState: Flow<String?> = context.dataStore.data.map { prefs ->
-        prefs[HAIL_LICENSE_STATE] ?: HailLicenseStates.INVALID.name
-    }
-
-    /**
-     * Combat ID is unique to each hail USER (aka INDIVIDUAL PERSON), not
-     * necessarily a device. This is a hail feature so users can have
-     * multiple devices/sensors feeding data into hail. The CombatID is
-     * required in the Hail CotDetail and is synonymous with a "card" in
-     * the ATAK plugin UI.
-     */
-    suspend fun storeCombatId(id: Int) {
-        context.dataStore.edit { prefs ->
-            prefs[HAIL_COMBAT_ID] = id
-        }
-    }
-    val getCombatId: Flow<Int?> = context.dataStore.data.map { prefs ->
-        prefs[HAIL_COMBAT_ID]
-    }
-
-    /**
-     * When check button is clicked in UI, this value will be
-     * flipped to true, and the license will be checked.
-     */
-    var hailCheckLicenseButtonPressed = MutableStateFlow<Boolean>(false)
-
-    /**
-     * Change part of the saved license info without overwriting everything.
-     * Reads the current value, gives it to the transform function,
-     * then saves whatever that function returns.
-     * Return null from the transform to clear the value.
-     */
-    suspend fun updateHailLicenseInfo(
-        transform: (HailService.HailLicenseInfo?) -> HailService.HailLicenseInfo?
-    ) {
-        context.dataStore.edit { prefs ->
-            val beforeJson = prefs[HAIL_LICENSE_INFO_JSON]
-            val current = beforeJson?.let {
-                runCatching { gson.fromJson(it, HailService.HailLicenseInfo::class.java) }.getOrNull()
-            }
-            val next = transform(current)
-            val afterJson = next?.let { gson.toJson(it)}
-
-            Log.d(TAG, "HailLicenseInfo Before=$beforeJson")
-            Log.d(TAG, "HailLicenseInfo Current=$current")
-            Log.d(TAG, "HailLicenseInfo After=$afterJson")
-
-            if (next == null) {
-                prefs.remove(HAIL_LICENSE_INFO_JSON)
-            } else {
-                prefs[HAIL_LICENSE_INFO_JSON] = gson.toJson(next)
-            }
-        }
-    }
-
-    /**
-     * A live stream of the saved hail license info.
-     * Every time the persistently stored value changes, this will emit
-     * the new value. Emits null if there is nothing saved.
-     */
-    val hailLicenseInfoFlow: Flow<HailService.HailLicenseInfo?> =
-        context.dataStore.data.map { prefs ->
-            val json = prefs[HAIL_LICENSE_INFO_JSON] ?: return@map null
-            runCatching {
-                gson.fromJson(json, HailService.HailLicenseInfo::class.java)
-            }.getOrNull()
-        }
-
-    /**
-     * A version of hailLicenseInfoFlow that always remembers the latest value.
-     * Useful for UI code so it can instantly read the current license info
-     * without waiting for a change.
-     */
-    val hailInfoStateFlow: StateFlow<HailService.HailLicenseInfo?> =
-        hailLicenseInfoFlow.stateIn(
-            scope = repoScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = null
-        )
-
-    /**
-     * buildHailDetail is the final gate for Hail Service activation.
-     * ReactiveServiceManager controls this gate, and the CotDispatchService
-     * checks against it. Once true, the CotDispatchService constructs
-     * the Hail Detail (via the Hail SDK APIs) and injects it into each
-     * PLI CoT. The device will then show up on the Hail Plugin in ATAK.
-     */
-    val buildHailDetail: StateFlow<Boolean> =
-        combine(getEnableHailService, hailLicenseState) { enable, state ->
-            enable && (state == HailLicenseStates.VALID ||
-                    state == HailLicenseStates.SOFT_EXPIRED)
-        }
-            .distinctUntilChanged()
-            .stateIn(repoScope, SharingStarted.Eagerly, /* initial */ false)
-
-    // ======== ======== HAIL SECTION END ======== ==========
 
     // ======== ======== Multicast SECTION Start ======== ==========
 
@@ -7038,11 +6881,7 @@ class DataRepository(
         private val BIOMETRICS_SEND_INTERVAL = intPreferencesKey("biometrics_send_interval")
         private val ENABLE_WIFI_BATTERY_OPTIMIZATION = booleanPreferencesKey("enable_wifi_battery_optimization")
         private val ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION = booleanPreferencesKey("enable_all_wifi_battery_optimization")
-        private val ENABLE_HAIL_SERVICE = booleanPreferencesKey("enable_hail_service")
         private val ENABLE_BATDOK_COT = BatdokSharingStore.ENABLED
-        private val HAIL_LICENSE_INFO_JSON = stringPreferencesKey("hail_license_info_json_v1") // include suffix for forward-compat
-        private val HAIL_LICENSE_STATE = stringPreferencesKey("hail_license_state")
-        private val HAIL_COMBAT_ID = intPreferencesKey("hail_combat_id")
         private val WIFI_SSID_LIST_KEY = stringPreferencesKey("wifi_ssid_list")
         private val TAK_SERVER_LIST_KEY = stringPreferencesKey("tak_server_list")
         private val ENABLE_BLE_BEACON_SERVICE = booleanPreferencesKey("enable_ble_beacon_service")

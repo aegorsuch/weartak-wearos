@@ -67,7 +67,6 @@ class InteractionIdentityPliTest {
         every { repo.latestLocation } returns currentLocation
         every { repo.isCurrentLocationInput(any()) } answers { realRepo.isCurrentLocationInput(firstArg()) }
         every { repo.isCurrentLocationSnapshot(any()) } answers { realRepo.isCurrentLocationSnapshot(firstArg()) }
-        every { repo.buildHailDetail } returns MutableStateFlow(false)
         every { repo.getEnableCompanionAppService } returns flowOf(false)
         val companionConnected = MutableStateFlow(false)
         every { repo.isCompanionConnected } returns companionConnected

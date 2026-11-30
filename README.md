@@ -1461,7 +1461,10 @@ Host Services SDK is a separate Android library module.
 - **Target hardware:** Samsung Galaxy Watch 7/8 and Galaxy Watch Ultra 7/8 are the intended hardware family. Samsung-specific sensor features require compatible Samsung hardware and services.
 - **Native libraries:** debug APKs are built for `armeabi-v7a`.
 
-The project includes local binary dependencies for the Samsung Health Sensor API, HAIL SDK, and WearTAK plugin SDK. Keep these files available when building locally.
+The project includes local binary dependencies for the Samsung Health Sensor API and WearTAK plugin SDK. Keep these files available when building locally.
+
+Native HAIL is not bundled. HAIL PLI details remain unavailable until the separate
+HAIL plugin is qualified with this host and the plugin cutover is verified.
 
 Optional, backward-compatible plugin map actions and host-mediated TAK mTLS REST
 are provided by the source-built [Host Services SDK 1.0.0](weartak-plugin-host-services-sdk/README.md).
@@ -3846,8 +3849,8 @@ is bundled in the app at
 Distribution remains subject to the applicable Ditto Agreement and Order Form.
 
 In particular, redistribution and GPLv3 linking compatibility have not been
-established for `app/libs/samsung-health-sensor-api-1.4.1.aar` or
-`app/libs/hail-sdk.aar`; neither archive includes a license or notice document.
+established for `app/libs/samsung-health-sensor-api-1.4.1.aar`; the archive
+does not include a license or notice document.
 Google Play services and other integrations require review under their own
 terms. The model assets under `app/src/main/assets/` also
 require provenance and distribution-rights confirmation. These unresolved

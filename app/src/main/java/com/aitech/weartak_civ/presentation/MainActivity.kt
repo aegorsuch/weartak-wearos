@@ -213,7 +213,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_DITTO_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DYNAMIC_REPORTING
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ESRI_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_GEOFENCE_SERVICE
-import com.aitech.weartak_civ.DEFAULT_ENABLE_HAIL_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HEART_RATE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HIGH_ATM_PRESSURE_ALERT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_LOCATION_SERVICE
@@ -338,7 +337,6 @@ class MainActivity : ComponentActivity() {
         var bloodhoundProximityRadiusMeters: Int = DEFAULT_BLOODHOUND_PROXIMITY_RADIUS_METERS
         var bloodhoundProximityIntensity: String = DEFAULT_BLOODHOUND_PROXIMITY_INTENSITY
         var enableBatteryAlerts: Boolean = DEFAULT_ENABLE_BATTERY_ALERTS
-        var enableHailService: Boolean = DEFAULT_ENABLE_HAIL_SERVICE
         var enableBatdokCot: Boolean = DEFAULT_ENABLE_BATDOK_COT
         var enableSitxService: Boolean = DEFAULT_ENABLE_SITX_SERVICE
         var sitxTakUrl : String = ""
@@ -800,7 +798,6 @@ class MainActivity : ComponentActivity() {
             enableDittoService             = dataRepository.getEnableDittoService.first()
             enableCompanionAppService      = dataRepository.getEnableCompanionAppService.first()
             enableBatteryAlerts            = dataRepository.getEnableBatteryAlerts.first()
-            enableHailService              = dataRepository.getEnableHailService.first()
             enableSitxService              = dataRepository.getEnableSitxService.first()
             enableBatdokCot                = dataRepository.getEnableBatdokCot.first()
             enableMulticastOnWifi          = dataRepository.getEnableMulticast.first()
@@ -1018,7 +1015,6 @@ class MainActivity : ComponentActivity() {
                     ${String.format("%-25s %-30s", "Enable High Atm Pressure Alert:", enableHighAtmPressureAlert.toString())}
                     ${String.format("%-25s %-30s", "High Atm Pressure Alert Threshold (hPa):", highAtmPressureAlertThreshold.toString())}
                     ${String.format("%-25s %-30s", "Enable Battery Alerts:", enableBatteryAlerts.toString())}
-                    ${String.format("%-25s %-30s", "Enable Hail:", enableHailService.toString())}
                     ${String.format("%-25s %-30s", "Enable Batdok COT:", enableBatdokCot.toString())}
                     ${String.format("%-25s %-30s", "Enable Physiological Alerts:", enablePhysiologicalAlerts.toString())}
                     ${String.format("%-25s %-30s", "High Resting Heart Rate Threshold (bpm):", restingHrHighAlertBpmThreshold.toString())} 
@@ -1554,7 +1550,6 @@ class MainActivity : ComponentActivity() {
         knoxMap[ServiceType.DITTO] = appRestrictions.getNullableBoolean("ditto_service_enabled")
         knoxMap[ServiceType.CHAT] = appRestrictions.getNullableBoolean("chat_service_enabled")
         knoxMap[ServiceType.BLE_BEACON] = appRestrictions.getNullableBoolean("ble_beacon_service_enabled")
-        knoxMap[ServiceType.HAIL]       = appRestrictions.getNullableBoolean("hail_service_enabled")
         knoxMap[ServiceType.SITX_SERVICE]       = appRestrictions.getNullableBoolean("sitx_service_enabled")
         knoxMap[ServiceType.GEOFENCE] = appRestrictions.getNullableBoolean("geofence_service_enabled")
         knoxMap[ServiceType.TAK_CONNECT]           = null
@@ -1576,7 +1571,6 @@ class MainActivity : ComponentActivity() {
         localMap[ServiceType.CHAT]       = enableChatServiceConfigUpdate
         localMap[ServiceType.COMPANION_APP] = enableCompanionAppService
         localMap[ServiceType.BLE_BEACON] = enableBleBeaconService
-        localMap[ServiceType.HAIL]        = enableHailService
         localMap[ServiceType.GEOFENCE] = enableGeofenceService
         localMap[ServiceType.SITX_SERVICE] = enableSitxService
         localMap[ServiceType.TAK_CONNECT]           = null
@@ -1607,7 +1601,6 @@ class MainActivity : ComponentActivity() {
         val bloodhoundProximityIntensityConfigUpdate = appRestrictions.getString("bloodhound_proximity_intensity", bloodhoundProximityIntensity) ?: bloodhoundProximityIntensity
         val enableBleBeaconServiceConfigUpdate =
             appRestrictions.getBoolean("ble_beacon_service_enabled", enableBleBeaconService)
-        val enableHailServiceConfigUpdate = appRestrictions.getBoolean("hail_service_enabled", enableHailService)
         val enableSitxServiceConfigUpdate = managedNetwork.sitx ?: enableSitxService
         val enableImmersionAlertsConfigUpdate = appRestrictions.getBoolean("enable_immersion_alerts", enableImmersionAlerts)
         val enableLowAtmPressureAlertConfigUpdate = appRestrictions.getBoolean("enable_low_atm_pressure_alert", enableLowAtmPressureAlert)
@@ -1626,7 +1619,6 @@ class MainActivity : ComponentActivity() {
         cfgUpdateMap[ServiceType.DITTO] = enableDittoServiceConfigUpdate
         cfgUpdateMap[ServiceType.CHAT] = enableChatServiceConfigUpdate
         cfgUpdateMap[ServiceType.BLE_BEACON] = enableBleBeaconServiceConfigUpdate
-        cfgUpdateMap[ServiceType.HAIL]       = enableHailServiceConfigUpdate
         cfgUpdateMap[ServiceType.SITX_SERVICE] = enableSitxServiceConfigUpdate
         cfgUpdateMap[ServiceType.GEOFENCE] = enableGeofenceServiceConfigUpdate
         cfgUpdateMap[ServiceType.TAK_CONNECT]           = null
@@ -1959,7 +1951,6 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { Log.w(TAG, "Ignoring invalid managed ${UnitPrefs.KEY_RANGE_UNITS}") }
             }
             dataRepository.storeBloodhoundProximityIntensity(bloodhoundProximityIntensityConfigUpdate)
-            dataRepository.storeEnableHailService(enableHailServiceConfigUpdate)
             dataRepository.storeEnableBatdokCot(enableBatdokCotConfigUpdate)
             dataRepository.storeEnableSmsForAlerts(enableSmsForAlertsConfigUpdate)
             dataRepository.storeSmsNumbersList(smsNumbersListConfigUpdate)
@@ -2128,7 +2119,6 @@ class MainActivity : ComponentActivity() {
                     dataRepository.storeBloodhoundProximityIntensity(bloodhoundProximityIntensity)
                 }
             }
-            enableHailService = enableHailServiceConfigUpdate
             enableSitxService = enableSitxServiceConfigUpdate
             enableBatdokCot = enableBatdokCotConfigUpdate
             enableMulticastOnWifi = enableMulticastConfigUpdate
