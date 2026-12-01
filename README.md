@@ -3611,7 +3611,7 @@ are validated on additions, not applied as destructive load-time migration.
 This rule does not change chat presets.
 
 Alert kinds: the four ATAK standard types above use their own CoT types; every other built-in
-(Gate Runner, Gunshot, Injury, UAS, Vehicle) and every typed or saved custom
+(Gate Runner, Gunshot, Injury, UAS, Vehicle, Visual CBRN Exposure) and every typed or saved custom
 alert is sent as `b-a-o` (shown by TAK Server as kind `sos`), with `alertCategory` "Manual
 Alert" and `alertPriority` 1. Cancels are `b-a-o-can` for every kind, reusing the alert UID.
 Each alert UID is delivered once per route and state, even when later GPS fixes arrive.

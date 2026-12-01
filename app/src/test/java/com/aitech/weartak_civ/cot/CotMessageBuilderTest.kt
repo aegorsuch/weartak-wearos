@@ -300,6 +300,21 @@ class CotMessageBuilderTest {
         assertTrue(cancelXml.contains("type='b-a-o-can'"))
     }
 
+    @Test
+    fun visualCbrnExposureUsesGenericEmergencyWithItsDescription() {
+        val alert = emergencySnapshot(DataRepository.AlertState.ALERT)
+            .copy(description = "Visual CBRN Exposure")
+        val xml = CotMessageBuilder.emergency(alert)
+        val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(InputSource(StringReader(xml))).documentElement
+
+        assertEquals("b-a-o", root.getAttribute("type"))
+        assertEquals(
+            "Visual CBRN Exposure",
+            (root.getElementsByTagName("emergency").item(0) as Element).getAttribute("type"),
+        )
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun emergencyWithoutLocationCannotCreateAPhantomPosition() {
         CotMessageBuilder.emergency(

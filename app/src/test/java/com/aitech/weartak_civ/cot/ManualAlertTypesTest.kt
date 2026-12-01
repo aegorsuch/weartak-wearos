@@ -18,9 +18,10 @@ class ManualAlertTypesTest {
                 "Ring The Bell",
                 "UAS",
                 "Vehicle",
+                "Visual CBRN Exposure",
             ),
             ManualAlertTypes.options.map(ManualAlertOption::displayName),
         )
-        assertTrue(ManualAlertTypes.options.map(ManualAlertOption::displayName).toSet().size == 9)
+        assertTrue(ManualAlertTypes.options.map(ManualAlertOption::displayName).toSet().size == 10)
     }
 }

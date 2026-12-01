@@ -36,5 +36,6 @@ object ManualAlertTypes {
         ManualAlertOption("RING", StandardEmergencyType.RING_THE_BELL.displayName, StandardEmergencyType.RING_THE_BELL),
         ManualAlertOption("UAS", "UAS"),
         ManualAlertOption("VEH", "Vehicle"),
+        ManualAlertOption("CBRN", "Visual CBRN Exposure"),
     )
 }

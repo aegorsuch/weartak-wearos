@@ -49,13 +49,17 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.Text
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.cot.ManualAlertTypes
+import com.aitech.weartak_civ.data.SavedCustomAlerts
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import kotlinx.coroutines.launch
 
 internal data class PresetRow(val text: String, val custom: Boolean)
 
 internal fun sortedPresetRows(builtIns: List<String>, saved: List<String>): List<PresetRow> =
-    (builtIns.map { PresetRow(it, false) } + saved.map { PresetRow(it, true) })
+    (builtIns.filterNot { builtIn ->
+        saved.any { (SavedCustomAlerts.normalize(it) ?: it).equals(builtIn, ignoreCase = true) }
+    }
+        .map { PresetRow(it, false) } + saved.map { PresetRow(it, true) })
         .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text })
 
 private enum class ManualAlertScreenMode {
@@ -133,6 +137,7 @@ fun ManualAlertListScreen(
                                 mode = ManualAlertScreenMode.DELETE
                             }) else null,
                             allowLongLabel = entry.custom,
+                            allowWrap = !entry.custom && alert == "Visual CBRN Exposure",
                         )
                     }
                 }
@@ -253,6 +258,7 @@ internal fun ManualAlertActionRow(
     contentDescription: String? = null,
     onDelete: (() -> Unit)? = null,
     allowLongLabel: Boolean = false,
+    allowWrap: Boolean = false,
     testTag: String? = null,
 ) {
     val rowContentDescription = contentDescription
@@ -293,10 +299,10 @@ internal fun ManualAlertActionRow(
                 text = text,
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = fontSize.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = if (allowLongLabel) TextOverflow.Ellipsis else TextOverflow.Clip,
+                fontSize = (if (allowWrap) 14 else fontSize).sp,
+                maxLines = if (allowWrap) 2 else 1,
+                softWrap = allowWrap,
+                overflow = if (allowLongLabel || allowWrap) TextOverflow.Ellipsis else TextOverflow.Clip,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
