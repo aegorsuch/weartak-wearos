@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.compose.ui.test.*
@@ -28,6 +30,29 @@ import org.robolectric.annotation.GraphicsMode
 class PresetRowsUiTest {
     val compose = createComposeRule()
     @get:Rule val composeRules = org.junit.rules.RuleChain.outerRule(registerComposeTestActivity()).around(compose)
+
+    @Test fun visualCbrnBuiltInLabelFitsWithoutSendingUntilSelected() {
+        val text = "Visual CBRN Exposure"
+        val layouts = mutableListOf<TextLayoutResult>()
+        val selected = mutableListOf<String>()
+        compose.setContent {
+            WearTAKCIVTheme {
+                ManualAlertListScreen(listOf(text), emptyList(), selected::add,
+                    onAddAlert = { true }, onDeleteAlert = {}, onCancel = {})
+            }
+        }
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text))
+        compose.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            it(layouts)
+        }
+        compose.runOnIdle {
+            assertTrue(layouts.isNotEmpty())
+            assertTrue(layouts.none { it.hasVisualOverflow })
+            assertTrue(selected.isEmpty())
+        }
+        compose.onNodeWithText(text).performClick()
+        compose.runOnIdle { assertEquals(listOf(text), selected) }
+    }
 
     @Test fun trashIsSeparateFromSelectionAndOnlyAppearsForCustomRows() {
         val selected = mutableListOf<String>()

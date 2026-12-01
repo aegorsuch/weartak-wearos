@@ -13,6 +13,15 @@ class ManualAlertListScreenTest {
     }
 
     @Test
+    fun existingCustomAlertRemainsDeletableWhenItBecomesBuiltIn() {
+        val builtIns = listOf("Visual CBRN Exposure")
+        val saved = listOf(" visual  cbrn exposure ")
+
+        assertEquals(listOf(PresetRow(saved.single(), true)), sortedPresetRows(builtIns, saved))
+        assertEquals(listOf(PresetRow(builtIns.single(), false)), sortedPresetRows(builtIns, emptyList()))
+    }
+
+    @Test
     fun labelFontShrinksUntilTheWholeLabelFits() {
         val size = chooseAlertFontSize("abcdef", availableWidthPx = 75) { fontSize -> fontSize * 6 }
 
