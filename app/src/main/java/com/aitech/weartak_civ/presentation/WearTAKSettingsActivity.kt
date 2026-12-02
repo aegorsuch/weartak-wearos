@@ -4692,7 +4692,8 @@ fun rememberSideloadedCertStatus(address: String): SideloadedClientCert.Status {
         value = withContext(Dispatchers.IO) {
             SideloadedClientCert.detect(
                 context.getExternalFilesDir(null)?.let { java.io.File(it, "certs") },
-                address
+                address,
+                diagnostic = { Log.i("SideloadedClientCert", it) }
             )
         }
     }

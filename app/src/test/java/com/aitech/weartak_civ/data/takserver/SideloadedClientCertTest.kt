@@ -1,6 +1,8 @@
 package com.aitech.weartak_civ.data.takserver
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -22,6 +24,26 @@ class SideloadedClientCertTest {
     @Test
     fun noFileIsNone() {
         assertEquals(SideloadedClientCert.Status.None, SideloadedClientCert.detect(temp.root, address))
+    }
+
+    @Test
+    fun missingAndDirectoryAreDiagnosedWithoutLoggingAddress() {
+        File(temp.root, "$address.p12").mkdir()
+        val messages = mutableListOf<String>()
+        assertEquals(SideloadedClientCert.Status.None, SideloadedClientCert.detect(temp.root, address) { messages.add(it) })
+        assertTrue(messages.any { it.contains("<address>.p12: not a regular file") })
+        assertTrue(messages.any { it.contains("<address>.p12.b64: NoSuchFileException") })
+        val directory = temp.root.toPath().toAbsolutePath().normalize().toString()
+        assertTrue(messages.all { it.contains(directory) })
+        assertFalse(messages.any { it.contains(address) })
+    }
+
+    @Test
+    fun filesystemReasonDoesNotExposePath() {
+        val error = java.nio.file.AccessDeniedException("/private/endpoint.p12", null, "Permission denied")
+        val message = StagedFileAccess.describeError(error)
+        assertEquals("AccessDeniedException: Permission denied", message)
+        assertFalse(message.contains("endpoint"))
     }
 
     @Test

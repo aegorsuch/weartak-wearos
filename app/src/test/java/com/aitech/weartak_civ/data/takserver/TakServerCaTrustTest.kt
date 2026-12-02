@@ -399,9 +399,13 @@ class TakServerCaTrustTest {
     }
 
     @Test fun reviewWithoutStagedFileIsDistinctFromInvalidStagedFile() {
-        assertThrows(TakServerCaTrust.NoStagedCaException::class.java) {
+        val missing = assertThrows(TakServerCaTrust.NoStagedCaException::class.java) {
             TakServerCaTrust.readCandidate(temporary.newFolder())
         }
+        assertTrue(missing.cause is java.nio.file.NoSuchFileException)
+        val directory = temporary.newFolder().also { File(it, "trust/ca.crt").mkdirs() }
+        val notFile = assertThrows(Exception::class.java) { TakServerCaTrust.readCandidate(directory) }
+        assertFalse(notFile is TakServerCaTrust.NoStagedCaException)
         val invalid = temporary.newFolder().also {
             File(it, "trust/ca.crt").apply { parentFile.mkdirs(); writeText("not a certificate") }
         }
