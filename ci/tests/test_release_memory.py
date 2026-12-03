@@ -154,7 +154,7 @@ class ReleaseMemoryTests(unittest.TestCase):
         self.assertIn("extends: .release_build", qualification)
         self.assertIn("name: battak-release", qualification)
         self.assertIn("action: prepare", qualification)
-        self.assertIn("-PweartakArm64Qualification=true :app:clean :app:assembleRelease", qualification)
+        self.assertIn("-PweartakArm64Qualification=true :app:assembleRelease", qualification)
         self.assertIn("grep '^lib/arm64-v8a/' >/dev/null", qualification)
         self.assertIn("grep '^lib/armeabi-v7a/' >/dev/null", qualification)
         self.assertIn("EXPECTED_SIGNER=", qualification)
