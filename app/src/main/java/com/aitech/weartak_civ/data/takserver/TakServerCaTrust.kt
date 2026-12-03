@@ -2,6 +2,7 @@ package com.aitech.weartak_civ.data.takserver
 
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.file.Files
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
@@ -20,13 +21,17 @@ object TakServerCaTrust {
     const val MAX_BYTES = 64 * 1024
 
     /** Review was requested without a staged file; distinct from an invalid staged file. */
-    class NoStagedCaException : IllegalStateException("No CA file staged at trust/ca.crt")
+    class NoStagedCaException(cause: Throwable) : IllegalStateException("No CA file staged at trust/ca.crt", cause)
 
     fun readCandidate(directory: File): X509Certificate {
         val file = File(directory, "trust/ca.crt")
-        if (!file.exists()) throw NoStagedCaException()
-        require(file.isFile) { "Stage trust/ca.crt first" }
-        val bytes = file.inputStream().use { it.readNBytes(MAX_BYTES + 1) }
+        when (val result = StagedFileAccess.probe(file)) {
+            is StagedFileAccess.Result.Missing -> throw NoStagedCaException(result.error)
+            is StagedFileAccess.Result.Failed -> throw result.error
+            StagedFileAccess.Result.NotRegularFile -> error("Stage trust/ca.crt as a regular file")
+            StagedFileAccess.Result.RegularFile -> Unit
+        }
+        val bytes = Files.newInputStream(file.toPath()).use { it.readNBytes(MAX_BYTES + 1) }
         return parse(bytes)
     }
 

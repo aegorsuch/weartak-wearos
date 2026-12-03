@@ -29,6 +29,7 @@ import androidx.wear.compose.material.Text
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.takserver.TakServerCaTrust
 import com.aitech.weartak_civ.data.takserver.TakConnectionFailure
+import com.aitech.weartak_civ.data.takserver.StagedFileAccess
 import java.security.cert.X509Certificate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -103,16 +104,20 @@ internal fun ServerCaTrustEditor(
         scope.launch {
             try {
                 val read = withContext(Dispatchers.IO) {
-                    TakServerCaTrust.readCandidate(requireNotNull(context.getExternalFilesDir(null)))
+                    val directory = requireNotNull(context.getExternalFilesDir(null)) {
+                        "External files directory unavailable"
+                    }
+                    Log.i("ServerCaTrust", "CA import directory: ${StagedFileAccess.describeDirectory(directory)}, trust/ca.crt")
+                    TakServerCaTrust.readCandidate(directory)
                 }
                 if (currentEndpoint.value === endpoint) candidate = read
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TakServerCaTrust.NoStagedCaException) {
-                Log.i("ServerCaTrust", "No CA staged for optional import")
+                Log.i("ServerCaTrust", "No CA staged for optional import: ${StagedFileAccess.describeError(requireNotNull(e.cause))}")
                 if (currentEndpoint.value === endpoint) error = R.string.ca_trust_not_staged
             } catch (e: Exception) {
-                Log.e("ServerCaTrust", "Unable to read CA import", e)
+                Log.e("ServerCaTrust", "Unable to read CA import: ${StagedFileAccess.describeError(e)}")
                 if (currentEndpoint.value === endpoint) error = R.string.ca_trust_import_error
             } finally {
                 loading = false

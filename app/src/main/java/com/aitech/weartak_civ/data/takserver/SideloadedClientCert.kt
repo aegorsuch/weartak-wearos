@@ -14,6 +14,7 @@ import org.bouncycastle.asn1.x500.style.BCStyle
 import org.bouncycastle.asn1.x500.style.IETFUtils
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.file.Files
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
@@ -33,29 +34,56 @@ object SideloadedClientCert {
         object Unreadable : Status()
     }
 
-    fun detect(certDir: File?, address: String): Status {
+    fun detect(certDir: File?, address: String, diagnostic: (String) -> Unit = {}): Status {
         val name = address.trim()
-        if (certDir == null || name.isEmpty() || name.contains('/') || name.contains('\\') ||
+        if (certDir == null) {
+            diagnostic("Client certificate directory unavailable")
+            return Status.None
+        }
+        if (name.isEmpty() || name.contains('/') || name.contains('\\') ||
             name == "." || name == ".."
         ) return Status.None
         val binary = File(certDir, "$name.p12")
         val encoded = File(certDir, "$name.p12.b64")
-        if (!binary.isFile && !encoded.isFile) return Status.None
+        val location = StagedFileAccess.describeDirectory(certDir)
+        fun probe(file: File, label: String): Boolean {
+            val result = StagedFileAccess.probe(file)
+            val detail = when (result) {
+                StagedFileAccess.Result.RegularFile -> "regular file"
+                StagedFileAccess.Result.NotRegularFile -> "not a regular file"
+                is StagedFileAccess.Result.Missing -> StagedFileAccess.describeError(result.error)
+                is StagedFileAccess.Result.Failed -> StagedFileAccess.describeError(result.error)
+            }
+            diagnostic("Client certificate directory $location, <address>.$label: $detail")
+            return result == StagedFileAccess.Result.RegularFile
+        }
+        val binaryPresent = probe(binary, "p12")
+        val encodedPresent = probe(encoded, "p12.b64")
+        if (!binaryPresent && !encodedPresent) return Status.None
 
-        val password = runCatching { File(certDir, "$name.pwd").readText().trim() }
-            .getOrNull()
+        val password = try {
+            Files.newBufferedReader(File(certDir, "$name.pwd").toPath()).use { it.readText().trim() }
+        } catch (error: java.io.IOException) {
+            diagnostic("Client certificate password file: ${StagedFileAccess.describeError(error)}")
+            null
+        } catch (error: SecurityException) {
+            diagnostic("Client certificate password file: ${StagedFileAccess.describeError(error)}")
+            null
+        }
             ?.takeIf { it.isNotEmpty() }
             ?: DEFAULT_P12_PASSWORD
         return try {
-            val bytes = if (binary.isFile) {
-                binary.readBytes()
+            val bytes = if (binaryPresent) {
+                Files.newInputStream(binary.toPath()).use { it.readBytes() }
             } else {
-                Base64.getDecoder().decode(encoded.readText().replace("\\s+".toRegex(), ""))
+                val text = Files.newBufferedReader(encoded.toPath()).use { it.readText() }
+                Base64.getDecoder().decode(text.replace("\\s+".toRegex(), ""))
             }
             val keyStore = KeyStore.getInstance("PKCS12")
             ByteArrayInputStream(bytes).use { keyStore.load(it, password.toCharArray()) }
             commonName(keyStore, password)?.let { Status.Found(it) } ?: Status.Unreadable
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            diagnostic("Client certificate read or parse failed: ${StagedFileAccess.describeError(error)}")
             Status.Unreadable
         }
     }
