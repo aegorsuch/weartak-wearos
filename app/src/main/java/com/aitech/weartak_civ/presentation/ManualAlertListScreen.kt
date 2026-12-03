@@ -1,6 +1,7 @@
 package com.aitech.weartak_civ.presentation
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,8 +52,11 @@ import androidx.wear.compose.material.Text
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.cot.ManualAlertTypes
 import com.aitech.weartak_civ.data.SavedCustomAlerts
+import com.aitech.weartak_civ.data.ManualAlertPreferences
+import com.aitech.weartak_civ.data.ManualAlertProfile
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 internal data class PresetRow(val text: String, val custom: Boolean)
 
@@ -66,6 +71,8 @@ private enum class ManualAlertScreenMode {
     LIST,
     ADD,
     DELETE,
+    PROFILES,
+    EDIT_PROFILE,
 }
 
 @Composable
@@ -76,13 +83,38 @@ fun ManualAlertListScreen(
     onAddAlert: suspend (String) -> Boolean,
     onDeleteAlert: suspend (String) -> Unit,
     onCancel: () -> Unit,
+    profilePreferences: ManualAlertPreferences? = null,
+    onSelectProfile: suspend (ManualAlertProfile) -> Unit = {},
+    onSaveProfile: suspend (ManualAlertProfile, Set<String>) -> Unit = { _, _ -> },
 ) {
     var mode by rememberSaveable { mutableStateOf(ManualAlertScreenMode.LIST) }
     var draft by rememberSaveable { mutableStateOf("") }
     var alertToDelete by rememberSaveable { mutableStateOf("") }
     var showSaveError by remember { mutableStateOf(false) }
+    var showProfileError by remember { mutableStateOf(false) }
+    var editingProfile by rememberSaveable { mutableStateOf(ManualAlertProfile.GENERAL) }
+    var draftCodes by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     val scope = rememberCoroutineScope()
+    val listState = rememberScalingLazyListState()
+    LaunchedEffect(mode) { listState.scrollToItem(0) }
     val validationError = stringResource(R.string.manual_alert_validation_error)
+    val saveProfile: (suspend () -> Unit) -> Unit = { operation ->
+        scope.launch {
+            try {
+                operation()
+                showProfileError = false
+                mode = ManualAlertScreenMode.LIST
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("ManualAlertList", "Could not save alert profile", e)
+                showProfileError = true
+            }
+        }
+    }
+    BackHandler(enabled = mode != ManualAlertScreenMode.LIST) {
+        mode = if (mode == ManualAlertScreenMode.EDIT_PROFILE) ManualAlertScreenMode.PROFILES else ManualAlertScreenMode.LIST
+    }
 
     val submitAlert: () -> Unit = {
         scope.launch {
@@ -102,8 +134,10 @@ fun ManualAlertListScreen(
             ManualAlertScreenMode.LIST -> "manual_alert_list"
             ManualAlertScreenMode.ADD -> "manual_alert_add_form"
             ManualAlertScreenMode.DELETE -> "manual_alert_delete_confirmation"
+            ManualAlertScreenMode.PROFILES -> "manual_alert_profiles"
+            ManualAlertScreenMode.EDIT_PROFILE -> "manual_alert_edit_profile"
         }),
-        state = rememberScalingLazyListState(),
+        state = listState,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -124,7 +158,21 @@ fun ManualAlertListScreen(
                         onClick = onCancel,
                     )
                 }
-                sortedPresetRows(builtInAlerts, savedAlerts).forEach { entry ->
+                if (profilePreferences != null) {
+                    item {
+                        ManualAlertActionRow(
+                            text = stringResource(R.string.manual_alert_profiles),
+                            testTag = "manual_alert_profiles",
+                            onClick = { showProfileError = false; mode = ManualAlertScreenMode.PROFILES },
+                        )
+                    }
+                }
+                val visibleBuiltIns = if (profilePreferences == null) builtInAlerts else {
+                    builtInAlerts.filter { text ->
+                        ManualAlertTypes.options.any { it.displayName == text && it.shortCode in profilePreferences.selectedCodes }
+                    }
+                }
+                sortedPresetRows(visibleBuiltIns, savedAlerts).forEach { entry ->
                     val alert = entry.text
                     item(key = "${entry.custom}-$alert") {
                         ManualAlertActionRow(
@@ -141,6 +189,9 @@ fun ManualAlertListScreen(
                         )
                     }
                 }
+                if (visibleBuiltIns.isEmpty() && savedAlerts.isEmpty()) {
+                    item { Text(stringResource(R.string.manual_alert_empty), textAlign = TextAlign.Center) }
+                }
                 item {
                     ManualAlertActionRow(
                         text = "+",
@@ -151,6 +202,85 @@ fun ManualAlertListScreen(
                             mode = ManualAlertScreenMode.ADD
                         },
                     )
+                }
+            }
+
+            ManualAlertScreenMode.PROFILES -> {
+                item { Text(stringResource(R.string.manual_alert_profiles), textAlign = TextAlign.Center) }
+                ManualAlertProfile.entries.forEach { profile ->
+                    item {
+                        val name = stringResource(if (profile == ManualAlertProfile.GENERAL) R.string.manual_alert_profile_general else R.string.manual_alert_profile_fire)
+                        ManualAlertActionRow(
+                            text = if (profile == profilePreferences?.profile) stringResource(R.string.manual_alert_profile_selected, name) else name,
+                            allowWrap = true,
+                            onClick = {
+                                if (profile == ManualAlertProfile.FIRE && profilePreferences?.fireCodes == null) {
+                                    editingProfile = profile
+                                    draftCodes = emptyList()
+                                    mode = ManualAlertScreenMode.EDIT_PROFILE
+                                } else {
+                                    saveProfile { onSelectProfile(profile) }
+                                }
+                            },
+                        )
+                    }
+                }
+                item {
+                    ManualAlertActionRow(
+                        text = stringResource(R.string.manual_alert_edit_presets),
+                        allowWrap = true,
+                        onClick = {
+                            editingProfile = profilePreferences?.profile ?: ManualAlertProfile.GENERAL
+                            draftCodes = profilePreferences?.selectedCodes.orEmpty().toList()
+                            mode = ManualAlertScreenMode.EDIT_PROFILE
+                        },
+                    )
+                }
+                item {
+                    if (showProfileError) Text(stringResource(R.string.manual_alert_profile_error), textAlign = TextAlign.Center)
+                }
+                item {
+                    ManualAlertActionRow(text = stringResource(R.string.route_back), onClick = { mode = ManualAlertScreenMode.LIST })
+                }
+            }
+
+            ManualAlertScreenMode.EDIT_PROFILE -> {
+                item {
+                    val name = stringResource(if (editingProfile == ManualAlertProfile.GENERAL) R.string.manual_alert_profile_general else R.string.manual_alert_profile_fire)
+                    Text(stringResource(R.string.manual_alert_choose_presets, name), textAlign = TextAlign.Center)
+                }
+                ManualAlertTypes.options.forEach { option ->
+                    item(key = option.shortCode) {
+                        val enabled = option.shortCode in draftCodes
+                        ManualAlertActionRow(
+                            text = stringResource(if (enabled) R.string.manual_alert_preset_on else R.string.manual_alert_preset_off, option.displayName),
+                            allowWrap = true,
+                            onClick = {
+                                draftCodes = if (enabled) draftCodes - option.shortCode else draftCodes + option.shortCode
+                            },
+                        )
+                    }
+                }
+                item {
+                    ManualAlertActionRow(
+                        text = stringResource(R.string.manual_alert_reset_presets),
+                        allowWrap = true,
+                        onClick = {
+                            draftCodes = if (editingProfile == ManualAlertProfile.GENERAL) ManualAlertTypes.options.map { it.shortCode } else emptyList()
+                        },
+                    )
+                }
+                item {
+                    if (showProfileError) Text(stringResource(R.string.manual_alert_profile_error), textAlign = TextAlign.Center)
+                }
+                item {
+                    ManualAlertActionRow(
+                        text = stringResource(R.string.manual_alert_save_profile),
+                        onClick = { saveProfile { onSaveProfile(editingProfile, draftCodes.toSet()) } },
+                    )
+                }
+                item {
+                    ManualAlertActionRow(text = stringResource(R.string.route_back), onClick = { mode = ManualAlertScreenMode.PROFILES })
                 }
             }
 

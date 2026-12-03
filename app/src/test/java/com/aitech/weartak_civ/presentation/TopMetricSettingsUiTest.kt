@@ -60,7 +60,8 @@ class TopMetricSettingsUiTest {
             "alerting_preferences" to listOf(
                 "battery_alerts" to R.string.battery_alerts,
                 "environmental_alerts" to R.string.environmental_alerts,
-                "physiological_alerts" to R.string.physiological_alerts),
+                "physiological_alerts" to R.string.physiological_alerts,
+                "incoming_alert_vibration" to R.string.vibrate_incoming_alerts),
             "environmental_alerts" to listOf(
                 "atm_pressure_alerts" to R.string.atm_pressure_alerts,
                 "immersion_alerts" to R.string.immersion_alerts),
@@ -78,7 +79,7 @@ class TopMetricSettingsUiTest {
                 assertTrue(result.zipWithNext().all { (a, b) -> collator.compare(a.second, b.second) <= 0 })
             }
         }
-        assertEquals(listOf("battery_alerts", "environmental_alerts", "physiological_alerts"),
+        assertEquals(listOf("battery_alerts", "environmental_alerts", "physiological_alerts", "incoming_alert_vibration"),
             alertPreferenceEntries(app, "alerting_preferences").map { it.first })
         assertEquals(listOf("exertion_alerts", "heart_rate_alerts"),
             alertPreferenceEntries(app, "physiological_alerts").map { it.first })

@@ -330,6 +330,10 @@ fun SosCivApp(exitActivity: () -> Unit, context: Context) {
         (context.applicationContext as WearTakApplication).savedCustomAlerts
     }
     val savedAlerts by savedAlertsStore.alerts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val alertPreferencesStore = remember(context.applicationContext) {
+        (context.applicationContext as WearTakApplication).manualAlertPreferences
+    }
+    val alertPreferences by alertPreferencesStore.preferences.collectAsStateWithLifecycle<com.aitech.weartak_civ.data.ManualAlertPreferences?>(initialValue = null)
     val licenseKey by dataRepository.getLicense.collectAsState(initial = "License")
     // react to changes in the license.
     LaunchedEffect(licenseKey) {
@@ -374,13 +378,16 @@ fun SosCivApp(exitActivity: () -> Unit, context: Context) {
             shouldShowConfirm.value = true
         }
     }
-    if (activeAlert == null && cancellationTarget == null && !isConfirmed.value) {
+    if (activeAlert == null && cancellationTarget == null && !isConfirmed.value && alertPreferences != null) {
                 ManualAlertListScreen(
                     builtInAlerts = manualAlertOptions.map { it.longText },
                     savedAlerts = savedAlerts,
                     onAlertSelected = sendManualAlert,
                     onAddAlert = savedAlertsStore::add,
                     onDeleteAlert = savedAlertsStore::remove,
+                    profilePreferences = alertPreferences,
+                    onSelectProfile = alertPreferencesStore::selectProfile,
+                    onSaveProfile = alertPreferencesStore::saveProfile,
                     onCancel = {
                         manualAlertType.value = ""
                         exitActivity()

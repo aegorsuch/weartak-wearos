@@ -53,7 +53,8 @@ internal fun alertPreferenceEntries(context: Context, page: String): List<Pair<S
         "alerting_preferences" -> listOf(
             "battery_alerts" to R.string.battery_alerts,
             "environmental_alerts" to R.string.environmental_alerts,
-            "physiological_alerts" to R.string.physiological_alerts
+            "physiological_alerts" to R.string.physiological_alerts,
+            "incoming_alert_vibration" to R.string.vibrate_incoming_alerts
         )
         "environmental_alerts" -> listOf(
             "atm_pressure_alerts" to R.string.atm_pressure_alerts,

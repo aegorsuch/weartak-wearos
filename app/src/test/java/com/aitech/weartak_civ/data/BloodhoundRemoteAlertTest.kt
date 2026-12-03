@@ -55,6 +55,27 @@ class BloodhoundRemoteAlertTest {
     private fun newRepository() = BloodhoundRepository(context, dataStore)
 
     @Test
+    fun newFreshRemoteAlertNotifiesOnceAcrossRefreshesSourcesAndCancellation() = runBlocking {
+        var notifications = 0
+        val repository = BloodhoundRepository(context, dataStore, onNewRemoteAlert = { notifications++ })
+        val now = System.currentTimeMillis()
+        val event = alert("vibration-alert", now, stale = now + 60_000L)
+        repository.applyEmergencyEvent(event, "TAK-A", sourceServerId = SERVER_A, deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(event, "TAK-B", sourceServerId = SERVER_B, deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(event.copy(time = now + 1), "TAK-A", sourceServerId = SERVER_A, deviceUid = SELF_UID)
+        val restarted = BloodhoundRepository(context, dataStore, onNewRemoteAlert = { notifications++ })
+        restarted.applyEmergencyEvent(event.copy(time = now + 1), "TAK-A", deviceUid = SELF_UID)
+        assertEquals(1, notifications)
+        repository.applyEmergencyEvent(event.copy(time = now + 2, cancelled = true), "TAK-A", deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(event, "TAK-A", deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(alert("stale-alert", now - 60_000, stale = now - 1), "TAK-A", deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(alert("self-alert", now, senderUid = SELF_UID), "TAK-A", deviceUid = SELF_UID)
+        assertEquals(1, notifications)
+        repository.applyEmergencyEvent(event.copy(time = now + 3, start = now + 3), "TAK-A", deviceUid = SELF_UID)
+        assertEquals(2, notifications)
+    }
+
+    @Test
     fun companionTrackingStopDoesNotCancelOrDismissEmergency() = runBlocking {
         val repository = newRepository()
         val now = System.currentTimeMillis()

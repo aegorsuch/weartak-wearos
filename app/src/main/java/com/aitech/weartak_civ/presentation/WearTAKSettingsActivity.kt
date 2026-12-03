@@ -455,6 +455,7 @@ fun WearTAKSettingsNav(
     val enableLowAtmPressureAlert by settingsVm.savedEnableLowAtmPressureAlert.collectAsState()
     val lowAtmPressureAlertThreshold by settingsVm.savedLowAtmPressureAlertThreshold.collectAsState()
     val enableHighAtmPressureAlert by settingsVm.savedEnableHighAtmPressureAlert.collectAsState()
+    val vibrateIncomingAlerts by settingsVm.savedVibrateIncomingAlerts.collectAsState()
     val highAtmPressureAlertThreshold by settingsVm.savedHighAtmPressureAlertThreshold.collectAsState()
 
     val enableBloodhoundProximityVibration by settingsVm.savedEnableBloodhoundProximityVibration.collectAsState()
@@ -2623,6 +2624,14 @@ fun WearTAKSettingsNav(
                                 onCheckedChange = { settingsVm.storeEnableBatteryAlerts(it) },
                                 title = label,
                                 description = stringResource(R.string.on_off)
+                            )
+                        } else if (route == "incoming_alert_vibration") {
+                            WearTAKToggleChip(
+                                testTag = "settings_incoming_alert_vibration",
+                                checkedLive = vibrateIncomingAlerts,
+                                onCheckedChange = settingsVm::storeVibrateIncomingAlerts,
+                                title = label,
+                                description = stringResource(R.string.on_off),
                             )
                         } else {
                             WearTAKTitleChip(route = route, title = label, navController = navController)

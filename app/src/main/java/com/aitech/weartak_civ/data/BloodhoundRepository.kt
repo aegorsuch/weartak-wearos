@@ -61,12 +61,14 @@ class BloodhoundRepository(
     private val context: Context,
     private val dataStore: DataStore<Preferences> = context.dataStore,
     private val projectionScope: CoroutineScope = scope,
+    private val onNewRemoteAlert: suspend (Long) -> Unit = {},
 ) {
     private val TAG = "WearTAK-" + BloodhoundRepository::class.java.simpleName
     private val emergencyMutex = Mutex()
     private var cancellationsLoaded = false
     private val cancellationTimes = mutableMapOf<String, Long>()
     private val dismissalTimes = mutableMapOf<String, Long>()
+    private val seenAlertTimes = mutableMapOf<String, Long>()
     private val alertExpiryJobs = mutableMapOf<SourceCotKey, Job>()
 
     data class BloodhoundItem(
@@ -201,6 +203,7 @@ class BloodhoundRepository(
             val previous = cancellationTimes[event.uid] ?: Long.MIN_VALUE
             if (event.time > previous) {
                 val clearsDismissal = dismissalTimes[event.uid]?.let { event.time >= it } == true
+                val clearsSeen = seenAlertTimes[event.uid]?.let { event.time >= it } == true
                 // Persist before publishing removal so restart cannot resurrect a cancelled alert.
                 dataStore.edit { prefs ->
                     val json = JSONObject(prefs[ALERT_CANCELLATIONS] ?: "{}")
@@ -211,9 +214,15 @@ class BloodhoundRepository(
                         dismissed.remove(event.uid)
                         prefs[ALERT_DISMISSALS] = dismissed.toString()
                     }
+                    if (clearsSeen) {
+                        val seen = JSONObject(prefs[ALERT_SEEN] ?: "{}")
+                        seen.remove(event.uid)
+                        prefs[ALERT_SEEN] = seen.toString()
+                    }
                 }
                 cancellationTimes[event.uid] = event.time
                 if (clearsDismissal) dismissalTimes.remove(event.uid)
+                if (clearsSeen) seenAlertTimes.remove(event.uid)
             }
             synchronized(bloodhoundStateLock) {
                 bloodhoundStore.snapshot().filter { (key, item) ->
@@ -241,7 +250,8 @@ class BloodhoundRepository(
             Log.i(TAG, "Emergency ignored reason=locally-dismissed uid=${event.uid} time=${event.time}")
             return@withLock false
         }
-        synchronized(bloodhoundStateLock) {
+        var notify = false
+        val applied = synchronized(bloodhoundStateLock) {
             val source = sourceServerId ?: "remote:$server"
             val key = SourceCotKey("emergency:$source", event.uid)
             val previous = bloodhoundStore.item(key)
@@ -283,6 +293,7 @@ class BloodhoundRepository(
                 Log.i(TAG, "Emergency ignored reason=not-newer uid=${event.uid} source=$source time=${event.time}")
                 return@synchronized false
             }
+            notify = isNew && event.uid !in seenAlertTimes && event.stale > now
             publishVisibleBloodhounds()
             reconcileActiveTrackingSource(event.uid)
             if (visibleTime == null || event.time > visibleTime) {
@@ -308,6 +319,30 @@ class BloodhoundRepository(
             Log.i(TAG, "Emergency active uid=${event.uid} source=$source hasLocation=$hasLocation")
             true
         }
+        if (applied) {
+            val latest = maxOf(seenAlertTimes[event.uid] ?: Long.MIN_VALUE, event.time)
+            try {
+                dataStore.edit { prefs ->
+                    val seen = JSONObject(prefs[ALERT_SEEN] ?: "{}")
+                    seen.put(event.uid, latest)
+                    prefs[ALERT_SEEN] = seen.toString()
+                }
+            } catch (e: java.io.IOException) {
+                Log.e(TAG, "Cannot persist remote alert vibration history", e)
+                notify = false
+            }
+            seenAlertTimes[event.uid] = latest
+        }
+        if (notify && event.stale > System.currentTimeMillis()) {
+            try {
+                onNewRemoteAlert(event.stale)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Remote alert vibration failed", e)
+            }
+        }
+        applied
     }
 
     private inline fun updateBloodhound(
@@ -954,6 +989,8 @@ class BloodhoundRepository(
         cancelled.keys().forEach { uid -> cancellationTimes[uid] = cancelled.getLong(uid) }
         val dismissed = JSONObject(prefs[ALERT_DISMISSALS] ?: "{}")
         dismissed.keys().forEach { uid -> dismissalTimes[uid] = dismissed.getLong(uid) }
+        val seen = JSONObject(prefs[ALERT_SEEN] ?: "{}")
+        seen.keys().forEach { uid -> seenAlertTimes[uid] = seen.getLong(uid) }
         cancellationsLoaded = true
     }
 
@@ -1189,5 +1226,6 @@ class BloodhoundRepository(
         private val ACTIVE_BLOOD_HOUND = stringPreferencesKey("active_bloodhound")
         private val ALERT_CANCELLATIONS = stringPreferencesKey("remote_emergency_cancellations")
         private val ALERT_DISMISSALS = stringPreferencesKey("remote_emergency_dismissals")
+        private val ALERT_SEEN = stringPreferencesKey("remote_emergency_seen")
     }
 }
