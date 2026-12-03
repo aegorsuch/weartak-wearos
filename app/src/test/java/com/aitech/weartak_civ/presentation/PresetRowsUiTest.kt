@@ -35,6 +35,20 @@ class PresetRowsUiTest {
     val compose = createComposeRule()
     @get:Rule val composeRules = org.junit.rules.RuleChain.outerRule(registerComposeTestActivity()).around(compose)
 
+    @Test fun profileLoadingAndFailureOfferBackAndRetry() {
+        var retries = 0
+        var backs = 0
+        compose.setContent {
+            WearTAKCIVTheme { AlertPreferencesStatus(true, { retries++ }, { backs++ }) }
+        }
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("Retry"))
+        compose.onNodeWithText("Retry").performClick()
+        list.performScrollToNode(hasText("Back"))
+        compose.onNodeWithText("Back").performClick()
+        compose.runOnIdle { assertEquals(1, retries); assertEquals(1, backs) }
+    }
+
     @Test fun fireSetupKeepsCustomAlertsAndOnlyShowsChosenBuiltIns() {
         val selected = mutableListOf<String>()
         val prefs = mutableStateOf(ManualAlertPreferences(

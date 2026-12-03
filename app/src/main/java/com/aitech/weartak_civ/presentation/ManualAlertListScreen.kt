@@ -67,6 +67,11 @@ internal fun sortedPresetRows(builtIns: List<String>, saved: List<String>): List
         .map { PresetRow(it, false) } + saved.map { PresetRow(it, true) })
         .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text })
 
+internal fun visibleBuiltInAlerts(builtIns: List<String>, selectedCodes: Set<String>): List<String> =
+    builtIns.filter { text ->
+        ManualAlertTypes.options.any { it.displayName == text && it.shortCode in selectedCodes }
+    }
+
 private enum class ManualAlertScreenMode {
     LIST,
     ADD,
@@ -168,9 +173,7 @@ fun ManualAlertListScreen(
                     }
                 }
                 val visibleBuiltIns = if (profilePreferences == null) builtInAlerts else {
-                    builtInAlerts.filter { text ->
-                        ManualAlertTypes.options.any { it.displayName == text && it.shortCode in profilePreferences.selectedCodes }
-                    }
+                    visibleBuiltInAlerts(builtInAlerts, profilePreferences.selectedCodes)
                 }
                 sortedPresetRows(visibleBuiltIns, savedAlerts).forEach { entry ->
                     val alert = entry.text

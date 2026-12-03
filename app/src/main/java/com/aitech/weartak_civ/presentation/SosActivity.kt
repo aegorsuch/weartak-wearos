@@ -40,6 +40,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +59,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme.colors
 import androidx.wear.compose.material.Text
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -66,6 +69,7 @@ import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.Utils
 import com.aitech.weartak_civ.complication.SosComplicationService
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.data.ManualAlertPreferences
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.CAT_MANUAL_ALERT
 import com.aitech.weartak_civ.DESC_SOS_ALERT
@@ -82,6 +86,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 import kotlin.collections.List
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -315,6 +321,33 @@ private fun SuccessfulCotSentCheck(
     }
 }
 
+private sealed interface AlertPreferencesState {
+    data object Loading : AlertPreferencesState
+    data object Error : AlertPreferencesState
+    data class Ready(val preferences: ManualAlertPreferences) : AlertPreferencesState
+}
+
+@Composable
+internal fun AlertPreferencesStatus(error: Boolean, onRetry: () -> Unit, onBack: () -> Unit) {
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = rememberScalingLazyListState(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item {
+            Text(
+                stringResource(if (error) R.string.manual_alert_load_error else R.string.loading),
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (error) {
+            item { ManualAlertActionRow(text = stringResource(R.string.retry), onClick = onRetry) }
+        }
+        item { ManualAlertActionRow(text = stringResource(R.string.route_back), onClick = onBack) }
+    }
+}
+
 @SuppressLint("StateFlowValueCalledInComposition")
 @Composable
 fun SosCivApp(exitActivity: () -> Unit, context: Context) {
@@ -333,7 +366,22 @@ fun SosCivApp(exitActivity: () -> Unit, context: Context) {
     val alertPreferencesStore = remember(context.applicationContext) {
         (context.applicationContext as WearTakApplication).manualAlertPreferences
     }
-    val alertPreferences by alertPreferencesStore.preferences.collectAsStateWithLifecycle<com.aitech.weartak_civ.data.ManualAlertPreferences?>(initialValue = null)
+    var alertPreferencesRetry by remember { mutableStateOf(0) }
+    val alertPreferencesState by produceState<AlertPreferencesState>(
+        initialValue = AlertPreferencesState.Loading,
+        key1 = alertPreferencesStore,
+        key2 = alertPreferencesRetry,
+    ) {
+        value = AlertPreferencesState.Loading
+        try {
+            alertPreferencesStore.preferences.collect { value = AlertPreferencesState.Ready(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load alert preferences", e)
+            value = AlertPreferencesState.Error
+        }
+    }
     val licenseKey by dataRepository.getLicense.collectAsState(initial = "License")
     // react to changes in the license.
     LaunchedEffect(licenseKey) {
@@ -378,14 +426,16 @@ fun SosCivApp(exitActivity: () -> Unit, context: Context) {
             shouldShowConfirm.value = true
         }
     }
-    if (activeAlert == null && cancellationTarget == null && !isConfirmed.value && alertPreferences != null) {
+    if (activeAlert == null && cancellationTarget == null && !isConfirmed.value) {
+        val preferencesState = alertPreferencesState
+        if (preferencesState is AlertPreferencesState.Ready) {
                 ManualAlertListScreen(
                     builtInAlerts = manualAlertOptions.map { it.longText },
                     savedAlerts = savedAlerts,
                     onAlertSelected = sendManualAlert,
                     onAddAlert = savedAlertsStore::add,
                     onDeleteAlert = savedAlertsStore::remove,
-                    profilePreferences = alertPreferences,
+                    profilePreferences = preferencesState.preferences,
                     onSelectProfile = alertPreferencesStore::selectProfile,
                     onSaveProfile = alertPreferencesStore::saveProfile,
                     onCancel = {
@@ -393,6 +443,13 @@ fun SosCivApp(exitActivity: () -> Unit, context: Context) {
                         exitActivity()
                     },
                 )
+        } else {
+            AlertPreferencesStatus(
+                error = preferencesState is AlertPreferencesState.Error,
+                onRetry = { alertPreferencesRetry++ },
+                onBack = { manualAlertType.value = ""; exitActivity() },
+            )
+        }
             }
 
             ConfirmationAlertPage(

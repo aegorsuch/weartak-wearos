@@ -12,6 +12,7 @@
     <string name="manual_alert_save_profile">Save profile</string>
     <string name="manual_alert_empty">No alerts shown. Edit presets or add a custom alert.</string>
     <string name="manual_alert_profile_error">Could not save profile. Try again.</string>
+    <string name="manual_alert_load_error">Could not load alert profiles. Retry or go back.</string>
     <string name="ditto_direct_peers">Peers</string>
     <string name="ditto_ble_peers">BLE</string>
     <string name="ditto_lan_peers">LAN</string>
