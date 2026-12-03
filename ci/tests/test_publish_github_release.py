@@ -176,11 +176,12 @@ class PublisherTests(unittest.TestCase):
         self.assertFalse(create["prerelease"])
         self.assertFalse(api.release["draft"])
         self.assertFalse(api.release["prerelease"])
-        self.assertEqual(api.release["name"], "TAK.gov Forge CI/CD Pipeline Release (5.8.0.3-p12)")
+        self.assertEqual(api.release["name"], "Latest Release (5.8.0.3-p12)")
         self.assertEqual(api.release["tag_name"], "TAK.gov-Forge-CI-CD-Pipeline-Release")
         self.assertEqual([(a["name"], a["label"]) for a in api.items],
                          [("WearTAK-5.8.0.3-p12.apk", "WearTAK-5.8.0.3-p12.apk")])
-        self.assertEqual(api.release["make_latest"], "false")
+        self.assertEqual(create["make_latest"], "false")
+        self.assertEqual(api.release["make_latest"], "true")
         body = api.release["body"]
         for value in ("5.8.0.3", "583", self.digest, "e" * 40, self.state["pipeline_url"]):
             self.assertIn(value, body)
@@ -315,7 +316,7 @@ class PublisherTests(unittest.TestCase):
             return result
 
         api.request = corrupt_readback
-        with self.assertRaisesRegex(p.PublishError, "could not be verified"):
+        with self.assertRaisesRegex(p.PublishError, "concurrent edits"):
             self.publish(api)
         self.assertTrue(any(item["id"] == 9 for item in api.items))
 
@@ -344,18 +345,23 @@ class PublisherTests(unittest.TestCase):
         self.publish(newer)
         self.assert_no_writes(newer)
 
-    def test_older_assets_remain_available_for_existing_market_catalogs(self):
+    def test_retention_deletes_only_older_owned_apks_after_verification(self):
         api = FakeGitHub(dict(self.state, pipeline_iid=11))
         old = asset(2, 11)
         unrelated = dict(asset(3, 10), label=None)
         future = asset(4, 15)
         notes = {"id": 5, "name": "release-notes.txt", "label": None}
-        api.items = [old, unrelated, future, notes]
+        alias = {"id": 6, "name": "Latest.apk", "label": "Latest.apk"}
+        plugin = {"id": 7, "name": "WearTAK-Plugin-Sextant-5.8.4-p10.apk",
+                  "label": "WearTAK-Plugin-Sextant-5.8.4-p10.apk"}
+        api.items = [old, unrelated, future, notes, alias, plugin]
         self.publish(api)
-        self.assertEqual({a["id"] for a in api.items}, {2, 3, 4, 5, 100})
+        self.assertEqual({a["id"] for a in api.items}, {3, 4, 5, 6, 7, 100})
         methods = [c[0] for c in api.calls]
-        self.assertNotIn("DELETE", methods)
+        self.assertLess(methods.index("DOWNLOAD"), methods.index("PATCH"))
+        self.assertLess(methods.index("PATCH"), methods.index("DELETE"))
         self.assertLess(methods.index("PATCH"), methods.index("MARKET"))
+        self.assertLess(methods.index("MARKET"), methods.index("DELETE"))
         self.assertTrue(all("tags/" not in c[1] for c in api.calls if c[0] != "GET"))
         self.assertFalse(any(c[:2] == ("DELETE", "releases/1") for c in api.calls))
 
@@ -398,15 +404,15 @@ class PublisherTests(unittest.TestCase):
         self.write_metadata()
         api = FakeGitHub()
         self.publish(api)
-        self.assertEqual(api.release["name"], "TAK.gov Forge CI/CD Pipeline Release (5.8.4-p12)")
+        self.assertEqual(api.release["name"], "Latest Release (5.8.4-p12)")
         self.assertEqual(api.items[0]["name"], "WearTAK-5.8.4-p12.apk")
         self.assertIn("5.8.4-p12+de139f69", api.release["body"])
 
-    def test_legacy_named_assets_remain_available(self):
+    def test_owned_legacy_named_assets_are_pruned_but_unowned_ones_remain(self):
         api = FakeGitHub(dict(self.state, pipeline_iid=11))
         api.items = [legacy_asset(2, 11), dict(legacy_asset(3, 10), label=None)]
         self.publish(api)
-        self.assertEqual({a["id"] for a in api.items}, {2, 3, 100})
+        self.assertEqual({a["id"] for a in api.items}, {3, 100})
 
     def test_other_archived_disabled_or_unknown_destination_fails_without_writes(self):
         for change in ({"full_name": "other/repository"}, {"full_name": None},
@@ -474,26 +480,98 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(len(api.items), 1)
         self.assertFalse(any(c[0] == "POST" and c[1] != "dispatches" for c in api.calls))
 
-    def test_retry_keeps_old_assets_and_reuses_uploaded_apk(self):
+    def test_retry_reuses_uploaded_apk_after_retention(self):
         api = FakeGitHub(dict(self.state, pipeline_iid=11))
         api.items = [asset(2, 11)]
         self.publish(api)
-        self.assertEqual(len(api.items), 2)
+        self.assertEqual(len(api.items), 1)
         api.calls.clear()
         self.publish(api)
-        self.assertEqual(len(api.items), 2)
+        self.assertEqual(len(api.items), 1)
         self.assertFalse(any(c[0] in ("POST", "DELETE") for c in api.calls))
 
+    def test_cleanup_failure_is_reported_and_retry_finishes_without_reupload(self):
+        api = FakeGitHub(dict(self.state, pipeline_iid=11))
+        api.items = [asset(2, 10), asset(3, 11)]
+        api.fail = lambda method, path: method == "DELETE" and path.endswith("/3")
+        with self.assertRaises(p.PublishError):
+            self.publish(api)
+        self.assertEqual({a["id"] for a in api.items}, {3, 100})
+        methods = [c[0] for c in api.calls]
+        self.assertLess(methods.index("MARKET"), methods.index("DELETE"))
+        api.fail = None
+        api.calls.clear()
+        self.publish(api)
+        self.assertEqual({a["id"] for a in api.items}, {100})
+        self.assertFalse(any(c[0] == "POST" for c in api.calls))
+
+    def test_asset_download_count_changes_do_not_prevent_retention(self):
+        api = FakeGitHub(dict(self.state, pipeline_iid=11))
+        api.items = [dict(asset(2, 11), download_count=0)]
+        assets = api.assets
+
+        def downloaded(release_id):
+            for item in api.items:
+                item["download_count"] = item.get("download_count", 0) + 1
+            return assets(release_id)
+
+        api.assets = downloaded
+        self.publish(api)
+        self.assertEqual({a["id"] for a in api.items}, {100})
+
+    def test_newer_publication_during_upload_prevents_metadata_rewind_and_cleanup(self):
+        api = FakeGitHub(dict(self.state, pipeline_iid=11))
+        api.items = [asset(2, 11)]
+        download = api.download_digest
+
+        def finish_newer(asset_id):
+            result = download(asset_id)
+            newer = dict(self.state, pipeline_iid=13, sha256="f" * 64)
+            api.release["body"] = f"<!-- {p.MARKER} {json.dumps(newer)} -->"
+            api.items.append(asset(101, 13))
+            return result
+
+        api.download_digest = finish_newer
+        with self.assertRaisesRegex(p.PublishError, "Newer pipeline"):
+            self.publish(api)
+        self.assertFalse(any(c[0] in ("PATCH", "DELETE") for c in api.calls))
+        self.assertIn(101, {a["id"] for a in api.items})
+
+    def test_release_change_between_confirmation_and_cleanup_stops_deletion(self):
+        api = FakeGitHub(dict(self.state, pipeline_iid=11))
+        api.items = [asset(2, 11)]
+        assets = api.assets
+        reads = 0
+
+        def change_during_cleanup(release_id):
+            nonlocal reads
+            reads += 1
+            if reads == 3:
+                state = dict(self.state, pipeline_iid=13, sha256="f" * 64)
+                api.release["body"] = f"<!-- {p.MARKER} {json.dumps(state)} -->"
+                api.items.append(asset(101, 13))
+            return assets(release_id)
+
+        api.assets = change_during_cleanup
+        with self.assertRaisesRegex(p.PublishError, "changed during retention"):
+            self.publish(api)
+        self.assertFalse(any(c[0] == "DELETE" for c in api.calls))
+
     def test_notification_retry_reuses_published_verified_apk(self):
-        api = FakeGitHub()
+        api = FakeGitHub(dict(self.state, pipeline_iid=11))
+        api.items = [asset(2, 11)]
         api.notify_failure = True
         with self.assertRaisesRegex(p.PublishError, "APK remains published"):
             self.publish(api)
         self.assertFalse(api.release["draft"])
+        self.assertEqual({a["id"] for a in api.items}, {2, 100})
+        self.assertFalse(any(c[0] == "DELETE" for c in api.calls))
         api.notify_failure = False
         api.calls.clear()
         self.publish(api)
-        self.assertEqual(api.calls[-1], ("MARKET", "main", None))
+        self.assertEqual({a["id"] for a in api.items}, {100})
+        methods = [c[0] for c in api.calls]
+        self.assertLess(methods.index("MARKET"), methods.index("DELETE"))
         self.assertFalse(any(c[0] == "POST" for c in api.calls))
 
     def test_bad_uploaded_size_or_state_never_deletes(self):

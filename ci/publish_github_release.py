@@ -26,13 +26,13 @@ MARKET_DISPATCH_URL = (
     "https://api.github.com/repos/aegorsuch/weartak-wearos/"
     "actions/workflows/publish-market-catalog.yml/dispatches"
 )
-# Git tags cannot contain spaces or "/", so the tag is the title in tag-safe form.
+# Preserve the historical rolling tag across presentation changes.
 TAG = "TAK.gov-Forge-CI-CD-Pipeline-Release"
-TITLE = "TAK.gov Forge CI/CD Pipeline Release"
+TITLE = "Latest Release"
 MARKER = "weartak-rolling-v1"
 MANAGED_START = "<!-- weartak-release-managed:start -->"
 MANAGED_END = "<!-- weartak-release-managed:end -->"
-ASSET_PATTERN = re.compile(r"WearTAK-[0-9A-Za-z._-]*-p([1-9][0-9]*)\.apk")
+ASSET_PATTERN = re.compile(r"WearTAK-[0-9]+(?:\.[0-9]+){2,3}-p([1-9][0-9]*)\.apk")
 LEGACY_ASSET_PATTERN = re.compile(r"weartak-development-p([1-9][0-9]*)-([0-9a-f]{64})\.apk")
 LABEL_PREFIX = "weartak-rolling-v1:"
 OUTPUT = Path("app/build/outputs/apk/release")
@@ -349,6 +349,32 @@ def managed_asset(asset):
     return asset_pipeline(asset) is not None
 
 
+def prune_older_apks(api, release_id, state, uploaded):
+    """Only prune lower IIDs after this pipeline's APK and release are verified."""
+    for candidate in api.assets(release_id):
+        iid = asset_pipeline(candidate)
+        if iid is None or iid >= state["pipeline_iid"]:
+            continue
+        current = api.request("GET", f"releases/{release_id}")
+        current_state = state_from(current, state["project_id"])
+        assets = api.assets(release_id)
+        if (current.get("draft") or current_state != state
+                or not any(a["id"] == uploaded["id"] and a.get("state") == "uploaded"
+                           and a.get("name") == uploaded["name"]
+                           and a.get("label") == uploaded["label"]
+                           and a.get("size") == uploaded["size"] for a in assets)):
+            raise PublishError("Release changed during retention; cleanup stopped. Retry newest publisher.")
+        # IDs are immutable; a concurrently uploaded newer asset can never be targeted.
+        matching = next((a for a in assets if a["id"] == candidate["id"]), None)
+        if matching is not None:
+            if any(matching.get(key) != candidate.get(key)
+                   for key in ("name", "label", "state", "size")):
+                raise PublishError("Asset ownership changed during retention; cleanup stopped.")
+            api.request("DELETE", f"releases/assets/{candidate['id']}")
+            if any(a["id"] == candidate["id"] for a in api.assets(release_id)):
+                raise PublishError("Old APK deletion could not be verified; retry newest publisher.")
+
+
 def generated_body(state, version, code):
     return (
         "Automatically published stable WearOS main-channel build.\n\n"
@@ -559,25 +585,36 @@ def publish(api, state, apk, digest, version, code, *, receipt_root=None):
             "POST", f"releases/{release_id}/assets?{query}", apk.read_bytes(), binary=True
         )
     size = apk.stat().st_size
-    if (uploaded.get("state") != "uploaded" or uploaded.get("size") != size
+    if (uploaded.get("name") != name or uploaded.get("label") != label
+            or uploaded.get("state") != "uploaded" or uploaded.get("size") != size
             or api.download_digest(uploaded["id"]) != (size, digest)):
         raise PublishError(
             "Uploaded APK failed size/SHA256 download verification. Previous assets retained; "
             "inspect only this pipeline's new asset before retrying."
         )
+    live = api.request("GET", f"releases/{release_id}")
+    live_state = state_from(live, state["project_id"])
+    if live_state["pipeline_iid"] > state["pipeline_iid"]:
+        raise PublishError("Newer pipeline published during upload; refusing release update or cleanup.")
+    if live.get("body") != release.get("body"):
+        raise PublishError("Release changed during upload; refusing to overwrite concurrent edits.")
     api.request("PATCH", f"releases/{release_id}", {
         "name": title, "body": body, "draft": False,
-        "prerelease": False, "make_latest": "false",
+        "prerelease": False, "make_latest": "true",
     })
     confirmed = api.request("GET", f"releases/{release_id}")
     confirmed_state = state_from(confirmed, state["project_id"])
     confirmed_assets = api.assets(release_id)
     if (confirmed.get("draft") or confirmed.get("name") != title or confirmed.get("body") != body
             or confirmed_state != state
-            or not any(a["id"] == uploaded["id"] and a.get("state") == "uploaded"
+            or not any(a["id"] == uploaded["id"] and a.get("name") == name
+                       and a.get("label") == label and a.get("state") == "uploaded"
                        and a.get("size") == size for a in confirmed_assets)):
         raise PublishError("Release update could not be verified; previous assets retained.")
-    # Existing signed Market catalogs may still reference an older APK URL.
+    # Queue catalog refresh before pruning any URL that a cached catalog may reference.
+    # Accepted dispatch is not completed refresh; cached URLs still need normal refresh.
+    api.notify_market()
+    prune_older_apks(api, release_id, state, uploaded)
     if receipt_root is not None:
         confirmed_asset = next(a for a in confirmed_assets if a["id"] == uploaded["id"])
         receipt = dict(state, posted_asset={
@@ -587,7 +624,6 @@ def publish(api, state, apk, digest, version, code, *, receipt_root=None):
             json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8"
         )
     print(f"Published {title}: version {version} ({code}), SHA256 {digest}")
-    api.notify_market()
 
 
 def main(argv=()):
