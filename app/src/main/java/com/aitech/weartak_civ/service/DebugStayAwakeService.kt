@@ -121,7 +121,9 @@ class DebugStayAwakeService : Service() {
             waitingForWifi = false
             handler.removeCallbacks(wifiTimeout)
             if (running) {
-                if (activeManualMode != preferences.enabled) acquireScreenLock()
+                if (activeManualMode != preferences.enabled || activeScreenAwake != preferences.screenAwake) {
+                    acquireScreenLock()
+                }
                 return START_STICKY
             }
             acquireLocks()
@@ -201,7 +203,13 @@ class DebugStayAwakeService : Service() {
         screenLock?.let {
             if (it.isHeld) DiagnosticResources.release(DiagnosticResource.DEBUG_SCREEN, it) { it.release() }
         }
-        activeManualMode = DebugStayAwakePreferences(this).enabled
+        val preferences = DebugStayAwakePreferences(this)
+        activeManualMode = preferences.enabled
+        activeScreenAwake = preferences.screenAwake
+        if (!preferences.screenAwake) {
+            screenLock = null
+            return
+        }
         // A window flag cannot keep the display awake after leaving the app UI.
         val screenLevel = if (activeManualMode)
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK else PowerManager.SCREEN_DIM_WAKE_LOCK
@@ -295,6 +303,7 @@ class DebugStayAwakeService : Service() {
             mapOf(DiagnosticMetric.KIND to 1L, DiagnosticMetric.ACTIVE to 0L))
         running = false
         activeManualMode = false
+        activeScreenAwake = null
         mutableActive.value = false
     }
 
@@ -319,6 +328,7 @@ class DebugStayAwakeService : Service() {
         internal const val WIFI_ENABLE_TIMEOUT_MS = 20_000L
         private val mutableActive = MutableStateFlow(false)
         private var activeManualMode = false
+        private var activeScreenAwake: Boolean? = null
         val active = mutableActive.asStateFlow()
 
         fun setEnabled(context: Context, enabled: Boolean) {
@@ -334,10 +344,16 @@ class DebugStayAwakeService : Service() {
             else context.stopService(Intent(context, DebugStayAwakeService::class.java))
         }
 
+        fun setScreenAwake(context: Context, enabled: Boolean) {
+            DebugStayAwakePreferences(context).setScreenAwake(enabled)
+            if (active.value) restoreIfEnabled(context)
+        }
+
         fun restoreIfEnabled(context: Context) {
             val manual = DebugStayAwakePreferences(context).enabled
+            val screenAwake = DebugStayAwakePreferences(context).screenAwake
             if (!manual && !chargingRequested(context)) return
-            if (active.value && activeManualMode == manual) return
+            if (active.value && activeManualMode == manual && activeScreenAwake == screenAwake) return
             startRefusal(context, manual)?.let { reason ->
                 refuseStart(context, reason)
                 context.stopService(Intent(context, DebugStayAwakeService::class.java))

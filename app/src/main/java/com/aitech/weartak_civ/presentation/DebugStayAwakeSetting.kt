@@ -44,6 +44,19 @@ fun DebugStayAwakeSetting() {
 }
 
 @Composable
+fun DebugStayAwakeScreenSetting() {
+    val context = LocalContext.current
+    val preferences = remember(context) { DebugStayAwakePreferences(context) }
+    val screenAwake by remember(preferences) { preferences.screenAwakeFlow }
+        .collectAsState(initial = preferences.screenAwake)
+    WearTAKToggleChip(
+        title = stringResource(R.string.debug_stay_awake_screen),
+        description = stringResource(R.string.debug_stay_awake_screen_description),
+        checkedLive = screenAwake,
+        onCheckedChange = { DebugStayAwakeService.setScreenAwake(context, it) })
+}
+
+@Composable
 fun ChargingDeveloperSetting() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current

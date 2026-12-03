@@ -108,7 +108,7 @@ private data class DebugRow(
 )
 
 internal enum class DeveloperEntryId {
-    BUILD, DIAGNOSTICS, DIAGNOSTICS_LOGS, EXPORT_LOGS, GIT, IP, LOCATION, PORT, QR, SSID, STAY_AWAKE, TRANSPORT, VERSION, VERSION_CODE,
+    BUILD, DIAGNOSTICS, DIAGNOSTICS_LOGS, EXPORT_LOGS, GIT, IP, LOCATION, PORT, QR, SSID, STAY_AWAKE, STAY_AWAKE_SCREEN, TRANSPORT, VERSION, VERSION_CODE,
     WHILE_CHARGING, NETWORK_CHECKLIST, CONNECTION_PRIORITY, STAY_CONNECTED_OFF_WRIST, POSITION_LOG, EXPORT_POSITIONS, EXPORT_PACKAGE, UPLOAD_PACKAGE
 }
 
@@ -119,13 +119,14 @@ internal fun sortedDeveloperEntries(entries: List<DeveloperEntry>, locale: Local
     fun group(entry: DeveloperEntry) =
         if (entry.id in setOf(DeveloperEntryId.DIAGNOSTICS, DeveloperEntryId.NETWORK_CHECKLIST,
                 DeveloperEntryId.STAY_AWAKE, DeveloperEntryId.STAY_CONNECTED_OFF_WRIST)) 0 else 1
-    val charging = entries.filter { it.id == DeveloperEntryId.WHILE_CHARGING }
-    val sorted = entries.filterNot { it.id == DeveloperEntryId.WHILE_CHARGING }.sortedWith { left, right ->
+    val stayAwakeFollowers = listOf(DeveloperEntryId.WHILE_CHARGING, DeveloperEntryId.STAY_AWAKE_SCREEN)
+    val followers = entries.filter { it.id in stayAwakeFollowers }.sortedBy { stayAwakeFollowers.indexOf(it.id) }
+    val sorted = entries.filterNot { it.id in stayAwakeFollowers }.sortedWith { left, right ->
         group(left).compareTo(group(right)).takeIf { it != 0 }
             ?: collator.compare(left.label, right.label)
     }.toMutableList()
     val manualIndex = sorted.indexOfFirst { it.id == DeveloperEntryId.STAY_AWAKE }
-    sorted.addAll(if (manualIndex >= 0) manualIndex + 1 else sorted.size, charging)
+    sorted.addAll(if (manualIndex >= 0) manualIndex + 1 else sorted.size, followers)
     return sorted
 }
 
@@ -536,6 +537,18 @@ private fun DebugScreen(
 }
 
 @Composable
+private fun DeveloperSectionHeader(title: String) {
+    Text(
+        text = title,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        color = MaterialTheme.colors.secondary,
+        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
 internal fun DebugInformationPage(
     debugInfo: DebugDisplayInfo,
     onBack: () -> Unit,
@@ -560,32 +573,6 @@ internal fun DebugInformationPage(
     stayConnectedOffWrist: Boolean = false,
     onStayConnectedOffWristChange: (Boolean) -> Unit = {}
 ) {
-    val entries = sortedDeveloperEntries(listOf(
-        DeveloperEntry(DeveloperEntryId.BUILD, stringResource(R.string.debug_build), debugInfo.buildType),
-        DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, stringResource(R.string.app_diagnostics)),
-        DeveloperEntry(DeveloperEntryId.NETWORK_CHECKLIST, stringResource(R.string.network_preferences_checklist)),
-        DeveloperEntry(DeveloperEntryId.CONNECTION_PRIORITY, stringResource(R.string.connection_status_priority)),
-        DeveloperEntry(DeveloperEntryId.DIAGNOSTICS_LOGS, stringResource(R.string.app_diagnostics_logs)),
-        DeveloperEntry(DeveloperEntryId.EXPORT_LOGS, stringResource(R.string.app_diagnostics_export)),
-        DeveloperEntry(DeveloperEntryId.EXPORT_PACKAGE, stringResource(R.string.diagnostics_package_export)),
-        DeveloperEntry(DeveloperEntryId.UPLOAD_PACKAGE, stringResource(R.string.diagnostics_package_upload)),
-        DeveloperEntry(DeveloperEntryId.POSITION_LOG, stringResource(R.string.position_log)),
-        DeveloperEntry(DeveloperEntryId.EXPORT_POSITIONS, stringResource(R.string.position_log_export)),
-        DeveloperEntry(DeveloperEntryId.GIT, stringResource(R.string.debug_git), "${debugInfo.gitBranch}@${debugInfo.gitCommit}"),
-        DeveloperEntry(DeveloperEntryId.IP, stringResource(R.string.debug_ip), debugInfo.ipAddress),
-        DeveloperEntry(DeveloperEntryId.LOCATION, stringResource(R.string.companion_location_diagnostics)),
-        DeveloperEntry(DeveloperEntryId.PORT, stringResource(R.string.debug_port), debugInfo.port.toString()),
-        DeveloperEntry(DeveloperEntryId.QR, stringResource(
-            if (debugInfo.canShowQrCode) R.string.debug_show_qr else R.string.debug_no_ip)),
-        DeveloperEntry(DeveloperEntryId.SSID, stringResource(R.string.debug_ssid), debugInfo.ssid),
-        DeveloperEntry(DeveloperEntryId.STAY_AWAKE, stringResource(R.string.debug_stay_awake)),
-        DeveloperEntry(DeveloperEntryId.STAY_CONNECTED_OFF_WRIST, stringResource(R.string.debug_stay_connected_off_wrist)),
-        DeveloperEntry(DeveloperEntryId.WHILE_CHARGING, stringResource(R.string.debug_while_charging)),
-        DeveloperEntry(DeveloperEntryId.TRANSPORT, stringResource(R.string.debug_transport), debugInfo.transport),
-        DeveloperEntry(DeveloperEntryId.VERSION, stringResource(R.string.debug_version), debugInfo.versionName),
-        DeveloperEntry(DeveloperEntryId.VERSION_CODE, stringResource(R.string.debug_version_code), debugInfo.versionCode.toString())
-    ), LocalConfiguration.current.locales[0])
-
     ScalingLazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -607,58 +594,120 @@ internal fun DebugInformationPage(
             )
         }
 
-        items(entries, key = { it.id }) { entry ->
-            when (entry.id) {
-                DeveloperEntryId.STAY_AWAKE -> DebugStayAwakeSetting()
-                DeveloperEntryId.STAY_CONNECTED_OFF_WRIST -> WearTAKToggleChip(
-                    title = entry.label,
-                    checkedLive = stayConnectedOffWrist,
-                    onCheckedChange = onStayConnectedOffWristChange
+        // Power & Stay Awake
+        item { DeveloperSectionHeader(stringResource(R.string.developer_section_power)) }
+        item { DebugStayAwakeSetting() }
+        item { DebugStayAwakeScreenSetting() }
+        item { ChargingDeveloperSetting() }
+        item {
+            WearTAKToggleChip(
+                title = stringResource(R.string.debug_stay_connected_off_wrist),
+                checkedLive = stayConnectedOffWrist,
+                onCheckedChange = onStayConnectedOffWristChange
+            )
+        }
+
+        // Network & Connectivity
+        item { DeveloperSectionHeader(stringResource(R.string.developer_section_connectivity)) }
+        item {
+            WearTAKToggleChip(
+                title = stringResource(R.string.network_preferences_checklist),
+                checkedLive = networkChecklistEnabled,
+                onCheckedChange = onNetworkChecklistEnabledChange
+            )
+        }
+        item {
+            Button(
+                onClick = onShowConnectionPriority,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+            ) { Text(stringResource(R.string.connection_status_priority), textAlign = TextAlign.Center, fontSize = 11.sp) }
+        }
+        item {
+            Button(
+                onClick = onShowLocationDiagnostics,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+            ) { Text(stringResource(R.string.companion_location_diagnostics), textAlign = TextAlign.Center, fontSize = 11.sp) }
+        }
+        item {
+            Button(
+                onClick = onShowQrCode,
+                enabled = debugInfo.canShowQrCode,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+            ) {
+                Text(
+                    stringResource(if (debugInfo.canShowQrCode) R.string.debug_show_qr else R.string.debug_no_ip),
+                    textAlign = TextAlign.Center,
+                    fontSize = 11.sp
                 )
-                DeveloperEntryId.NETWORK_CHECKLIST -> WearTAKToggleChip(
-                    title = entry.label,
-                    checkedLive = networkChecklistEnabled,
-                    onCheckedChange = onNetworkChecklistEnabledChange
-                )
-                DeveloperEntryId.WHILE_CHARGING -> ChargingDeveloperSetting()
-                DeveloperEntryId.DIAGNOSTICS -> WearTAKToggleChip(
-                    title = entry.label,
-                    checkedLive = diagnosticsEnabled,
-                    onCheckedChange = onDiagnosticsEnabledChange
-                )
-                DeveloperEntryId.POSITION_LOG -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    WearTAKToggleChip(
-                        title = entry.label,
-                        checkedLive = positionLogEnabled,
-                        onCheckedChange = onPositionLogEnabledChange
-                    )
-                    Text(stringResource(R.string.position_log_description), textAlign = TextAlign.Center, fontSize = 10.sp)
-                    if (positionLogFailed) Text(stringResource(R.string.position_log_failed),
-                        textAlign = TextAlign.Center, fontSize = 10.sp)
-                }
-                DeveloperEntryId.DIAGNOSTICS_LOGS, DeveloperEntryId.EXPORT_LOGS, DeveloperEntryId.EXPORT_POSITIONS,
-                DeveloperEntryId.EXPORT_PACKAGE, DeveloperEntryId.UPLOAD_PACKAGE, DeveloperEntryId.LOCATION, DeveloperEntryId.QR,
-                DeveloperEntryId.CONNECTION_PRIORITY ->
-                    Button(
-                        onClick = when (entry.id) {
-                            DeveloperEntryId.DIAGNOSTICS_LOGS -> onShowDiagnostics
-                            DeveloperEntryId.EXPORT_LOGS -> onExportLogs
-                            DeveloperEntryId.EXPORT_PACKAGE -> onExportPackage
-                            DeveloperEntryId.UPLOAD_PACKAGE -> onShowPackageUpload
-                            DeveloperEntryId.EXPORT_POSITIONS -> onExportPositions
-                            DeveloperEntryId.LOCATION -> onShowLocationDiagnostics
-                            DeveloperEntryId.CONNECTION_PRIORITY -> onShowConnectionPriority
-                            else -> onShowQrCode
-                        },
-                        enabled = (entry.id != DeveloperEntryId.QR || debugInfo.canShowQrCode) &&
-                            (entry.id != DeveloperEntryId.EXPORT_LOGS || !exportingLogs) &&
-                            (entry.id != DeveloperEntryId.EXPORT_PACKAGE || !exportingPackage) &&
-                            (entry.id != DeveloperEntryId.EXPORT_POSITIONS || !exportingPositions),
-                        modifier = Modifier.size(width = 148.dp, height = 48.dp)
-                    ) { Text(entry.label, textAlign = TextAlign.Center, fontSize = 11.sp) }
-                else -> DebugInformationRow(DebugRow(entry.label, entry.value))
             }
         }
+
+        // Diagnostics & Logs
+        item { DeveloperSectionHeader(stringResource(R.string.developer_section_diagnostics)) }
+        item {
+            WearTAKToggleChip(
+                title = stringResource(R.string.app_diagnostics),
+                checkedLive = diagnosticsEnabled,
+                onCheckedChange = onDiagnosticsEnabledChange
+            )
+        }
+        item {
+            Button(
+                onClick = onShowDiagnostics,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+            ) { Text(stringResource(R.string.app_diagnostics_logs), textAlign = TextAlign.Center, fontSize = 11.sp) }
+        }
+        item {
+            Button(
+                onClick = onExportLogs,
+                enabled = !exportingLogs,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+            ) { Text(stringResource(R.string.app_diagnostics_export), textAlign = TextAlign.Center, fontSize = 11.sp) }
+        }
+        item {
+            Button(
+                onClick = onExportPackage,
+                enabled = !exportingPackage,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+            ) { Text(stringResource(R.string.diagnostics_package_export), textAlign = TextAlign.Center, fontSize = 11.sp) }
+        }
+        item {
+            Button(
+                onClick = onShowPackageUpload,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+            ) { Text(stringResource(R.string.diagnostics_package_upload), textAlign = TextAlign.Center, fontSize = 11.sp) }
+        }
+        item {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                WearTAKToggleChip(
+                    title = stringResource(R.string.position_log),
+                    checkedLive = positionLogEnabled,
+                    onCheckedChange = onPositionLogEnabledChange
+                )
+                Text(stringResource(R.string.position_log_description), textAlign = TextAlign.Center, fontSize = 10.sp)
+                if (positionLogFailed) Text(stringResource(R.string.position_log_failed),
+                    textAlign = TextAlign.Center, fontSize = 10.sp)
+            }
+        }
+        item {
+            Button(
+                onClick = onExportPositions,
+                enabled = !exportingPositions,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+            ) { Text(stringResource(R.string.position_log_export), textAlign = TextAlign.Center, fontSize = 11.sp) }
+        }
+
+        // Device & Build Info
+        item { DeveloperSectionHeader(stringResource(R.string.developer_section_device_info)) }
+        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_version), debugInfo.versionName)) }
+        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_version_code), debugInfo.versionCode.toString())) }
+        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_build), debugInfo.buildType)) }
+        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_git), "${debugInfo.gitBranch}@${debugInfo.gitCommit}")) }
+        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_transport), debugInfo.transport)) }
+        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_ip), debugInfo.ipAddress)) }
+        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_ssid), debugInfo.ssid)) }
+        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_port), debugInfo.port.toString())) }
+
         item {
             WearTAKBackButton(onClick = onBack)
         }

@@ -1022,6 +1022,10 @@
     <string name="network_settings_locked">Network Preferences locked</string>
     <string name="admin_preferences">Admin Preferences</string>
     <string name="developer_preferences">Developer Preferences</string>
+    <string name="developer_section_power" translatable="false">Power &amp; Stay Awake</string>
+    <string name="developer_section_connectivity" translatable="false">Network &amp; Connectivity</string>
+    <string name="developer_section_diagnostics" translatable="false">Diagnostics &amp; Logs</string>
+    <string name="developer_section_device_info" translatable="false">Device &amp; Build Info</string>
     <string name="locked">Locked</string>
     <string name="phone_managed">Bonded</string>
     <string name="phone_managed_by_paired_phone">These settings are managed by the paired phone</string>

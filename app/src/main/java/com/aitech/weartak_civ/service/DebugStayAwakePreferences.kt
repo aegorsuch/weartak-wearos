@@ -57,7 +57,25 @@ internal class DebugStayAwakePreferences(context: Context) {
         }
     }
 
+    val screenAwake: Boolean get() = preferences.getBoolean(SCREEN_AWAKE_KEY, true)
+
+    val screenAwakeFlow get() = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == SCREEN_AWAKE_KEY) trySend(screenAwake)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        trySend(screenAwake)
+        awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
+
+    fun setScreenAwake(enabled: Boolean) {
+        check(preferences.edit().putBoolean(SCREEN_AWAKE_KEY, enabled).commit()) {
+            "Unable to save Keep screen awake"
+        }
+    }
+
     companion object {
         const val CHARGING_KEY = "developer_when_charging"
+        const val SCREEN_AWAKE_KEY = "stay_awake_screen"
     }
 }

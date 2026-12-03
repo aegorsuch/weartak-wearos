@@ -71,4 +71,17 @@ class DeveloperPreferencesOrderTest {
         assertEquals(listOf("\u00c4", "Z", "A"),
             sortedDeveloperEntries(entries, Locale.GERMAN).map { it.label })
     }
+
+    @Test fun stayAwakeScreenFollowsChargingInStayAwakeGroup() {
+        val entries = listOf(
+            DeveloperEntry(DeveloperEntryId.BUILD, "Build"),
+            DeveloperEntry(DeveloperEntryId.STAY_AWAKE_SCREEN, "Keep screen awake"),
+            DeveloperEntry(DeveloperEntryId.WHILE_CHARGING, "While charging"),
+            DeveloperEntry(DeveloperEntryId.STAY_AWAKE, "Stay awake"),
+            DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, "Logging")
+        )
+        assertEquals(listOf(DeveloperEntryId.DIAGNOSTICS, DeveloperEntryId.STAY_AWAKE,
+            DeveloperEntryId.WHILE_CHARGING, DeveloperEntryId.STAY_AWAKE_SCREEN,
+            DeveloperEntryId.BUILD), sortedDeveloperEntries(entries, Locale.ENGLISH).map { it.id })
+    }
 }
