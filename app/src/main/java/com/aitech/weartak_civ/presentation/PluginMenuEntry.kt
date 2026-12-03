@@ -24,6 +24,7 @@ internal enum class BuiltInPlugin(@DrawableRes val brandIconRes: Int? = null) {
     ESRI(R.drawable.plugin_esri_logo),
     EVERYWHERE_COMMS(R.drawable.ic_integration_everywhere),
     FALCON(R.drawable.ic_integration_certus),
+    OPENVPN,
     SENSOR_MANAGER(R.drawable.ic_sensor_manager),
     SOMEWEAR_LABS(R.drawable.ic_integration_somewear),
     TABLET_COMMAND(R.drawable.plugin_tablet_command_logo);
