@@ -274,4 +274,15 @@ class DebugStayAwakeSettingTest {
             controller.destroy()
         }
     }
+
+    @Test fun screenAwakeToggleDefaultsOnAndPersistsIndependently() {
+        compose.setContent { DebugStayAwakeScreenSetting() }
+        compose.onNodeWithText("Keep screen awake").assertIsOn().performClick()
+        compose.waitUntil { !DebugStayAwakePreferences(app).screenAwake }
+        compose.onNodeWithText("Keep screen awake").assertIsOff()
+
+        compose.onNodeWithText("Keep screen awake").performClick()
+        compose.waitUntil { DebugStayAwakePreferences(app).screenAwake }
+        compose.onNodeWithText("Keep screen awake").assertIsOn()
+    }
 }

@@ -814,6 +814,73 @@ class DebugStayAwakeServiceTest {
         }
     }
 
+    @Test
+    fun startsWithoutScreenLockWhenScreenAwakeDisabled() {
+        DebugStayAwakePreferences(service).setScreenAwake(false)
+        start()
+        assertTrue(DebugStayAwakeService.active.value)
+        val screen = lock<PowerManager.WakeLock?>("screenLock")
+        val cpu = lock<PowerManager.WakeLock>("cpuLock")
+        val wifi = lock<WifiManager.WifiLock>("wifiLock")
+        org.junit.Assert.assertNull(screen)
+        assertTrue(cpu.isHeld)
+        assertTrue(wifi.isHeld)
+        assertFalse(shadowOf(service).isStoppedBySelf)
+        assertEquals(1, connectivity.networkCallbacks.size)
+    }
+
+    @Test
+    fun togglingScreenAwakeWhileRunningAcquiresAndReleasesScreenLockDynamically() {
+        start()
+        assertTrue(DebugStayAwakeService.active.value)
+        val initialScreen = lock<PowerManager.WakeLock?>("screenLock")
+        val cpu = lock<PowerManager.WakeLock>("cpuLock")
+        val wifi = lock<WifiManager.WifiLock>("wifiLock")
+        org.junit.Assert.assertNotNull(initialScreen)
+        assertTrue(initialScreen!!.isHeld)
+        assertTrue(cpu.isHeld)
+        assertTrue(wifi.isHeld)
+
+        DebugStayAwakeService.setScreenAwake(service, false)
+        val restartIntent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedService
+        assertEquals(DebugStayAwakeService.ACTION_RESTORE, restartIntent?.action)
+        service.onStartCommand(restartIntent, 0, 2)
+
+        val updatedScreen = lock<PowerManager.WakeLock?>("screenLock")
+        org.junit.Assert.assertNull(updatedScreen)
+        assertTrue(cpu.isHeld)
+        assertTrue(wifi.isHeld)
+        assertTrue(DebugStayAwakeService.active.value)
+
+        DebugStayAwakeService.setScreenAwake(service, true)
+        val restoreIntent = shadowOf(RuntimeEnvironment.getApplication()).nextStartedService
+        assertEquals(DebugStayAwakeService.ACTION_RESTORE, restoreIntent?.action)
+        service.onStartCommand(restoreIntent, 0, 3)
+
+        val restoredScreen = lock<PowerManager.WakeLock?>("screenLock")
+        org.junit.Assert.assertNotNull(restoredScreen)
+        assertTrue(restoredScreen!!.isHeld)
+        assertTrue(cpu.isHeld)
+        assertTrue(wifi.isHeld)
+    }
+
+    @Test
+    fun stoppingServiceWhenScreenLockDisabledReleasesAllRemainingLocks() {
+        DebugStayAwakePreferences(service).setScreenAwake(false)
+        start()
+        val cpu = lock<PowerManager.WakeLock>("cpuLock")
+        val wifi = lock<WifiManager.WifiLock>("wifiLock")
+        assertTrue(cpu.isHeld)
+        assertTrue(wifi.isHeld)
+
+        service.onStartCommand(Intent().setAction(DebugStayAwakeService.ACTION_STOP), 0, 2)
+        assertFalse(DebugStayAwakeService.active.value)
+        assertFalse(cpu.isHeld)
+        assertFalse(wifi.isHeld)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertTrue(connectivity.networkCallbacks.isEmpty())
+    }
+
     private fun start() {
         DebugStayAwakePreferences(service).recordSession(true)
         service.onStartCommand(Intent(service, DebugStayAwakeService::class.java), 0, 1)
