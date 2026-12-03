@@ -36,6 +36,36 @@ class GradleCredentialsTests(unittest.TestCase):
                             ("password", "gradle.ext.takArtifactoryPassword")):
             self.assertIn(f"test.systemProperty 'robolectric.dependency.repo.{prop}', {extra}", build)
 
+    def test_token_exchange_bounds_curl_timeouts_and_preserves_curlrc(self):
+        ci = (ROOT / ".gitlab-ci.yml").read_text()
+        creds = ci.split("\n.artifactory_credentials:", 1)[1].split("\nbuild_plugin_sdk:", 1)[0]
+        self.assertIn(".curlrc.ci-backup", creds)
+        self.assertIn("connect-timeout = 10", creds)
+        match = re.search(r"max-time\s*=\s*(\d+)", creds)
+        self.assertIsNotNone(match)
+        max_time = int(match.group(1))
+        self.assertLessEqual(max_time, 30)
+        # 6 attempts max with backoffs 5s, 10s, 15s, 20s, 25s = 75s sleep
+        max_total_budget = (6 * max_time) + 75
+        self.assertLess(max_total_budget, 300, "Retry budget must be strictly less than 5 minutes")
+        self.assertIn('[ -z "$CI_JOB_ARTIFACTORY_TOKEN" ] || [ "$CI_JOB_ARTIFACTORY_TOKEN" = "null" ]', creds)
+
+    def test_git_repository_url_sanitizes_credentials(self):
+        build = (ROOT / "build.gradle").read_text()
+        self.assertIn('System.getenv("CI_PROJECT_URL")', build)
+        self.assertIn('replaceFirst(/:\/\/[^@]+@/, "://")', build)
+
+    def test_cache_writer_is_strictly_controlled_and_pull_by_default(self):
+        ci = (ROOT / ".gitlab-ci.yml").read_text()
+        top_cache = ci.split("\ncache:", 1)[1].split("\nstages:", 1)[0]
+        self.assertNotIn("pull-push", top_cache)
+        self.assertIn("policy: pull", top_cache)
+        reg_cache = ci.split("\nandroid_host_regression:", 1)[1].split("\nverify_tak_sdk_source_access:", 1)[0]
+        self.assertIn("policy: pull-push", reg_cache)
+        for py_job in ("release_publisher_tests", "wear_version_check", "publish_personal_github_main", "changelog_draft"):
+            block = ci.split(f"\n{py_job}:", 1)[1].split("\n\n", 1)[0]
+            self.assertIn("cache: []", block)
+
 
 if __name__ == "__main__":
     unittest.main()

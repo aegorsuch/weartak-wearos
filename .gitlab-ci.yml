@@ -11,11 +11,17 @@ variables:
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
 
 cache:
-  key: "weartak-core-gradle-protected"
-  paths:
-    - .gradle/wrapper/
-    - .gradle/caches/
-  policy: pull-push
+  - key: "weartak-gradle-deps-protected"
+    paths:
+      - .gradle/wrapper/
+      - .gradle/caches/modules-2/
+      - .gradle/caches/transforms-3/
+      - .gradle/caches/jars-9/
+    policy: pull
+  - key: "weartak-gradle-build-cache-protected"
+    paths:
+      - .gradle/caches/build-cache-1/
+    policy: pull
 
 stages:
   - prepare
@@ -28,8 +34,29 @@ stages:
 .artifactory_credentials:
   extends: .artifactory_service_create_token_no_depends_bash
   before_script:
+    - |
+      if [ -f "$HOME/.curlrc" ]; then
+        cp "$HOME/.curlrc" "$HOME/.curlrc.ci-backup"
+      fi
+      printf '\nconnect-timeout = 10\nmax-time = 25\n' >> "$HOME/.curlrc"
     - !reference [.artifactory_service_create_token_no_depends_bash, before_script]
+    - |
+      if [ -f "$HOME/.curlrc.ci-backup" ]; then
+        mv -f "$HOME/.curlrc.ci-backup" "$HOME/.curlrc"
+      else
+        rm -f "$HOME/.curlrc"
+      fi
     - export ARTIFACTORY_USER="$GITLAB_USER_EMAIL" ARTIFACTORY_PASSWORD="$CI_JOB_ARTIFACTORY_TOKEN"
+    - |
+      if [ -z "$CI_JOB_ARTIFACTORY_TOKEN" ] || [ "$CI_JOB_ARTIFACTORY_TOKEN" = "null" ]; then
+        echo "ERROR: Ephemeral Artifactory token is empty or null after token exchange."
+        exit 1
+      fi
+    - |
+      if [ -f ci/profile_telemetry.gradle ]; then
+        mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        cp ci/profile_telemetry.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/profile_telemetry.gradle"
+      fi
 
 build_plugin_sdk:
   extends: .artifactory_credentials
@@ -55,6 +82,18 @@ android_host_regression:
   stage: test
   needs:
     - build_plugin_sdk
+  cache:
+    - key: "weartak-gradle-deps-protected"
+      paths:
+        - .gradle/wrapper/
+        - .gradle/caches/modules-2/
+        - .gradle/caches/transforms-3/
+        - .gradle/caches/jars-9/
+      policy: pull-push
+    - key: "weartak-gradle-build-cache-protected"
+      paths:
+        - .gradle/caches/build-cache-1/
+      policy: pull-push
   image:
     name: ${TAK_REGISTRY_HOST}/devsecops/gradle-build-launcher:17-${GRADLE_BUILD_LAUNCHER_TAG}
     entrypoint: [""]
@@ -153,6 +192,7 @@ android_host_regression:
 
 verify_tak_sdk_source_access:
   stage: test
+  cache: []
   image:
     name: python:3.12-bookworm
     entrypoint: [""]
@@ -315,6 +355,7 @@ validate_tak_sdk_host_pair:
 release_publisher_tests:
   stage: test
   needs: []
+  cache: []
   image:
     name: python:3.12-bookworm
     entrypoint: [""]
@@ -328,6 +369,7 @@ release_publisher_tests:
 wear_version_check:
   stage: test
   needs: []
+  cache: []
   image:
     name: python:3.12-bookworm
     entrypoint: [""]
@@ -342,6 +384,7 @@ wear_version_check:
 
 wear_version_fan_out:
   stage: sync
+  cache: []
   image:
     name: python:3.12-bookworm
     entrypoint: [""]
@@ -655,6 +698,7 @@ main_release:
       - weartak-plugin-host-services-sdk/build/outputs/aar/weartak-plugin-host-services-sdk-release.aar
       - weartak-plugin-host-services-sdk/build/outputs/aar/verified-sdk.sha256
       - weartak-plugin-host-services-sdk/build/outputs/aar/verified-classes.sha256
+      - build/reports/profile/
 
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "push"'
@@ -694,6 +738,7 @@ official_release:
 # No needs: wait for all earlier stages to succeed, not only the build job.
 publish_personal_github_main:
   stage: publish
+  cache: []
   image:
     name: python:3.12-bookworm
     entrypoint: [""]
@@ -724,6 +769,7 @@ publish_personal_github_main:
 
 changelog_draft:
   stage: draft
+  cache: []
   image:
     name: python:3.12-bookworm
     entrypoint: [""]
