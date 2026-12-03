@@ -68,6 +68,24 @@ class TokenExchangeTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         return server
 
+    def fixture_env(self, server):
+        env = {
+            **os.environ,
+            "PATH": self.path,
+            "TPC_ATS_JWT": JWT,
+            "ARTIFACTORY_TOKEN_SERVICE_PROJECT_ID": "fixture-project",
+            "ARTIFACTORY_TOKEN_SERVICE_READ_API_TOKEN": "fixture-read-token",
+            "ARTIFACTORY_TOKEN_SERVICE_REF": "fixture-ref",
+            "ARTIFACTORY_TOKEN_SERVICE_TRIGGER_TOKEN": "fixture-trigger-token",
+            "ARTIFACTORY_TOKEN_SERVICE_URL": f"http://127.0.0.1:{server.server_port}/v1/create-token",
+        }
+        env.pop("CI_JOB_ARTIFACTORY_TOKEN", None)
+        for key in ("CONNECT_TIMEOUT", "MAX_TIME", "DEADLINE", "BACKOFF_STEP"):
+            env.pop(f"ARTIFACTORY_TOKEN_{key}", None)
+        for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+            env.pop(key, None)
+        return env
+
     def run_helper(self, server, curl_config="silent\n", **limits):
         home = self.tmp / "home"
         home.mkdir(exist_ok=True)
@@ -76,16 +94,12 @@ class TokenExchangeTests(unittest.TestCase):
         tempdir = self.tmp / "temporary"
         tempdir.mkdir(exist_ok=True)
         env = {
-            **os.environ,
-            "PATH": self.path,
+            **self.fixture_env(server),
             "HOME": home.as_posix(),
             "TMPDIR": tempdir.as_posix(),
-            "TPC_ATS_JWT": JWT,
             "EXPECTED_TOKEN": RESPONSE_TOKEN,
-            "ARTIFACTORY_TOKEN_SERVICE_URL": f"http://127.0.0.1:{server.server_port}/v1/create-token",
             "ARTIFACTORY_TOKEN_BACKOFF_STEP": "1",
         }
-        env.pop("CI_JOB_ARTIFACTORY_TOKEN", None)
         env.update({f"ARTIFACTORY_TOKEN_{k}": str(v) for k, v in limits.items()})
         script = f'. "{HELPER.as_posix()}"; artifactory_token_exchange; rc=$?; if [ "${{CI_JOB_ARTIFACTORY_TOKEN:-}}" = "$EXPECTED_TOKEN" ]; then token=matched; else token=unset; fi; echo "rc=$rc token=$token"'
         started = time.monotonic()
@@ -156,13 +170,9 @@ class TokenExchangeTests(unittest.TestCase):
         tempdir.mkdir()
         marker = self.tmp / "caller-exit"
         env = {
-            **os.environ,
-            "PATH": self.path,
+            **self.fixture_env(server),
             "TMPDIR": str(tempdir),
-            "TPC_ATS_JWT": JWT,
-            "ARTIFACTORY_TOKEN_SERVICE_URL": f"http://127.0.0.1:{server.server_port}/v1/create-token",
         }
-        env.pop("CI_JOB_ARTIFACTORY_TOKEN", None)
         script = f'trap "echo preserved > \\"{marker}\\"" EXIT; trap "exit 1" TERM; . "{HELPER}"; artifactory_token_exchange'
         proc = subprocess.Popen([self.sh, "-c", script], env=env, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, start_new_session=True)
@@ -186,7 +196,8 @@ class TokenExchangeTests(unittest.TestCase):
     def test_existing_token_skips_exchange(self):
         server = self.serve([(0, 500)])
         script = f'. "{HELPER.as_posix()}"; CI_JOB_ARTIFACTORY_TOKEN=preset; artifactory_token_exchange; echo "rc=$?"'
-        res = subprocess.run([self.sh, "-c", script], capture_output=True, text=True, timeout=30)
+        res = subprocess.run([self.sh, "-c", script], capture_output=True, text=True,
+                             env=self.fixture_env(server), timeout=30)
         self.assertIn("rc=0", res.stdout)
         self.assertEqual([], server.requests)
 
