@@ -30,10 +30,11 @@ class PluginMenuEntryTest {
             PluginMenuEntry.Market("TAKwerx Market"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.ESRI, "ESRI"),
             installed("com.weartak.plugin.mopp", "MOPP"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, "OpenVPN"),
         )
 
         assertEquals(
-            listOf("alpha", "BATTAK", "Commands", "Companion Plugin", "CRM", "DART", "Data Sync", "Ditto", "ESRI", "Everywhere Comms", "FALCON", "MOPP", "Sensor Manager", "Somewear Labs", "Tablet Command", "TAKwerx Market", "zulu"),
+            listOf("alpha", "BATTAK", "Commands", "Companion Plugin", "CRM", "DART", "Data Sync", "Ditto", "ESRI", "Everywhere Comms", "FALCON", "MOPP", "OpenVPN", "Sensor Manager", "Somewear Labs", "Tablet Command", "TAKwerx Market", "zulu"),
             entries.alphabetizedPluginEntries().map { it.title },
         )
         assertEquals("Somewear Labs", entries.first().title)

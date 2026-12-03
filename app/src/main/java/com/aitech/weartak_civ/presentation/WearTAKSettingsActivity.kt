@@ -3220,6 +3220,7 @@ fun WearTAKSettingsNav(
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.ESRI, stringResource(R.string.esri)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, stringResource(R.string.everywhere_comms)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, stringResource(R.string.uas_detection)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, stringResource(R.string.openvpn)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SENSOR_MANAGER, stringResource(R.string.sensor_manager)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, stringResource(R.string.somewear_labs)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.TABLET_COMMAND, stringResource(R.string.tablet_command)),
@@ -3256,13 +3257,6 @@ fun WearTAKSettingsNav(
             WearTAKPageWithBackArrow(
                 stringResource(R.string.plugins),
                 columnContent = {
-                    item {
-                        WearTAKTitleChip(
-                            title = "OpenVPN",
-                            route = "openvpn_plugin",
-                            navController = navController
-                        )
-                    }
                     itemsIndexed(items = menuEntries, key = { _, entry -> entry.key }) { _, entry ->
                         when (entry) {
                             is PluginMenuEntry.Market -> WearTAKTitleChip(
@@ -3318,6 +3312,11 @@ fun WearTAKSettingsNav(
                                     )
                                 }
                                 BuiltInPlugin.DITTO -> Unit
+                                BuiltInPlugin.OPENVPN -> WearTAKTitleChip(
+                                    title = entry.title,
+                                    route = "openvpn_plugin",
+                                    navController = navController,
+                                )
                                 BuiltInPlugin.SENSOR_MANAGER -> {
                                     BuiltInPluginToggleChip(
                                         kind = entry.kind,
