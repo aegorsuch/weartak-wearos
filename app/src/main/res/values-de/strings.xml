@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vibrate_incoming_alerts">Bei eingehenden Alarmen vibrieren</string>
+    <string name="manual_alert_profiles">Alarmprofile</string>
+    <string name="manual_alert_profile_general">Standard</string>
+    <string name="manual_alert_profile_fire">Feuerwehr</string>
+    <string name="manual_alert_profile_selected">%1$s (ausgewählt)</string>
+    <string name="manual_alert_edit_presets">Sichtbare Vorlagen bearbeiten</string>
+    <string name="manual_alert_choose_presets">Vorlagen für %1$s auswählen</string>
+    <string name="manual_alert_preset_on">%1$s: sichtbar</string>
+    <string name="manual_alert_preset_off">%1$s: ausgeblendet</string>
+    <string name="manual_alert_reset_presets">Auswahl zurücksetzen</string>
+    <string name="manual_alert_save_profile">Profil speichern</string>
+    <string name="manual_alert_empty">Keine Alarme angezeigt. Vorlagen bearbeiten oder einen eigenen Alarm hinzufügen.</string>
+    <string name="manual_alert_profile_error">Profil konnte nicht gespeichert werden. Erneut versuchen.</string>
+    <string name="manual_alert_load_error">Alarmprofile konnten nicht geladen werden. Erneut versuchen oder zurückgehen.</string>
     <string name="debug_stay_connected_off_wrist">Ohne Tragen verbunden bleiben</string>
     <string name="debug_stay_connected_off_wrist_save_failed">Verbindungseinstellung konnte nicht gespeichert werden. Erneut versuchen.</string>
     <string name="ditto_direct_peers">Peers</string>

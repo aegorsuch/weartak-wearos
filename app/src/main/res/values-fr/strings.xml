@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vibrate_incoming_alerts">Vibrer à la réception des alertes</string>
+    <string name="manual_alert_profiles">Profils d’alerte</string>
+    <string name="manual_alert_profile_general">Par défaut</string>
+    <string name="manual_alert_profile_fire">Incendie</string>
+    <string name="manual_alert_profile_selected">%1$s (sélectionné)</string>
+    <string name="manual_alert_edit_presets">Modifier les alertes prédéfinies visibles</string>
+    <string name="manual_alert_choose_presets">Choisir les alertes prédéfinies pour %1$s</string>
+    <string name="manual_alert_preset_on">%1$s : affiché</string>
+    <string name="manual_alert_preset_off">%1$s : masqué</string>
+    <string name="manual_alert_reset_presets">Réinitialiser la sélection</string>
+    <string name="manual_alert_save_profile">Enregistrer le profil</string>
+    <string name="manual_alert_empty">Aucune alerte affichée. Modifiez les alertes prédéfinies ou ajoutez une alerte personnalisée.</string>
+    <string name="manual_alert_profile_error">Impossible d’enregistrer le profil. Réessayez.</string>
+    <string name="manual_alert_load_error">Impossible de charger les profils d’alerte. Réessayez ou revenez en arrière.</string>
     <string name="debug_stay_connected_off_wrist">Rester connecté hors poignet</string>
     <string name="debug_stay_connected_off_wrist_save_failed">Impossible de sauvegarder le réglage de connexion. Réessayez.</string>
     <string name="ditto_direct_peers">Pairs</string>

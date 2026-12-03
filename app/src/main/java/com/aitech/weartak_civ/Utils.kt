@@ -291,7 +291,8 @@ object Utils {
         vibDurationMs: Long = 200L,
         amplitude: Int = VibrationEffect.DEFAULT_AMPLITUDE,
         numberOfVibes: Int = 1,
-        timeBtwnVibesMs: Long = 300L
+        timeBtwnVibesMs: Long = 300L,
+        audioAttributes: android.media.AudioAttributes? = null,
     ) {
         val ctx = WearTakApplication.AppCtx.app.applicationContext
 
@@ -311,7 +312,7 @@ object Utils {
                     vibDurationMs,
                     amplitude
                 )
-                vib.vibrate(effect)
+                if (audioAttributes == null) vib.vibrate(effect) else vib.vibrate(effect, audioAttributes)
             } else {
                 // Build waveform pattern:
                 // [delay, vibrate, pause, vibrate, pause, ...]
@@ -342,7 +343,7 @@ object Utils {
                     -1 // no repeat
                 )
 
-                vib.vibrate(effect)
+                if (audioAttributes == null) vib.vibrate(effect) else vib.vibrate(effect, audioAttributes)
             }
         }
     }

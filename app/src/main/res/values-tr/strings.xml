@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vibrate_incoming_alerts">Gelen uyarılarda titre</string>
+    <string name="manual_alert_profiles">Uyarı profilleri</string>
+    <string name="manual_alert_profile_general">Varsayılan</string>
+    <string name="manual_alert_profile_fire">İtfaiye</string>
+    <string name="manual_alert_profile_selected">%1$s (seçili)</string>
+    <string name="manual_alert_edit_presets">Görünür hazır uyarıları düzenle</string>
+    <string name="manual_alert_choose_presets">%1$s için hazır uyarıları seç</string>
+    <string name="manual_alert_preset_on">%1$s: gösteriliyor</string>
+    <string name="manual_alert_preset_off">%1$s: gizli</string>
+    <string name="manual_alert_reset_presets">Seçimi sıfırla</string>
+    <string name="manual_alert_save_profile">Profili kaydet</string>
+    <string name="manual_alert_empty">Gösterilen uyarı yok. Hazır uyarıları düzenleyin veya özel uyarı ekleyin.</string>
+    <string name="manual_alert_profile_error">Profil kaydedilemedi. Tekrar deneyin.</string>
+    <string name="manual_alert_load_error">Uyarı profilleri yüklenemedi. Tekrar deneyin veya geri dönün.</string>
     <string name="debug_stay_connected_off_wrist">Bilekte değilken bağlı kal</string>
     <string name="debug_stay_connected_off_wrist_save_failed">Bağlantı ayarı kaydedilemedi. Tekrar deneyin.</string>
     <string name="ditto_direct_peers">Eşler</string>

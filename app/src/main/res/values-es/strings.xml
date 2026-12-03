@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vibrate_incoming_alerts">Vibrar al recibir alertas</string>
+    <string name="manual_alert_profiles">Perfiles de alerta</string>
+    <string name="manual_alert_profile_general">Predeterminado</string>
+    <string name="manual_alert_profile_fire">Incendios</string>
+    <string name="manual_alert_profile_selected">%1$s (seleccionado)</string>
+    <string name="manual_alert_edit_presets">Editar alertas predefinidas visibles</string>
+    <string name="manual_alert_choose_presets">Elegir alertas predefinidas para %1$s</string>
+    <string name="manual_alert_preset_on">%1$s: visible</string>
+    <string name="manual_alert_preset_off">%1$s: oculto</string>
+    <string name="manual_alert_reset_presets">Restablecer selección</string>
+    <string name="manual_alert_save_profile">Guardar perfil</string>
+    <string name="manual_alert_empty">No se muestran alertas. Edita las alertas predefinidas o añade una alerta personalizada.</string>
+    <string name="manual_alert_profile_error">No se pudo guardar el perfil. Inténtalo de nuevo.</string>
+    <string name="manual_alert_load_error">No se pudieron cargar los perfiles de alerta. Reintenta o vuelve atrás.</string>
     <string name="debug_stay_connected_off_wrist">Mantener conexión fuera de la muñeca</string>
     <string name="debug_stay_connected_off_wrist_save_failed">No se pudo guardar el ajuste de conexión. Inténtalo de nuevo.</string>
     <string name="ditto_direct_peers">Pares</string>
