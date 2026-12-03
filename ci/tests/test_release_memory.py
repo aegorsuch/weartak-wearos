@@ -102,8 +102,9 @@ class ReleaseMemoryTests(unittest.TestCase):
         release = ci.split("\n.release_build:", 1)[1].split("\nmain_release:", 1)[0]
         command = re.search(r"^\s+- (\./gradlew .*assembleRelease)\s*$", release, re.M)
         self.assertIsNotNone(command)
+        command_str = re.sub(r"\s+--profile\b", "", command.group(1))
         self.assertEqual(
-            command.group(1),
+            command_str,
             "./gradlew --no-daemon --max-workers=2 "
             "-Pkotlin.compiler.execution.strategy=in-process "
             "-PbatdokAcceptance=true :app:assembleRelease "

@@ -1,0 +1,167 @@
+import java.util.concurrent.ConcurrentHashMap
+
+// Enable local Gradle HTML profiling report under <project>/build/reports/profile/
+gradle.startParameter.profile = true
+
+def taskStarts = new ConcurrentHashMap<String, Long>()
+def taskTimes = new ConcurrentHashMap<String, Long>()
+
+// Read initial cgroup CPU throttle counters at build startup
+long initialNrThrottled = -1L
+long initialThrottledUsec = -1L
+
+try {
+    File cpuStat = new File("/sys/fs/cgroup/cpu.stat")
+    if (!cpuStat.exists()) {
+        cpuStat = new File("/sys/fs/cgroup/cpu/cpu.stat")
+    }
+    if (cpuStat.exists()) {
+        cpuStat.eachLine { line ->
+            def parts = line.trim().split("\\s+")
+            if (parts.length >= 2) {
+                if (parts[0] == "nr_throttled") {
+                    initialNrThrottled = parts[1].toLong()
+                } else if (parts[0] == "throttled_usec") {
+                    initialThrottledUsec = parts[1].toLong()
+                } else if (parts[0] == "throttled_time") {
+                    // cgroup v1 throttled_time is in nanoseconds; normalize to microseconds
+                    initialThrottledUsec = parts[1].toLong() / 1000L
+                }
+            }
+        }
+    }
+} catch (Exception e) {
+    System.err.println("WARNING: Initial CGroup CPU probe failed (non-fatal): " + e.message)
+}
+
+gradle.taskGraph.addTaskExecutionListener(new TaskExecutionListener() {
+    @Override
+    void beforeExecute(Task task) {
+        taskStarts[task.path] = System.currentTimeMillis()
+    }
+
+    @Override
+    void afterExecute(Task task, TaskState state) {
+        def start = taskStarts.remove(task.path)
+        if (start != null) {
+            taskTimes[task.path] = System.currentTimeMillis() - start
+        }
+    }
+})
+
+gradle.buildFinished { result ->
+    println "\n=================================================================="
+    println "               CI Resource & Task Execution Telemetry             "
+    println "=================================================================="
+
+    // 1. Task Execution Timings (Top 15 longest running tasks)
+    println "Longest executing tasks:"
+    if (taskTimes.isEmpty()) {
+        println "  (No task timings recorded)"
+    } else {
+        taskTimes.entrySet()
+            .sort { -it.value }
+            .take(15)
+            .each { entry ->
+                printf("  %-62s %6.2fs\n", entry.key, entry.value / 1000.0)
+            }
+    }
+
+    // 2. JVM Heap Memory Telemetry
+    Runtime runtime = Runtime.getRuntime()
+    long maxMemMb = runtime.maxMemory() / (1024 * 1024)
+    long totalMemMb = runtime.totalMemory() / (1024 * 1024)
+    long freeMemMb = runtime.freeMemory() / (1024 * 1024)
+    long usedMemMb = totalMemMb - freeMemMb
+    printf("\nJVM Memory: %dMB used / %dMB total (Max: %dMB)\n", usedMemMb, totalMemMb, maxMemMb)
+
+    // 3. Container CGroup Telemetry (Resource Limits, CPU Throttling, Memory)
+    try {
+        println "\nContainer CGroup Resource Limits & Usage:"
+
+        // Memory limit & peak
+        File memMax = new File("/sys/fs/cgroup/memory.max")
+        File memCurrent = new File("/sys/fs/cgroup/memory.current")
+        File memPeak = new File("/sys/fs/cgroup/memory.peak")
+        if (!memMax.exists()) {
+            memMax = new File("/sys/fs/cgroup/memory/memory.limit_in_bytes")
+            memCurrent = new File("/sys/fs/cgroup/memory/memory.usage_in_bytes")
+            memPeak = new File("/sys/fs/cgroup/memory/memory.max_usage_in_bytes")
+        }
+
+        if (memMax.exists()) {
+            def limitStr = memMax.text.trim()
+            if (limitStr == "max") {
+                println "  Memory Limit: unconstrained (max)"
+            } else {
+                long limitMb = limitStr.toLong() / (1024 * 1024)
+                printf("  Memory Limit: %dMB\n", limitMb)
+            }
+        } else {
+            println "  Memory Limit: (unavailable in runner environment)"
+        }
+
+        if (memPeak.exists()) {
+            long peakMb = memPeak.text.trim().toLong() / (1024 * 1024)
+            printf("  Peak Memory:  %dMB\n", peakMb)
+        } else if (memCurrent.exists()) {
+            long curMb = memCurrent.text.trim().toLong() / (1024 * 1024)
+            printf("  Current Memory: %dMB (peak counter unavailable)\n", curMb)
+        } else {
+            println "  Peak Memory:  (unavailable in runner environment)"
+        }
+
+        // CPU quota and period
+        File cpuMax = new File("/sys/fs/cgroup/cpu.max")
+        if (cpuMax.exists()) {
+            def parts = cpuMax.text.trim().split("\\s+")
+            if (parts.length >= 2) {
+                println "  CPU Quota/Period (cgroup v2): ${parts[0]} / ${parts[1]}"
+            }
+        } else {
+            File cfsQuota = new File("/sys/fs/cgroup/cpu/cpu.cfs_quota_us")
+            File cfsPeriod = new File("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
+            if (cfsQuota.exists() && cfsPeriod.exists()) {
+                println "  CPU Quota/Period (cgroup v1): ${cfsQuota.text.trim()}us / ${cfsPeriod.text.trim()}us"
+            } else {
+                println "  CPU Quota/Period: (unavailable in runner environment)"
+            }
+        }
+
+        // CPU throttling counters (end-of-job vs baseline)
+        File cpuStat = new File("/sys/fs/cgroup/cpu.stat")
+        if (!cpuStat.exists()) {
+            cpuStat = new File("/sys/fs/cgroup/cpu/cpu.stat")
+        }
+        if (cpuStat.exists()) {
+            long finalNrThrottled = -1L
+            long finalThrottledUsec = -1L
+            cpuStat.eachLine { line ->
+                def parts = line.trim().split("\\s+")
+                if (parts.length >= 2) {
+                    if (parts[0] == "nr_throttled") {
+                        finalNrThrottled = parts[1].toLong()
+                    } else if (parts[0] == "throttled_usec") {
+                        finalThrottledUsec = parts[1].toLong()
+                    } else if (parts[0] == "throttled_time") {
+                        // cgroup v1 throttled_time is in nanoseconds; normalize to microseconds
+                        finalThrottledUsec = parts[1].toLong() / 1000L
+                    }
+                }
+            }
+            if (finalNrThrottled >= 0) {
+                def deltaStr = (initialNrThrottled >= 0) ? " (job delta: +${finalNrThrottled - initialNrThrottled})" : ""
+                println "  nr_throttled:   ${finalNrThrottled}${deltaStr}"
+            }
+            if (finalThrottledUsec >= 0) {
+                def deltaStr = (initialThrottledUsec >= 0) ? " (job delta: +${finalThrottledUsec - initialThrottledUsec}us)" : ""
+                println "  throttled_time: ${finalThrottledUsec}us${deltaStr}"
+            }
+        } else {
+            println "  CPU Throttling: (unavailable in runner environment)"
+        }
+    } catch (Exception e) {
+        System.err.println("WARNING: CGroup Resource Telemetry calculation failed (non-fatal): " + e.message)
+    }
+    println "==================================================================\n"
+}

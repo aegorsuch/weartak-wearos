@@ -1,9 +1,30 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 buildscript {
     ext {
-        gitBranch = { "git rev-parse --abbrev-ref HEAD".execute().text?.trim() }
-        gitCommit = { "git log -1 --pretty=format:%H".execute().text?.trim() }
-        gitUrl    = { "git ls-remote --get-url".execute().text?.trim() }
+        gitBranch = { System.getenv("CI_COMMIT_REF_NAME") ?: "git rev-parse --abbrev-ref HEAD".execute().text?.trim() }
+        gitCommit = { System.getenv("CI_COMMIT_SHA") ?: "git log -1 --pretty=format:%H".execute().text?.trim() }
+        gitUrl = {
+            def projectUrl = System.getenv("CI_PROJECT_URL")
+            if (projectUrl != null && !projectUrl.isBlank()) {
+                return projectUrl
+            }
+            def repoUrl = System.getenv("CI_REPOSITORY_URL")
+            if (repoUrl != null && !repoUrl.isBlank()) {
+                return repoUrl.replaceFirst(/:\/\/[^@]+@/, "://")
+            }
+            def remoteUrl = "git ls-remote --get-url".execute().text?.trim()
+            remoteUrl ? remoteUrl.replaceFirst(/:\/\/[^@]+@/, "://") : null
+        }
+        gitCommitTimestampEpoch = {
+            try {
+                def proc = "git log -1 --format=%ct".execute()
+                def text = proc.text?.trim()
+                proc.waitFor()
+                return proc.exitValue() == 0 ? text : null
+            } catch (Exception e) {
+                return null
+            }
+        }
     }
     dependencies {
         //classpath libs.kotlin.gradle.plugin

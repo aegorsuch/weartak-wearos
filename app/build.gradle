@@ -71,7 +71,40 @@ android {
         }
         def safeGitBranch = buildGitBranch.replaceAll("[^A-Za-z0-9._-]", "-")
 
-        def buildTimestampUtc = System.getenv("WEARTAK_BUILD_TIMESTAMP_UTC") ?: Instant.now().toString()
+        // Build timestamp semantics for deterministic, cacheable builds:
+        // 1. Explicit WEARTAK_BUILD_TIMESTAMP_UTC override if supplied (ISO-8601 instant format).
+        // 2. Predefined CI_COMMIT_TIMESTAMP in GitLab CI (RFC 3339 parsed into canonical UTC instant).
+        // 3. Git commit author timestamp (epoch seconds from git log converted to UTC instant).
+        // If none can be resolved, fails fast with GradleException to prevent non-deterministic cache invalidation.
+        def resolveBuildTimestampUtc = {
+            def envTimestamp = System.getenv("WEARTAK_BUILD_TIMESTAMP_UTC")
+            if (envTimestamp != null && !envTimestamp.isBlank()) {
+                try {
+                    return Instant.parse(envTimestamp).toString()
+                } catch (Exception e) {
+                    throw new GradleException("WEARTAK_BUILD_TIMESTAMP_UTC must be an ISO-8601 instant string: ${envTimestamp}", e)
+                }
+            }
+            def ciCommitTimestamp = System.getenv("CI_COMMIT_TIMESTAMP")
+            if (ciCommitTimestamp != null && !ciCommitTimestamp.isBlank()) {
+                try {
+                    return java.time.OffsetDateTime.parse(ciCommitTimestamp).toInstant().toString()
+                } catch (Exception e) {
+                    throw new GradleException("Invalid CI_COMMIT_TIMESTAMP format: ${ciCommitTimestamp}", e)
+                }
+            }
+            def epochText = gitCommitTimestampEpoch()
+            if (epochText != null && !epochText.isBlank()) {
+                if (!(epochText ==~ /[0-9]+/)) {
+                    throw new GradleException("Commit author timestamp must be numeric epoch seconds, got: '${epochText}'")
+                }
+                return Instant.ofEpochSecond(epochText.toLong()).toString()
+            }
+            throw new GradleException(
+                "Unable to determine deterministic build timestamp. Set WEARTAK_BUILD_TIMESTAMP_UTC or ensure git commit history is available."
+            )
+        }
+        def buildTimestampUtc = resolveBuildTimestampUtc()
 
         def warningUiDemo = providers.gradleProperty("weartakWarningUiDemo").orElse("false").get()
         if (!(warningUiDemo in ["true", "false"])) {
