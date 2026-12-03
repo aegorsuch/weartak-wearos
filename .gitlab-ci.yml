@@ -18,6 +18,7 @@ cache:
   policy: pull-push
 
 stages:
+  - prepare
   - test
   - build
   - publish
@@ -30,9 +31,30 @@ stages:
     - !reference [.artifactory_service_create_token_no_depends_bash, before_script]
     - export ARTIFACTORY_USER="$GITLAB_USER_EMAIL" ARTIFACTORY_PASSWORD="$CI_JOB_ARTIFACTORY_TOKEN"
 
+build_plugin_sdk:
+  extends: .artifactory_credentials
+  stage: prepare
+  image:
+    name: ${TAK_REGISTRY_HOST}/devsecops/gradle-build-launcher:17-${GRADLE_BUILD_LAUNCHER_TAG}
+    entrypoint: [""]
+  needs: []
+  script:
+    - chmod +x gradlew
+    - sh ci/build_plugin_sdk.sh
+  artifacts:
+    expire_in: 14 days
+    paths:
+      - .gradle/sdk/*/build/outputs/aar/weartak-plugin-sdk-release.aar
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
 android_host_regression:
   extends: .artifactory_credentials
   stage: test
+  needs:
+    - build_plugin_sdk
   image:
     name: ${TAK_REGISTRY_HOST}/devsecops/gradle-build-launcher:17-${GRADLE_BUILD_LAUNCHER_TAG}
     entrypoint: [""]
@@ -40,8 +62,8 @@ android_host_regression:
     - chmod +x gradlew
     - sh ci/build_plugin_sdk.sh
     - >-
-      ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
-      :app:assembleDebug :app:testDebugUnitTest
+      ./gradlew --no-daemon --max-workers=3 -Pkotlin.compiler.execution.strategy=in-process
+      :app:testDebugUnitTest
       --tests '*HostMoppPpeControlTest' --tests '*CompanionSelfStatusTest'
       --tests '*MoppSettingsTest' --tests '*SelfStatusRemarksTest'
       --tests '*PluginConnectionBinderDeathTest' --tests '*PluginConnectionBindTrustTest' --tests '*PluginTrustSenderBindingTest' --tests '*HostCommunityIdentityControlTest' --tests '*DittoPdlModeTest' --tests '*DittoMeshPermissionsTest' --tests '*DittoOwnershipCoordinatorTest' --tests '*DittoHostWitnessAuthorityTest'
@@ -292,6 +314,7 @@ validate_tak_sdk_host_pair:
     - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_ID == "6739" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-313-ditto-host-contract" && $CI_PIPELINE_SOURCE == "push"'
 release_publisher_tests:
   stage: test
+  needs: []
   image:
     name: python:3.12-bookworm
     entrypoint: [""]
@@ -304,6 +327,7 @@ release_publisher_tests:
 
 wear_version_check:
   stage: test
+  needs: []
   image:
     name: python:3.12-bookworm
     entrypoint: [""]
@@ -341,6 +365,8 @@ wear_version_fan_out:
 host_lint_debug:
   extends: .artifactory_credentials
   stage: test
+  needs:
+    - build_plugin_sdk
   image:
     name: ${TAK_REGISTRY_HOST}/devsecops/gradle-build-launcher:17-${GRADLE_BUILD_LAUNCHER_TAG}
     entrypoint: [""]
