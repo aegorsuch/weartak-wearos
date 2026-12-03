@@ -13,6 +13,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.aitech.weartak_civ.cot.CotEmergencyEvent
 import com.aitech.weartak_civ.cot.CotMarkerDetail
 import com.aitech.weartak_civ.cot.CotMarkerEvent
@@ -36,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.time.Instant
+import org.json.JSONObject
 
 @RunWith(RobolectricTestRunner::class)
 class BloodhoundRemoteAlertTest {
@@ -45,14 +48,58 @@ class BloodhoundRemoteAlertTest {
     // Repositories share persisted preferences without Android's rename semantics on Windows.
     private val dataStore = object : DataStore<Preferences> {
         override val data = MutableStateFlow(emptyPreferences())
+        var updates = 0
         private val mutex = Mutex()
         override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
             mutex.withLock {
+                updates++
                 transform(data.value).also { data.value = it }
             }
     }
 
     private fun newRepository() = BloodhoundRepository(context, dataStore)
+
+    @Test
+    fun newFreshRemoteAlertNotifiesOnceAcrossRefreshesSourcesAndCancellation() = runBlocking {
+        var notifications = 0
+        val repository = BloodhoundRepository(context, dataStore, onNewRemoteAlert = { notifications++ })
+        val now = System.currentTimeMillis()
+        val event = alert("vibration-alert", now, stale = now + 60_000L)
+        repository.applyEmergencyEvent(event, "TAK-A", sourceServerId = SERVER_A, deviceUid = SELF_UID)
+        val writes = dataStore.updates
+        repository.applyEmergencyEvent(event, "TAK-B", sourceServerId = SERVER_B, deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(event.copy(time = now + 1), "TAK-A", sourceServerId = SERVER_A, deviceUid = SELF_UID)
+        assertEquals(writes, dataStore.updates)
+        val restarted = BloodhoundRepository(context, dataStore, onNewRemoteAlert = { notifications++ })
+        restarted.applyEmergencyEvent(event.copy(time = now + 1), "TAK-A", deviceUid = SELF_UID)
+        assertEquals(1, notifications)
+        repository.applyEmergencyEvent(event.copy(time = now + 2, cancelled = true), "TAK-A", deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(event, "TAK-A", deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(alert("stale-alert", now - 60_000, stale = now - 1), "TAK-A", deviceUid = SELF_UID)
+        repository.applyEmergencyEvent(alert("self-alert", now, senderUid = SELF_UID), "TAK-A", deviceUid = SELF_UID)
+        assertEquals(1, notifications)
+        val afterCancellation = BloodhoundRepository(context, dataStore, onNewRemoteAlert = { notifications++ })
+        afterCancellation.applyEmergencyEvent(event.copy(time = now + 3, start = now + 3), "TAK-A", deviceUid = SELF_UID)
+        assertEquals(2, notifications)
+    }
+
+    @Test
+    fun seenAlertHistoryIsBoundedAndExpiredEntriesAreRemovedOnNextNewAlert() = runBlocking {
+        val now = System.currentTimeMillis()
+        val key = stringPreferencesKey("remote_emergency_seen")
+        val seen = JSONObject()
+        seen.put("expired", JSONObject().put("time", now - 1000).put("expires", now - 1))
+        repeat(1024) { index ->
+            seen.put("old-$index", JSONObject().put("time", now - 1000).put("expires", now + index + 10_000))
+        }
+        dataStore.edit { it[key] = seen.toString() }
+        val repository = newRepository()
+        repository.applyEmergencyEvent(alert("new-alert", now), "TAK", deviceUid = SELF_UID)
+        val stored = JSONObject(dataStore.data.value[key])
+        assertEquals(1024, stored.length())
+        assertFalse(stored.has("expired"))
+        assertTrue(stored.has("new-alert"))
+    }
 
     @Test
     fun companionTrackingStopDoesNotCancelOrDismissEmergency() = runBlocking {

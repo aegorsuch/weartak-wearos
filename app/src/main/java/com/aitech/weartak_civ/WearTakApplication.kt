@@ -27,6 +27,7 @@ import com.aitech.weartak_civ.data.AudioCaptureRepository
 import com.aitech.weartak_civ.data.CrmDataRepository
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.data.SavedCustomAlertsStore
+import com.aitech.weartak_civ.data.ManualAlertPreferencesStore
 import com.aitech.weartak_civ.data.GunshotDetectionRepository
 import com.aitech.weartak_civ.data.UasOnnxRepository
 import com.aitech.weartak_civ.data.secure.migration.TakServerMigration
@@ -57,6 +58,7 @@ import com.aitech.weartak_civ.service.audio.startAudioDetectionFeedback
 import com.aitech.weartak_civ.data.audio.AudioDetectionEvent
 import com.aitech.weartak_civ.data.audio.AudioDetectionFeedback
 import kotlinx.coroutines.flow.Flow
+import com.aitech.weartak_civ.service.IncomingAlertHaptics
 
 class WearTakApplication : Application() {
 
@@ -89,6 +91,7 @@ class WearTakApplication : Application() {
     lateinit var gunshotDetectionRepo: GunshotDetectionRepository; private set
     lateinit var uasOnnxRepo: UasOnnxRepository; private set
     val savedCustomAlerts: SavedCustomAlertsStore by lazy { SavedCustomAlertsStore(applicationContext) }
+    val manualAlertPreferences: ManualAlertPreferencesStore by lazy { ManualAlertPreferencesStore(applicationContext) }
     val savedChatPresets: com.aitech.weartak_civ.data.SavedChatPresetsStore by lazy { com.aitech.weartak_civ.data.SavedChatPresetsStore(applicationContext) }
 
     lateinit var pluginIngress: PluginIngressPort
@@ -146,7 +149,10 @@ class WearTakApplication : Application() {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             repo.unitPrefs.collect(com.aitech.weartak_civ.ui.formatter.UnitPrefsState::update)
         }
-        bhRepo = BloodhoundRepository(applicationContext)
+        val incomingAlertHaptics = IncomingAlertHaptics(manualAlertPreferences.preferences, vibrate = { attributes ->
+            Utils.vibrateWatch(vibDurationMs = 200L, audioAttributes = attributes)
+        })
+        bhRepo = BloodhoundRepository(applicationContext, onNewRemoteAlert = incomingAlertHaptics::onNewAlert)
         installPassiveSaDemand(repo, bhRepo)
         bhRepo.restoreRouteSession(repo.visibleTakRoutes, repo.routePersistence)
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

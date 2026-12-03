@@ -1726,6 +1726,14 @@ fun displaySitxGroupDialog(
         }
     }
     //Alerting Preferences ^^^
+    private val manualAlertPreferences = (WearTakApplication.AppCtx.app as WearTakApplication).manualAlertPreferences
+    val savedVibrateIncomingAlerts = manualAlertPreferences.preferences
+        .map { it.vibrateIncoming }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    fun storeVibrateIncomingAlerts(enabled: Boolean) {
+        viewModelScope.launch { manualAlertPreferences.setVibrateIncoming(enabled) }
+    }
 
     //Tool Preferences vvv
     val savedEnableBloodhoundProximityVibration: StateFlow<Boolean> =

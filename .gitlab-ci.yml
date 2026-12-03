@@ -41,19 +41,8 @@ stages:
   extends: .artifactory_service_create_token_no_depends_bash
   before_script:
     - |
-      if [ -f "$HOME/.curlrc" ]; then
-        cp "$HOME/.curlrc" "$HOME/.curlrc.ci-backup"
-      fi
-      printf '\nconnect-timeout = 10\nmax-time = 25\n' >> "$HOME/.curlrc"
-      trap 'if [ -f "$HOME/.curlrc.ci-backup" ]; then mv -f "$HOME/.curlrc.ci-backup" "$HOME/.curlrc"; else rm -f "$HOME/.curlrc"; fi' EXIT
-    - !reference [.artifactory_service_create_token_no_depends_bash, before_script]
-    - |
-      trap - EXIT
-      if [ -f "$HOME/.curlrc.ci-backup" ]; then
-        mv -f "$HOME/.curlrc.ci-backup" "$HOME/.curlrc"
-      else
-        rm -f "$HOME/.curlrc"
-      fi
+      . ci/artifactory_token.sh
+      artifactory_token_exchange || exit 1
     - export ARTIFACTORY_USER="$GITLAB_USER_EMAIL" ARTIFACTORY_PASSWORD="$CI_JOB_ARTIFACTORY_TOKEN"
     - |
       if [ -z "$CI_JOB_ARTIFACTORY_TOKEN" ] || [ "$CI_JOB_ARTIFACTORY_TOKEN" = "null" ]; then
@@ -151,6 +140,7 @@ android_host_regression:
       --tests '*HomeBloodhoundLayoutTest'
       --tests '*AccessibilitySemanticsTest' --tests '*ServerFormValidationTest'
       --tests '*ManualAlertListScreenTest' --tests '*ManualAlertTypesTest' --tests '*PresetRowsUiTest'
+      --tests '*ManualAlertPreferencesTest' --tests '*IncomingAlertHapticsTest' --tests '*BloodhoundRemoteAlertTest'
       --tests '*CommandCallsignEntryUiTest'
       --tests '*HostedPluginMainUiPageTest' --tests '*MapBezelZoomTest'
       --tests '*NetworkConnectivityChipTest' --tests '*NetworkConnectivityRowTest' --tests '*NetworkToggleChipSubtitleTest'

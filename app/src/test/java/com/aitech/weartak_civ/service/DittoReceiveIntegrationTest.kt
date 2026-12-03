@@ -2,6 +2,7 @@ package com.aitech.weartak_civ.service
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioAttributes
 import android.net.Network
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -9,6 +10,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import com.aitech.weartak_civ.cot.DittoCotDocument
 import com.aitech.weartak_civ.data.BloodhoundRepository
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.data.ManualAlertPreferences
+import com.aitech.weartak_civ.data.ManualAlertProfile
 import com.aitech.weartak_civ.data.RouteFollow
 import com.aitech.weartak_civ.TakMulticastEndpoints
 import com.aitech.weartak_civ.WearTakApplication
@@ -68,7 +71,10 @@ class DittoReceiveIntegrationTest {
         fun unreadCount(): Int = service.getUnreadMsgsCount()
     }
 
-    private class Fixture(val scope: TestScope) {
+    private class Fixture(
+        val scope: TestScope,
+        onNewRemoteAlert: suspend (Long) -> Unit = {},
+    ) {
         val app: Application = RuntimeEnvironment.getApplication()
         val repo: DataRepository
         val bh: BloodhoundRepository
@@ -91,7 +97,10 @@ class DittoReceiveIntegrationTest {
                 override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
                     mutex.withLock { transform(data.value).also { data.value = it } }
             }
-            bh = BloodhoundRepository(app, preferences, projectionScope = scope.backgroundScope)
+            bh = BloodhoundRepository(
+                app, preferences, projectionScope = scope.backgroundScope,
+                onNewRemoteAlert = onNewRemoteAlert,
+            )
             val chatService = Robolectric.buildService(ChatService::class.java).get()
             ChatService::class.java.getDeclaredField("dataRepository").apply {
                 isAccessible = true
@@ -269,10 +278,17 @@ class DittoReceiveIntegrationTest {
     }
 
     @Test fun tcpMulticastAndPluginCotIngressExposeOneEntityPerUidAndOneNotificationPerRevision() = runTest {
-        val f = Fixture(this)
+        val haptics = IncomingAlertHaptics(
+            flowOf(ManualAlertPreferences(ManualAlertProfile.GENERAL, emptySet(), null, true)),
+            vibrate = { attributes ->
+                com.aitech.weartak_civ.Utils.vibrateWatch(vibDurationMs = 200L, audioAttributes = attributes)
+            },
+        )
+        val f = Fixture(this, haptics::onNewAlert)
         f.prepareTransportAdapters()
         mockkObject(com.aitech.weartak_civ.Utils)
-        every { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any()) } returns Unit
+        every { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any(), null) } returns Unit
+        every { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any(), any<AudioAttributes>()) } returns Unit
         f.startUnreadCollector()
         val updates = java.util.concurrent.CopyOnWriteArrayList<BloodhoundRepository.BloodhoundUpdate>()
         val notifications = backgroundScope.launch(Dispatchers.Unconfined) {
@@ -282,11 +298,13 @@ class DittoReceiveIntegrationTest {
             val docs = arrayOf(f.doc("alice", "a-f-G-U-C"), f.doc(), f.route(), f.chat(), f.alarm())
             f.tcp(*docs)
             assertEquals(2, updates.size)
-            verify(exactly = 2) { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any()) }
+            verify(exactly = 1) { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any(), null) }
+            verify(exactly = 1) { com.aitech.weartak_civ.Utils.vibrateWatch(200L, any(), any(), any(), match { it?.usage == AudioAttributes.USAGE_NOTIFICATION }) }
             f.multicast(*docs)
             f.emit(*docs)
             f.drain()
-            verify(exactly = 2) { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any()) }
+            verify(exactly = 1) { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any(), null) }
+            verify(exactly = 1) { com.aitech.weartak_civ.Utils.vibrateWatch(200L, any(), any(), any(), match { it?.usage == AudioAttributes.USAGE_NOTIFICATION }) }
             assertEquals(1, f.repo.receivedUserList.value.size)
             assertEquals(1, f.repo.receivedMarkerList.value.size)
             assertEquals(1, f.bh.remoteAlerts.value.size)
@@ -304,7 +322,8 @@ class DittoReceiveIntegrationTest {
             assertEquals(2, f.repo.chatRoomsFlow.value.single().messageList.size)
             assertEquals(2, f.bh.remoteAlerts.value.size)
             assertEquals(2, f.repo.receivedMarkerList.value.size)
-            verify(exactly = 4) { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any()) }
+            verify(exactly = 2) { com.aitech.weartak_civ.Utils.vibrateWatch(any(), any(), any(), any(), null) }
+            verify(exactly = 2) { com.aitech.weartak_civ.Utils.vibrateWatch(200L, any(), any(), any(), match { it?.usage == AudioAttributes.USAGE_NOTIFICATION }) }
         } finally {
             unmockkObject(com.aitech.weartak_civ.Utils)
             notifications.cancel()

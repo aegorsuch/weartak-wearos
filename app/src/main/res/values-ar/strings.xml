@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vibrate_incoming_alerts">الاهتزاز عند تلقي التنبيهات</string>
+    <string name="manual_alert_profiles">ملفات التنبيهات</string>
+    <string name="manual_alert_profile_general">الافتراضي</string>
+    <string name="manual_alert_profile_fire">الإطفاء</string>
+    <string name="manual_alert_profile_selected">%1$s (محدد)</string>
+    <string name="manual_alert_edit_presets">تعديل التنبيهات الجاهزة الظاهرة</string>
+    <string name="manual_alert_choose_presets">اختر التنبيهات الجاهزة لملف %1$s</string>
+    <string name="manual_alert_preset_on">%1$s: ظاهر</string>
+    <string name="manual_alert_preset_off">%1$s: مخفي</string>
+    <string name="manual_alert_reset_presets">إعادة ضبط الاختيار</string>
+    <string name="manual_alert_save_profile">حفظ الملف</string>
+    <string name="manual_alert_empty">لا توجد تنبيهات ظاهرة. عدّل التنبيهات الجاهزة أو أضف تنبيهًا مخصصًا.</string>
+    <string name="manual_alert_profile_error">تعذر حفظ الملف. حاول مجددًا.</string>
+    <string name="manual_alert_load_error">تعذر تحميل ملفات التنبيهات. أعد المحاولة أو ارجع للخلف.</string>
     <string name="debug_stay_connected_off_wrist">البقاء متصلاً عند عدم الارتداء</string>
     <string name="debug_stay_connected_off_wrist_save_failed">تعذر حفظ إعداد الاتصال. حاول مجددًا.</string>
     <string name="ditto_direct_peers">أقران</string>
