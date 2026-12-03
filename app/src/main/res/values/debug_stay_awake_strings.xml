@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="debug_stay_awake">Stay awake</string>
-    <string name="debug_stay_awake_screen">Keep screen awake</string>
-    <string name="debug_stay_awake_screen_description">Keep display on during stay awake</string>
+    <string name="debug_stay_awake_screen" translatable="false">Keep screen awake</string>
+    <string name="debug_stay_awake_screen_description" translatable="false">Keep display on during stay awake</string>
     <string name="debug_while_charging">While charging</string>
     <string name="debug_while_charging_description">Stay awake and wireless debugging</string>
     <string name="debug_while_charging_needs_grant">Wireless debugging needs adb grant</string>
