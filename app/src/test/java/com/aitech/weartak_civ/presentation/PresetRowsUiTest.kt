@@ -68,8 +68,10 @@ class PresetRowsUiTest {
             }
         }
         val list = compose.onAllNodes(hasScrollAction()).onFirst()
-        list.performScrollToNode(hasText("Alert profiles"))
-        compose.onNodeWithText("Alert profiles").performClick()
+        list.performScrollToNode(hasContentDescription("Alert profiles"))
+        compose.onNodeWithContentDescription("Alert profiles").assertIsDisplayed().performClick()
+        list.performScrollToNode(hasText("Default (selected)"))
+        compose.onNodeWithText("Default (selected)").assertExists()
         list.performScrollToNode(hasText("Fire"))
         compose.onNodeWithText("Fire").performClick()
         list.performScrollToNode(hasText("Injury: hidden"))

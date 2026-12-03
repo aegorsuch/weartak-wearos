@@ -2,7 +2,7 @@
 <resources>
     <string name="vibrate_incoming_alerts">アラート受信時に振動</string>
     <string name="manual_alert_profiles">アラートプロファイル</string>
-    <string name="manual_alert_profile_general">一般</string>
+    <string name="manual_alert_profile_general">デフォルト</string>
     <string name="manual_alert_profile_fire">消防</string>
     <string name="manual_alert_profile_selected">%1$s（選択中）</string>
     <string name="manual_alert_edit_presets">表示する定型アラートを編集</string>

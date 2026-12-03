@@ -1,7 +1,7 @@
 <resources>
     <string name="vibrate_incoming_alerts">Vibrate on incoming alerts</string>
     <string name="manual_alert_profiles">Alert profiles</string>
-    <string name="manual_alert_profile_general">General</string>
+    <string name="manual_alert_profile_general">Default</string>
     <string name="manual_alert_profile_fire">Fire</string>
     <string name="manual_alert_profile_selected">%1$s (selected)</string>
     <string name="manual_alert_edit_presets">Edit visible presets</string>

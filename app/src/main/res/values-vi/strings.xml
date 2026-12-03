@@ -2,7 +2,7 @@
 <resources>
     <string name="vibrate_incoming_alerts">Rung khi nhận cảnh báo</string>
     <string name="manual_alert_profiles">Hồ sơ cảnh báo</string>
-    <string name="manual_alert_profile_general">Chung</string>
+    <string name="manual_alert_profile_general">Mặc định</string>
     <string name="manual_alert_profile_fire">Cứu hỏa</string>
     <string name="manual_alert_profile_selected">%1$s (đã chọn)</string>
     <string name="manual_alert_edit_presets">Chỉnh sửa cảnh báo có sẵn hiển thị</string>

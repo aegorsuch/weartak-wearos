@@ -9,6 +9,7 @@
     "source_sha256": "a818af15b3328b817b972e2fe81d9585cb54e9a952a0ec8e13936ee5987ee6a6"
   },
   "release_sha256": {
-    "linux": "ae2d54ee9a6cfb99f28f4045098eef36c35e86ce7262556d24b4a1531ae7e3ca"
+    "linux": "ae2d54ee9a6cfb99f28f4045098eef36c35e86ce7262556d24b4a1531ae7e3ca",
+    "windows": "2a9b4ecd5cdc5dc6192b5e9d8cd6e035e50684f7d8b4f566e19131f838b391d0"
   }
 }

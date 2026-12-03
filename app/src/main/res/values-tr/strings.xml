@@ -2,7 +2,7 @@
 <resources>
     <string name="vibrate_incoming_alerts">Gelen uyarılarda titre</string>
     <string name="manual_alert_profiles">Uyarı profilleri</string>
-    <string name="manual_alert_profile_general">Genel</string>
+    <string name="manual_alert_profile_general">Varsayılan</string>
     <string name="manual_alert_profile_fire">İtfaiye</string>
     <string name="manual_alert_profile_selected">%1$s (seçili)</string>
     <string name="manual_alert_edit_presets">Görünür hazır uyarıları düzenle</string>

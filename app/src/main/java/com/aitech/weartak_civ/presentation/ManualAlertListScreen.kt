@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -149,12 +150,29 @@ fun ManualAlertListScreen(
         when (mode) {
             ManualAlertScreenMode.LIST -> {
                 item {
-                    Text(
-                        text = "Manual Alert",
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
+                    Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Manual Alert",
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (profilePreferences != null) {
+                            IconButton(
+                                onClick = { showProfileError = false; mode = ManualAlertScreenMode.PROFILES },
+                                modifier = Modifier.size(48.dp).testTag("manual_alert_profiles"),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.settings),
+                                    contentDescription = stringResource(R.string.manual_alert_profiles),
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
+                    }
                 }
                 item {
                     ManualAlertActionRow(
@@ -162,15 +180,6 @@ fun ManualAlertListScreen(
                         testTag = "manual_alert_back",
                         onClick = onCancel,
                     )
-                }
-                if (profilePreferences != null) {
-                    item {
-                        ManualAlertActionRow(
-                            text = stringResource(R.string.manual_alert_profiles),
-                            testTag = "manual_alert_profiles",
-                            onClick = { showProfileError = false; mode = ManualAlertScreenMode.PROFILES },
-                        )
-                    }
                 }
                 val visibleBuiltIns = if (profilePreferences == null) builtInAlerts else {
                     visibleBuiltInAlerts(builtInAlerts, profilePreferences.selectedCodes)
