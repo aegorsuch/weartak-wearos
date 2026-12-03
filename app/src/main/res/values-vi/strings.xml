@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vibrate_incoming_alerts">Rung khi nhận cảnh báo</string>
+    <string name="manual_alert_profiles">Hồ sơ cảnh báo</string>
+    <string name="manual_alert_profile_general">Chung</string>
+    <string name="manual_alert_profile_fire">Cứu hỏa</string>
+    <string name="manual_alert_profile_selected">%1$s (đã chọn)</string>
+    <string name="manual_alert_edit_presets">Chỉnh sửa cảnh báo có sẵn hiển thị</string>
+    <string name="manual_alert_choose_presets">Chọn cảnh báo có sẵn cho %1$s</string>
+    <string name="manual_alert_preset_on">%1$s: hiện</string>
+    <string name="manual_alert_preset_off">%1$s: ẩn</string>
+    <string name="manual_alert_reset_presets">Đặt lại lựa chọn</string>
+    <string name="manual_alert_save_profile">Lưu hồ sơ</string>
+    <string name="manual_alert_empty">Không có cảnh báo hiển thị. Hãy chỉnh sửa cảnh báo có sẵn hoặc thêm cảnh báo tùy chỉnh.</string>
+    <string name="manual_alert_profile_error">Không thể lưu hồ sơ. Hãy thử lại.</string>
+    <string name="manual_alert_load_error">Không thể tải hồ sơ cảnh báo. Hãy thử lại hoặc quay lại.</string>
     <string name="debug_stay_connected_off_wrist">Giữ kết nối khi không đeo</string>
     <string name="debug_stay_connected_off_wrist_save_failed">Không thể lưu cài đặt kết nối. Hãy thử lại.</string>
     <string name="ditto_direct_peers">Thiết bị</string>

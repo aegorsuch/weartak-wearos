@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vibrate_incoming_alerts">アラート受信時に振動</string>
+    <string name="manual_alert_profiles">アラートプロファイル</string>
+    <string name="manual_alert_profile_general">一般</string>
+    <string name="manual_alert_profile_fire">消防</string>
+    <string name="manual_alert_profile_selected">%1$s（選択中）</string>
+    <string name="manual_alert_edit_presets">表示する定型アラートを編集</string>
+    <string name="manual_alert_choose_presets">%1$sの定型アラートを選択</string>
+    <string name="manual_alert_preset_on">%1$s：表示</string>
+    <string name="manual_alert_preset_off">%1$s：非表示</string>
+    <string name="manual_alert_reset_presets">選択をリセット</string>
+    <string name="manual_alert_save_profile">プロファイルを保存</string>
+    <string name="manual_alert_empty">表示するアラートがありません。定型アラートを編集するか、カスタムアラートを追加してください。</string>
+    <string name="manual_alert_profile_error">プロファイルを保存できませんでした。もう一度お試しください。</string>
+    <string name="manual_alert_load_error">アラートプロファイルを読み込めませんでした。再試行するか、戻ってください。</string>
     <string name="debug_stay_connected_off_wrist">非装着時も接続を維持</string>
     <string name="debug_stay_connected_off_wrist_save_failed">接続設定を保存できませんでした。もう一度お試しください。</string>
     <string name="ditto_direct_peers">ピア</string>
