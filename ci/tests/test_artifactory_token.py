@@ -1,4 +1,5 @@
 import os
+import signal
 import shutil
 import stat
 import subprocess
@@ -67,38 +68,42 @@ class TokenExchangeTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         return server
 
-    def run_helper(self, server, **limits):
+    def run_helper(self, server, curl_config="silent\n", **limits):
         home = self.tmp / "home"
         home.mkdir(exist_ok=True)
         curlrc = home / ".curlrc"
-        curlrc.write_text("silent\n")
+        curlrc.write_text(curl_config)
+        tempdir = self.tmp / "temporary"
+        tempdir.mkdir(exist_ok=True)
         env = {
             **os.environ,
             "PATH": self.path,
             "HOME": home.as_posix(),
+            "TMPDIR": tempdir.as_posix(),
             "TPC_ATS_JWT": JWT,
+            "EXPECTED_TOKEN": RESPONSE_TOKEN,
             "ARTIFACTORY_TOKEN_SERVICE_URL": f"http://127.0.0.1:{server.server_port}/v1/create-token",
             "ARTIFACTORY_TOKEN_BACKOFF_STEP": "1",
         }
         env.pop("CI_JOB_ARTIFACTORY_TOKEN", None)
         env.update({f"ARTIFACTORY_TOKEN_{k}": str(v) for k, v in limits.items()})
-        script = f'. "{HELPER.as_posix()}"; artifactory_token_exchange; rc=$?; echo "rc=$rc token=${{CI_JOB_ARTIFACTORY_TOKEN:-unset}}"'
+        script = f'. "{HELPER.as_posix()}"; artifactory_token_exchange; rc=$?; if [ "${{CI_JOB_ARTIFACTORY_TOKEN:-}}" = "$EXPECTED_TOKEN" ]; then token=matched; else token=unset; fi; echo "rc=$rc token=$token"'
         started = time.monotonic()
         res = subprocess.run([self.sh, "-c", script], capture_output=True, text=True, env=env, timeout=60)
         elapsed = time.monotonic() - started
-        self.assertEqual("silent\n", curlrc.read_text())
+        self.assertEqual(curl_config, curlrc.read_text())
+        self.assertEqual([], list(tempdir.iterdir()))
         return res.stdout + res.stderr, elapsed
 
     def test_slow_response_beyond_old_limit_succeeds_without_leaking_secrets(self):
-        server = self.serve([(2.5, 200)])
-        out, _ = self.run_helper(server, MAX_TIME=10, DEADLINE=20)
-        self.assertIn("rc=0 token=" + RESPONSE_TOKEN, out.replace("\r", ""))
+        server = self.serve([(26, 200)])
+        out, _ = self.run_helper(server)
+        self.assertIn("rc=0 token=matched", out.replace("\r", ""))
         self.assertIn("Token exchange successful", out)
         self.assertRegex(out, r"dns=\S+ connect=\S+ first_byte=\S+ total=\S+ http=200")
         self.assertEqual(1, len(server.requests))
         self.assertIn("CI_JOB_JWT=" + JWT, server.requests[0])
-        printed = out.replace("rc=0 token=" + RESPONSE_TOKEN, "")
-        self.assertNotIn(RESPONSE_TOKEN, printed)
+        self.assertNotIn(RESPONSE_TOKEN, out)
         self.assertNotIn(JWT, out)
 
     def test_retries_after_http_failure_then_succeeds(self):
@@ -113,7 +118,7 @@ class TokenExchangeTests(unittest.TestCase):
         server = self.serve([(30, 200)])
         out, elapsed = self.run_helper(server, MAX_TIME=2, DEADLINE=5)
         self.assertIn("rc=1 token=unset", out)
-        self.assertLess(elapsed, 12)
+        self.assertLess(elapsed, 6.5)
         self.assertNotIn(JWT, out)
         self.assertNotIn(RESPONSE_TOKEN, out)
         self.assertIn("curl_exit=28", out)
@@ -123,6 +128,60 @@ class TokenExchangeTests(unittest.TestCase):
         out, _ = self.run_helper(server, DEADLINE=100, BACKOFF_STEP=0)
         self.assertIn("rc=1 token=unset", out)
         self.assertEqual(6, len(server.requests))
+
+    def test_curlrc_retries_cannot_exceed_budget_or_leak_body(self):
+        server = self.serve([(30, 200)])
+        config = "retry = 20\nretry-delay = 2\ninclude\n"
+        out, elapsed = self.run_helper(server, curl_config=config, MAX_TIME=2, DEADLINE=5)
+        self.assertIn("rc=1 token=unset", out)
+        self.assertLess(elapsed, 6.5)
+        self.assertIn("curl_exit=28", out)
+        self.assertNotIn(JWT, out)
+
+    def test_invalid_limits_fail_before_request(self):
+        server = self.serve([(0, 200)])
+        for key, value in (("CONNECT_TIMEOUT", 0), ("MAX_TIME", 0), ("DEADLINE", -1),
+                           ("BACKOFF_STEP", -1), ("MAX_TIME", ""), ("DEADLINE", "1.5"),
+                           ("MAX_TIME", 100000), ("CONNECT_TIMEOUT", 11),
+                           ("MAX_TIME", 91), ("DEADLINE", 181)):
+            with self.subTest(key=key, value=value):
+                out, _ = self.run_helper(server, **{key: value})
+                self.assertIn("rc=1 token=unset", out)
+        self.assertEqual([], server.requests)
+
+    @unittest.skipIf(os.name == "nt", "process-group signals require POSIX")
+    def test_interruption_removes_response_and_preserves_caller_trap(self):
+        server = self.serve([(30, 200)])
+        tempdir = self.tmp / "temporary"
+        tempdir.mkdir()
+        marker = self.tmp / "caller-exit"
+        env = {
+            **os.environ,
+            "PATH": self.path,
+            "TMPDIR": str(tempdir),
+            "TPC_ATS_JWT": JWT,
+            "ARTIFACTORY_TOKEN_SERVICE_URL": f"http://127.0.0.1:{server.server_port}/v1/create-token",
+        }
+        env.pop("CI_JOB_ARTIFACTORY_TOKEN", None)
+        script = f'trap "echo preserved > \\"{marker}\\"" EXIT; trap "exit 1" TERM; . "{HELPER}"; artifactory_token_exchange'
+        proc = subprocess.Popen([self.sh, "-c", script], env=env, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            end = time.monotonic() + 10
+            while not server.requests and time.monotonic() < end and proc.poll() is None:
+                time.sleep(0.05)
+            self.assertTrue(server.requests)
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=10)
+            end = time.monotonic() + 5
+            while list(tempdir.iterdir()) and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertEqual([], list(tempdir.iterdir()))
+            self.assertEqual("preserved", marker.read_text().strip())
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait(timeout=10)
 
     def test_existing_token_skips_exchange(self):
         server = self.serve([(0, 500)])
