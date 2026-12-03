@@ -125,11 +125,16 @@ class PluginSdkTests(unittest.TestCase):
 
     def test_build_sign_and_lint_paths_prepare_verified_sdk(self):
         ci = (ROOT / ".gitlab-ci.yml").read_text()
-        for job, end in (("android_host_regression:", "release_publisher_tests:"),
+        for job, end in (("build_plugin_sdk:", "android_host_regression:"),
+                         ("android_host_regression:", "release_publisher_tests:"),
                          ("host_lint_debug:", "agp_resolution_diagnostic:"),
                          (".release_build:", "main_release:")):
             section = ci.split("\n" + job, 1)[1].split("\n" + end, 1)[0]
             self.assertIn("sh ci/build_plugin_sdk.sh", section)
+        reg_section = ci.split("\nandroid_host_regression:", 1)[1].split("\nrelease_publisher_tests:", 1)[0]
+        self.assertIn("build_plugin_sdk", reg_section)
+        self.assertIn("--max-workers=3", reg_section)
+        self.assertNotIn(":app:assembleDebug", reg_section)
 
     def test_host_services_artifact_is_duplicate_checked_and_retained_with_hashes(self):
         ci = (ROOT / ".gitlab-ci.yml").read_text()

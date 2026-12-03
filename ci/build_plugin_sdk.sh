@@ -32,6 +32,14 @@ OVERLAY_SHA=$(jq -er .overlay.source_sha256 "$PIN")
 }
 SHORT="$(printf '%s' "$COMMIT" | cut -c1-12)-$(printf '%s' "$OVERLAY_SHA" | cut -c1-12)"
 CHECKOUT="$ROOT/.gradle/sdk/$SHORT"
+AAR="$CHECKOUT/build/outputs/aar/weartak-plugin-sdk-release.aar"
+if [ "$CHECKSUM_ONLY" -eq 0 ] && [ -f "$AAR" ]; then
+    ACTUAL_SHA=$(sha256sum "$AAR" | cut -d ' ' -f1)
+    if [ "$ACTUAL_SHA" = "$SHA" ]; then
+        printf 'Verified plugin SDK (cached) %s + overlay %s: %s\n' "$COMMIT" "$OVERLAY_SHA" "$SHA"
+        exit 0
+    fi
+fi
 for name in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do
     case "$name" in
         GIT_SSL_CAINFO|GIT_SSL_CAPATH) ;;

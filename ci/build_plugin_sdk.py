@@ -322,6 +322,13 @@ def main():
         if candidate_checkout is not None
         else ROOT / ".gradle" / "sdk" / identity
     )
+    aar = checkout / "build" / "outputs" / "aar" / "weartak-plugin-sdk-release.aar"
+    if not args.candidate_hash and expected and aar.exists():
+        actual = hashlib.sha256(aar.read_bytes()).hexdigest()
+        if actual == expected:
+            print(f"Verified plugin SDK (cached) {pin['commit']} + overlay {overlay['source_sha256']} ({platform}): {expected}")
+            print(f"AAR: {aar}")
+            return
     checkout.mkdir(parents=True, exist_ok=candidate_checkout is None)
     if not (checkout / ".git").exists():
         run("git", "init", "--quiet", cwd=checkout)
@@ -416,8 +423,7 @@ def main():
         report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps(report, sort_keys=True))
     else:
-        if actual != expected:
-            raise RuntimeError(f"Plugin SDK hash mismatch: expected {expected}, got {actual}")
+        verify_hash(aar, expected)
         print(f"Verified plugin SDK {pin['commit']} + overlay {overlay['source_sha256']} ({platform}): {expected}")
     print(f"AAR: {aar}")
 
