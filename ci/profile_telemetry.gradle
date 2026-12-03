@@ -21,8 +21,11 @@ try {
             if (parts.length >= 2) {
                 if (parts[0] == "nr_throttled") {
                     initialNrThrottled = parts[1].toLong()
-                } else if (parts[0] == "throttled_usec" || parts[0] == "throttled_time") {
+                } else if (parts[0] == "throttled_usec") {
                     initialThrottledUsec = parts[1].toLong()
+                } else if (parts[0] == "throttled_time") {
+                    // cgroup v1 throttled_time is in nanoseconds; normalize to microseconds
+                    initialThrottledUsec = parts[1].toLong() / 1000L
                 }
             }
         }
@@ -138,8 +141,11 @@ gradle.buildFinished { result ->
                 if (parts.length >= 2) {
                     if (parts[0] == "nr_throttled") {
                         finalNrThrottled = parts[1].toLong()
-                    } else if (parts[0] == "throttled_usec" || parts[0] == "throttled_time") {
+                    } else if (parts[0] == "throttled_usec") {
                         finalThrottledUsec = parts[1].toLong()
+                    } else if (parts[0] == "throttled_time") {
+                        // cgroup v1 throttled_time is in nanoseconds; normalize to microseconds
+                        finalThrottledUsec = parts[1].toLong() / 1000L
                     }
                 }
             }
