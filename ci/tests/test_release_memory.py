@@ -106,7 +106,7 @@ class ReleaseMemoryTests(unittest.TestCase):
             command.group(1),
             "./gradlew --no-daemon --max-workers=2 "
             "-Pkotlin.compiler.execution.strategy=in-process "
-            "-PbatdokAcceptance=true clean :app:assembleRelease "
+            "-PbatdokAcceptance=true :app:assembleRelease "
             ":openvpn-plugin:assembleRelease "
             ":weartak-plugin-host-services-sdk:assembleRelease",
         )

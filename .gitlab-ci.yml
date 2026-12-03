@@ -10,6 +10,12 @@ variables:
   KUBERNETES_MEMORY_LIMIT: "8Gi"
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
 
+cache:
+  key: "weartak-core-gradle"
+  paths:
+    - .gradle/wrapper/
+    - .gradle/caches/
+
 stages:
   - test
   - build
@@ -436,7 +442,7 @@ agp_resolution_diagnostic:
   script:
     # Build the same release APK that we previously built manually.
     # Share the 4Gi Gradle heap with Kotlin and bound workers within the 8Gi container.
-    - ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process -PbatdokAcceptance=true clean :app:assembleRelease :openvpn-plugin:assembleRelease :weartak-plugin-host-services-sdk:assembleRelease
+    - ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process -PbatdokAcceptance=true :app:assembleRelease :openvpn-plugin:assembleRelease :weartak-plugin-host-services-sdk:assembleRelease
     - sh ci/verify_host_services_aar.sh
 
     # Verify that the resulting APK is signed with the established
