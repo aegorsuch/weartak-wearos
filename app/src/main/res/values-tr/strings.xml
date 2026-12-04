@@ -2,6 +2,8 @@
 <resources>
     <string name="vibrate_incoming_alerts">Gelen uyarılarda titre</string>
     <string name="manual_alert_profiles">Uyarı profilleri</string>
+    <string name="manual_alert_title">Manuel uyarı</string>
+    <string name="manual_alert_title_with_profile">%1$s (%2$s profili)</string>
     <string name="manual_alert_profile_general">Varsayılan</string>
     <string name="manual_alert_profile_selected">%1$s (seçili)</string>
     <string name="manual_alert_edit_presets">Görünür hazır uyarıları düzenle</string>
