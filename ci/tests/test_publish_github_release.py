@@ -176,7 +176,7 @@ class PublisherTests(unittest.TestCase):
         self.assertFalse(create["prerelease"])
         self.assertFalse(api.release["draft"])
         self.assertFalse(api.release["prerelease"])
-        self.assertEqual(api.release["name"], "Latest Release (5.8.0.3-p12)")
+        self.assertEqual(api.release["name"], "TAK.gov Forge CI/CD Pipeline Release (5.8.0.3-p12)")
         self.assertEqual(api.release["tag_name"], "TAK.gov-Forge-CI-CD-Pipeline-Release")
         self.assertEqual([(a["name"], a["label"]) for a in api.items],
                          [("WearTAK-5.8.0.3-p12.apk", "WearTAK-5.8.0.3-p12.apk")])
@@ -265,7 +265,9 @@ class PublisherTests(unittest.TestCase):
         before = "Manual introduction.\n\n"
         after = "\n\nManual install notes.\n"
         api.release["body"] = before + legacy + after
+        api.release["name"] = "Latest Release (5.8.0.3-p12)"
         self.publish(api)
+        self.assertEqual(api.release["name"], "TAK.gov Forge CI/CD Pipeline Release (5.8.0.3-p12)")
         body = api.release["body"]
         self.assertTrue(body.startswith(before))
         self.assertTrue(body.endswith(after))
@@ -275,6 +277,7 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(api.release["body"], body)
         self.state = dict(self.state, pipeline_iid=13, pipeline_id="457")
         self.publish(api)
+        self.assertEqual(api.release["name"], "TAK.gov Forge CI/CD Pipeline Release (5.8.0.3-p13)")
         self.assertTrue(api.release["body"].startswith(before))
         self.assertTrue(api.release["body"].endswith(after))
         self.assertIn("project pipeline **13**", api.release["body"])
@@ -404,9 +407,14 @@ class PublisherTests(unittest.TestCase):
         self.write_metadata()
         api = FakeGitHub()
         self.publish(api)
-        self.assertEqual(api.release["name"], "Latest Release (5.8.4-p12)")
+        self.assertEqual(api.release["name"], "TAK.gov Forge CI/CD Pipeline Release (5.8.4-p12)")
         self.assertEqual(api.items[0]["name"], "WearTAK-5.8.4-p12.apk")
         self.assertIn("5.8.4-p12+de139f69", api.release["body"])
+        self.metadata["elements"][0].update(versionName="5.9.0-p13+de139f69", versionCode=5900013)
+        self.write_metadata()
+        self.state = dict(self.state, pipeline_iid=13, pipeline_id="457")
+        self.publish(api)
+        self.assertEqual(api.release["name"], "TAK.gov Forge CI/CD Pipeline Release (5.9.0-p13)")
 
     def test_owned_legacy_named_assets_are_pruned_but_unowned_ones_remain(self):
         api = FakeGitHub(dict(self.state, pipeline_iid=11))

@@ -164,7 +164,7 @@ open MRs. MR pipelines and default-branch/tag/web/manual/scheduled/triggered/
 child pipelines retain existing gates and protected cache policy.
 
 The existing serialized publisher uploads/reuses and download-verifies the new
-versioned production APK, confirms stable `Latest Release (<version>-p<IID>)`
+versioned production APK, confirms stable `TAK.gov Forge CI/CD Pipeline Release (<version>-p<IID>)`
 metadata with `make_latest: true`, then queues the existing Market dispatch
 before deleting only older
 publisher-owned production/legacy APK IDs on the fixed rolling release.
@@ -181,7 +181,7 @@ longer promises permanent download URLs for older rolling APKs.
 ## Separate public Dev and Release channels
 
 The existing production tag remains
-`TAK.gov-Forge-CI-CD-Pipeline-Release`, titled `Latest Release (<version>-p<IID>)`,
+`TAK.gov-Forge-CI-CD-Pipeline-Release`, titled `TAK.gov Forge CI/CD Pipeline Release (<version>-p<IID>)`,
 stable and eligible for GitHub's single native **Latest** badge.
 Dev uses distinct fixed tag `WearTAK-Dev`, titled
 `Latest Dev (<version>-b<UTC-build-id>)`, always a prerelease with

@@ -28,7 +28,7 @@ MARKET_DISPATCH_URL = (
 )
 # Preserve the historical rolling tag across presentation changes.
 TAG = "TAK.gov-Forge-CI-CD-Pipeline-Release"
-TITLE = "Latest Release"
+TITLE = "TAK.gov Forge CI/CD Pipeline Release"
 MARKER = "weartak-rolling-v1"
 MANAGED_START = "<!-- weartak-release-managed:start -->"
 MANAGED_END = "<!-- weartak-release-managed:end -->"
