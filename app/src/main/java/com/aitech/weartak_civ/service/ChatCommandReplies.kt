@@ -36,6 +36,7 @@ internal object ChatCommandReplies {
         )
         val xml = CotMessageBuilder.chat(snapshot, MainActivity.callsign, MainActivity.device_uid)
         return when {
+            source.startsWith("tcp:") -> TAKConnectService.sendTcpCommandReply(source, xml)
             source == "plugin:${TrustedCommunityPlugin.PACKAGE}" -> {
                 val connection = (context.applicationContext as WearTakApplication).pluginManager
                     .connectionFor(TrustedCommunityPlugin.PACKAGE)

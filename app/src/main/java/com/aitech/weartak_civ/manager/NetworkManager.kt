@@ -39,6 +39,7 @@ class NetworkManager(val flags: Int) : ConnectivityManager.NetworkCallback(flags
     private val handler = Handler(Looper.getMainLooper())
     private val multicastWifiCallback = MulticastWifiNetworkMonitor()
     val wifiNetwork: StateFlow<Network?> = multicastWifiCallback.wifiNetwork
+    val wifiLinkProperties: StateFlow<android.net.LinkProperties?> = multicastWifiCallback.wifiLinkProperties
 
     enum class NetworkTransport {
         WIFI,
