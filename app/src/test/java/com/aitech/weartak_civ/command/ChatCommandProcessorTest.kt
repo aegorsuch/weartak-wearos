@@ -29,7 +29,6 @@ class ChatCommandProcessorTest {
 
     private fun processor() = ChatCommandProcessor(
         isEnabled = { enabled },
-        allowedCallsigns = { listOf("Alpha-1") },
         handlers = mapOf(
             "setcallsign" to SetCallsignHandler({ locked }, { storedCallsigns += it }),
             "setlocationinput" to SetLocationInputHandler({ locked }, { locationInputs += it; true }),
@@ -57,23 +56,21 @@ class ChatCommandProcessorTest {
     }
 
     @Test
-    fun unlistedSenderIsSwallowedSilently() = runBlocking {
+    fun previouslyUnlistedSenderCanExecuteWhenEnabled() = runBlocking {
         assertTrue(processor().handle(request("#weartakcommandsetcallsign callsign=X", sender = "Eve")))
-        assertTrue(storedCallsigns.isEmpty() && replies.isEmpty())
+        assertEquals(listOf("X"), storedCallsigns)
+        assertEquals(listOf("Callsign set to X"), replies)
     }
 
     @Test
-    fun setCallsignAppliesForAllowedSender() = runBlocking {
+    fun setCallsignAppliesWhenEnabled() = runBlocking {
         assertTrue(processor().handle(request("#weartakcommandsetcallsign callsign=ODIN-2")))
         assertEquals(listOf("ODIN-2"), storedCallsigns)
         assertEquals(listOf("Callsign set to ODIN-2"), replies)
     }
 
-    @Test fun locationInputRequiresAllowedSenderExactValuesAndUnlockedSettingsAndDeduplicates() = runBlocking {
+    @Test fun locationInputRequiresExactValuesAndUnlockedSettingsAndDeduplicates() = runBlocking {
         val p = processor()
-        p.handle(request("#weartakcommandsetlocationinput input=enhancedgnss", sender = "Eve", id = "unknown"))
-        assertTrue(locationInputs.isEmpty())
-        assertTrue(replies.isEmpty())
         val command = request("#weartakcommandsetlocationinput input=enhancedgnss")
         p.handle(command)
         p.handle(command.copy(sourceServerId = "ditto:peer"))
@@ -168,7 +165,6 @@ class ChatCommandProcessorTest {
         p.handle(request(text, id = "locked"))
         assertEquals(6, enrollments.size)
         assertTrue(replies.last().contains("locked"))
-        p.handle(request(text, sender = "Eve", id = "unlisted"))
         p.handle(request(text, id = "stale").copy(sentAtMs = 1))
         assertEquals(7, replies.size)
     }

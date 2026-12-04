@@ -136,7 +136,7 @@ Example JSON (the native `_c` CRDT is created by the SDK, so is omitted here):
 - Honor Ditto enablement/identity and the chat receive setting. A connected
   bonded companion suppresses direct Ditto send and receive, as for the other
   collections. Enabling/reconnecting companion alone does not suppress Ditto.
-  With Commands enabled, allow-listed leading `#weartakcommand...` messages use
+  With Commands enabled, leading `#weartakcommand...` messages from any sender use
   the shared command runtime before inbox/plugin dispatch. Original event time
   must be within five minutes and sender/message ID deduplicates every route.
   Native replies retain the original direct/group/broadcast room and verified

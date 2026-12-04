@@ -8,15 +8,10 @@
  */
 package com.aitech.weartak_civ.command
 
-import java.util.Locale
-
-enum class ChatCommandDecision { ALLOWED, SENDER_NOT_ALLOWED, STALE, DUPLICATE }
+enum class ChatCommandDecision { ALLOWED, STALE, DUPLICATE }
 
 /**
- * Decides whether a parsed chat command may run. Senders are matched by callsign (case-insensitive),
- * so the allow-list is a convenience filter, not authentication: anyone who can pick an allowed
- * callsign on the same channel can send commands. Credential enrollment explicitly accepts
- * this risk; transport addressing and this filter must not be described as authentication.
+ * Rejects stale and repeated commands. This does not authenticate the sender.
  */
 class ChatCommandAuthorizer(
     private val maxAgeMs: Long = 5 * 60_000L,
@@ -26,16 +21,10 @@ class ChatCommandAuthorizer(
 
     @Synchronized
     fun authorize(
-        senderCallsign: String,
-        allowedCallsigns: Collection<String>,
         messageKey: String,
         sentAtMs: Long,
         nowMs: Long
     ): ChatCommandDecision {
-        val sender = normalize(senderCallsign)
-        if (sender.isEmpty() || allowedCallsigns.none { normalize(it) == sender }) {
-            return ChatCommandDecision.SENDER_NOT_ALLOWED
-        }
         if (sentAtMs <= 0 || nowMs - sentAtMs > maxAgeMs || sentAtMs - nowMs > maxAgeMs) {
             return ChatCommandDecision.STALE
         }
@@ -44,19 +33,4 @@ class ChatCommandAuthorizer(
         return ChatCommandDecision.ALLOWED
     }
 
-    companion object {
-        fun normalize(callsign: String) = callsign.trim().lowercase()
-
-        fun parseAllowList(text: String): List<String> =
-            text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy(::normalize)
-
-        fun sortedAllowList(callsigns: Collection<String>): List<String> =
-            callsigns.map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .distinctBy(::normalize)
-                .sortedWith(String.CASE_INSENSITIVE_ORDER)
-
-        fun validatedCallsign(value: String): String? =
-            ChatCommandValidation.callsign(value)?.uppercase(Locale.ROOT)
-    }
 }

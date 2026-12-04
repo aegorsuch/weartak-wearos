@@ -44,7 +44,6 @@ class NetworkMasterCommandRuntimeTest {
         repo = DataRepository(app)
         repo.legacyDataStore().edit { it.clear() }
         repo.storeEnableChatCommands(true)
-        repo.storeChatCommandCallsigns(listOf("ALPHA"))
         restrictions = app.getSystemService(Context.RESTRICTIONS_SERVICE) as RestrictionsManager
         shadowOf(restrictions).setApplicationRestrictions(Bundle())
         mockkObject(ChatCommandReplies)

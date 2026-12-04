@@ -24,7 +24,7 @@ class ToggleDittoHandlerTest {
 
     @Test fun processorAttemptsDittoOffReplyBeforeDisableEvenWhenAckRouteFails() = runBlocking {
         val order = mutableListOf<String>()
-        val processor = ChatCommandProcessor({ true }, { listOf("ALPHA") },
+        val processor = ChatCommandProcessor({ true },
             mapOf("toggleditto" to ToggleDittoHandler({ false }) { order += "off"; true }),
             reply = { _, _ -> order += "ack"; error("Unavailable") }, audit = {}, now = { 1 })
         assertTrue(runCatching {

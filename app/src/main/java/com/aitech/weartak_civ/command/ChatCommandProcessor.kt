@@ -37,14 +37,12 @@ fun interface ChatCommandHandler {
 }
 
 /**
- * Runs `#weartakcommand...` chat messages. Only messages from allow-listed callsigns are
- * acted on, and only when the Commands setting is on. Direct, group and broadcast
- * replies retain the originating conversation. Messages from other senders are swallowed
- * silently so the feature cannot be probed. Argument values are never logged or echoed.
+ * Runs `#weartakcommand...` chat messages when Commands is on. Sender identity is not
+ * authenticated. Direct, group and broadcast replies retain the originating conversation.
+ * Argument values are never logged or echoed.
  */
 class ChatCommandProcessor(
     private val isEnabled: suspend () -> Boolean,
-    private val allowedCallsigns: suspend () -> List<String>,
     private val handlers: Map<String, ChatCommandHandler>,
     private val reply: suspend (ChatCommandRequest, String) -> Unit,
     private val audit: (String) -> Unit,
@@ -67,9 +65,7 @@ class ChatCommandProcessor(
             return true
         }
         val messageKey = "${request.senderUid.length}:${request.senderUid}:${request.messageId}"
-        val decision = authorizer.authorize(
-            request.senderCallsign, allowedCallsigns(), messageKey, request.sentAtMs, now()
-        )
+        val decision = authorizer.authorize(messageKey, request.sentAtMs, now())
         if (decision != ChatCommandDecision.ALLOWED) {
             audit("ignored command from ${request.senderCallsign}: $decision")
             return true
