@@ -13,7 +13,15 @@ import kotlinx.coroutines.flow.map
 
 private val Context.manualAlertPreferences by preferencesDataStore(name = "manual_alert_preferences")
 
-enum class ManualAlertProfile { GENERAL, FIRE }
+enum class ManualAlertProfile {
+    GENERAL, FIRE;
+
+    val defaultOptions
+        get() = if (this == GENERAL) ManualAlertTypes.options else ManualAlertTypes.fireOptions
+
+    val editableOptions
+        get() = if (this == GENERAL) defaultOptions else defaultOptions + ManualAlertTypes.options
+}
 
 data class ManualAlertPreferences(
     val profile: ManualAlertProfile,
@@ -51,7 +59,8 @@ class ManualAlertPreferencesStore(
 
     suspend fun saveProfile(profile: ManualAlertProfile, codes: Set<String>) {
         store.edit {
-            it[if (profile == ManualAlertProfile.GENERAL) generalKey else fireKey] = codes.intersect(allCodes)
+            it[if (profile == ManualAlertProfile.GENERAL) generalKey else fireKey] =
+                codes.intersect(profile.editableOptions.map { option -> option.shortCode }.toSet())
             it[profileKey] = profile.name
         }
     }

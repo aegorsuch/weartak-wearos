@@ -2,9 +2,43 @@ package com.aitech.weartak_civ.presentation
 
 import org.junit.Assert.assertEquals
 import com.aitech.weartak_civ.cot.ManualAlertTypes
+import com.aitech.weartak_civ.data.SavedCustomAlerts
 import org.junit.Test
 
 class ManualAlertListScreenTest {
+    @Test
+    fun fireDefaultsRenderInRequestedOrderAndPreserveSavedAlerts() {
+        val builtIns = ManualAlertTypes.options.map { it.displayName }
+        val saved = listOf("Accountability", "vehicle accident")
+        val codes = ManualAlertTypes.fireOptions.map { it.shortCode }.toSet()
+        val rows = firePresetRows(builtIns, saved, codes)
+
+        assertEquals(
+            listOf("FIRE", "IFE", "GROUND EMERGENCY", "MEDICAL", "HAZMAT", "VEHICLE ACCIDENT", "UXO",
+                "Accountability", "vehicle accident"),
+            rows.map { it.text },
+        )
+        assertEquals(saved, rows.filter { it.custom }.map { it.text })
+        assertEquals(listOf("Accountability", "Injury", "vehicle accident"),
+            firePresetRows(builtIns, saved, setOf("INJURY")).map { it.text })
+        assertEquals(saved, firePresetRows(builtIns, saved, emptySet()).map { it.text })
+    }
+
+    @Test
+    fun firePresetNeverReplacesCustomSelectionOrDeletion() {
+        val codes = setOf("VEHICLE_ACCIDENT")
+        for (savedText in listOf("vehicle accident", "VEHICLE ACCIDENT")) {
+            val saved = listOf(savedText)
+            val rows = firePresetRows(emptyList(), saved, codes)
+            val custom = rows.single { it.custom }
+            assertEquals(savedText, custom.text)
+            assertEquals(2, rows.map { it.key }.distinct().size)
+            val remaining = SavedCustomAlerts.remove(saved, custom.text)
+            assertEquals(listOf(PresetRow("VEHICLE ACCIDENT", false)),
+                firePresetRows(emptyList(), remaining, codes))
+        }
+    }
+
     @Test
     fun profileFilteringPreservesCustomAlertsAndOnlyIncludesSelectedBuiltIns() {
         val builtIns = ManualAlertTypes.options.map { it.displayName }

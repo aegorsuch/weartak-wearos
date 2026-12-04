@@ -48,4 +48,19 @@ class ManualAlertPreferencesTest {
         restored.saveProfile(ManualAlertProfile.FIRE, emptySet())
         assertEquals(emptySet<String>(), restored.preferences.first().selectedCodes)
     }
+
+    @Test fun fireDefaultsAreScopedWithoutReplacingSavedChoices() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val store = ManualAlertPreferencesStore(context, dataStore)
+        val defaults = ManualAlertProfile.FIRE.defaultOptions.map { it.shortCode }.toSet()
+        assertNull(store.preferences.first().fireCodes)
+        store.saveProfile(ManualAlertProfile.FIRE, defaults + "INJURY")
+        store.saveProfile(ManualAlertProfile.GENERAL, defaults + "911")
+        assertEquals(setOf("911"), store.preferences.first().selectedCodes)
+        store.selectProfile(ManualAlertProfile.FIRE)
+        assertEquals(defaults + "INJURY", store.preferences.first().selectedCodes)
+        store.saveProfile(ManualAlertProfile.FIRE, emptySet())
+        val restored = ManualAlertPreferencesStore(context, dataStore)
+        assertEquals(emptySet<String>(), restored.preferences.first().fireCodes)
+    }
 }
