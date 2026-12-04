@@ -69,7 +69,7 @@ class CompanionChatIngestorTest {
         val now = 1_000_000L
         var runs = 0
         val processor = com.aitech.weartak_civ.command.ChatCommandProcessor(
-            { true }, { listOf("Alice") },
+            { true },
             mapOf("setcallsign" to com.aitech.weartak_civ.command.ChatCommandHandler { _, _ ->
                 runs++
                 com.aitech.weartak_civ.command.ChatCommandResult(true, "Changed")

@@ -77,7 +77,6 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateListOf
 import android.content.Intent
 import androidx.compose.runtime.mutableStateOf
-import com.aitech.weartak_civ.command.ChatCommandAuthorizer
 import com.aitech.weartak_civ.command.PendingServerEnrollment
 import com.aitech.weartak_civ.command.ServerEnrollment
 import androidx.compose.runtime.remember
@@ -407,7 +406,6 @@ fun WearTAKSettingsNav(
     val enableCompanionAppService by settingsVm.savedEnableCompanionAppService.collectAsState()
     val enableChatCommands by settingsVm.savedEnableChatCommands.collectAsState()
     val enableSensorManager by settingsVm.savedEnableSensorManager.collectAsState()
-    val chatCommandCallsigns by settingsVm.savedChatCommandCallsigns.collectAsState()
     var enrollPrefill by remember { mutableStateOf<ServerEnrollment?>(null) }
     LaunchedEffect(enrollmentToken) {
         if (enrollmentToken != null) {
@@ -2367,11 +2365,7 @@ fun WearTAKSettingsNav(
                 stringResource(R.string.chat_commands),
                 columnContent = {
                     item {
-                        WearTAKTitleChip(
-                            route = "chat_command_callsigns",
-                            title = stringResource(R.string.chat_command_callsigns),
-                            navController = navController
-                        )
+                        Text(stringResource(R.string.chat_commands_security_warning), modifier = Modifier.padding(8.dp))
                     }
                     item {
                         WearTAKTitleChip(
@@ -2440,75 +2434,6 @@ fun WearTAKSettingsNav(
             )
         }
 
-        composable("chat_command_callsigns") {
-            val sortedCallsigns = ChatCommandAuthorizer.sortedAllowList(chatCommandCallsigns)
-
-            WearTAKPageWithBackArrow(
-                title = stringResource(R.string.chat_command_callsigns),
-                columnContent = {
-                    if (sortedCallsigns.isEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(R.string.no_chat_command_callsigns),
-                                modifier = Modifier.padding(8.dp),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-                        items(
-                            count = sortedCallsigns.size,
-                            key = { index -> sortedCallsigns[index] }
-                        ) { index ->
-                            val callsign = sortedCallsigns[index]
-                            CommandCallsignRow(
-                                callsign = callsign,
-                                onEdit = {
-                                    navController.navigate("chat_command_callsign_edit/${Uri.encode(callsign)}")
-                                },
-                                onRemove = {
-                                    settingsVm.storeChatCommandCallsigns(
-                                        ChatCommandAuthorizer.sortedAllowList(
-                                            chatCommandCallsigns.filterNot {
-                                                ChatCommandAuthorizer.normalize(it) ==
-                                                    ChatCommandAuthorizer.normalize(callsign)
-                                            }
-                                        )
-                                    )
-                                }
-                            )
-                        }
-                    }
-                    item {
-                        Chip(
-                            onClick = { navController.navigate("chat_command_callsign_add") },
-                            label = { Text(stringResource(R.string.add_callsign)) },
-                            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ChipDefaults.chipColors(
-                                backgroundColor = Color.DarkGray,
-                                contentColor = Color.White
-                            )
-                        )
-                    }
-                },
-                navController = navController
-            )
-
-        }
-        composable("chat_command_callsign_add") {
-            CommandCallsignEntryPage(navController, chatCommandCallsigns) {
-                settingsVm.storeChatCommandCallsigns(it)
-            }
-        }
-        composable("chat_command_callsign_edit/{callsign}") { entry ->
-            CommandCallsignEntryPage(
-                navController,
-                chatCommandCallsigns,
-                originalCallsign = requireNotNull(entry.arguments?.getString("callsign"))
-            ) {
-                settingsVm.storeChatCommandCallsigns(it)
-            }
-        }
         composable("sms_number_list"){
             val focusManager = LocalFocusManager.current
             var textfield = ""
@@ -3310,15 +3235,19 @@ fun WearTAKSettingsNav(
                                     )
                                 }
                                 BuiltInPlugin.COMMANDS -> {
-                                    BuiltInPluginToggleChip(
-                                        kind = entry.kind,
-                                        phoneManagedSettings = phoneManagedSettings,
-                                        title = entry.title,
-                                        label = stringResource(R.string.unfunded_request),
-                                        checked = enableChatCommands,
-                                        onCheckedChange = { settingsVm.storeEnableChatCommands(it) },
-                                        onClick = { navController.navigate("chat_commands") }
-                                    )
+                                    Column {
+                                        BuiltInPluginToggleChip(
+                                            kind = entry.kind,
+                                            phoneManagedSettings = phoneManagedSettings,
+                                            title = entry.title,
+                                            label = stringResource(R.string.chat_commands_any_sender),
+                                            checked = enableChatCommands,
+                                            onCheckedChange = { settingsVm.storeEnableChatCommands(it) },
+                                            onClick = { navController.navigate("chat_commands") }
+                                        )
+                                        Text(stringResource(R.string.chat_commands_security_warning),
+                                            modifier = Modifier.padding(8.dp))
+                                    }
                                 }
                                 BuiltInPlugin.DITTO -> Unit
                                 BuiltInPlugin.OPENVPN -> WearTAKTitleChip(

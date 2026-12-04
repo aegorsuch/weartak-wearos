@@ -141,7 +141,7 @@ android_host_regression:
       --tests '*AccessibilitySemanticsTest' --tests '*ServerFormValidationTest'
       --tests '*ManualAlertListScreenTest' --tests '*ManualAlertTypesTest' --tests '*PresetRowsUiTest'
       --tests '*ManualAlertPreferencesTest' --tests '*IncomingAlertHapticsTest' --tests '*BloodhoundRemoteAlertTest'
-      --tests '*CommandCallsignEntryUiTest'
+      --tests '*ChatCommandTest' --tests '*ChatCommandProcessorTest'
       --tests '*HostedPluginMainUiPageTest' --tests '*MapBezelZoomTest'
       --tests '*NetworkConnectivityChipTest' --tests '*NetworkConnectivityRowTest' --tests '*NetworkToggleChipSubtitleTest'
       --tests '*PluginBondLockTest' --tests '*CompanionPluginUiTest'

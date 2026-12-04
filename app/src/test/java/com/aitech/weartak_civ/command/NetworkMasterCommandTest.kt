@@ -99,13 +99,12 @@ class NetworkMasterCommandTest {
         assertTrue(outcomes.last().contains("explicit administrator policy"))
     }
 
-    @Test fun allowlistDisabledFreshnessAndCrossTransportReplayUseExistingAuthorization() = runBlocking {
+    @Test fun disabledFreshnessAndCrossTransportReplayUseExistingAuthorization() = runBlocking {
         var mutations = 0
         var warnings = 0
         val handler = NetworkMasterCommandHandler({ null }, { _, _ -> mutations++; null })
         val p = processor(handler, confirmed = { _, _ -> warnings++; true })
         val command = request("disabletakservers")
-        p.handle(command.copy(senderCallsign = "EVE", messageId = "unlisted"))
         p.handle(command.copy(sentAtMs = 1, messageId = "stale"))
         p.handle(command.copy(messageId = null))
         assertEquals(0, mutations)
@@ -120,7 +119,7 @@ class NetworkMasterCommandTest {
 
     @Test fun legacyAfterReplyStillRunsEvenWhenReplyThrows() = runBlocking {
         var legacyApplied = false
-        val p = ChatCommandProcessor({ true }, { listOf("ALPHA") },
+        val p = ChatCommandProcessor({ true },
             mapOf("toggleditto" to ChatCommandHandler { _, _ ->
                 ChatCommandResult(true, "legacy", afterReply = { legacyApplied = true })
             }),
@@ -140,7 +139,7 @@ class NetworkMasterCommandTest {
         replies: MutableList<String> = mutableListOf(),
         enabled: Boolean = true
     ) = ChatCommandProcessor(
-        { enabled }, { listOf("ALPHA") },
+        { enabled },
         NetworkMasterCommandHandler.COMMANDS.associateWith { handler },
         reply = { _, text -> replies += text }, audit = { logs += it }, now = { now },
         confirmedReply = confirmed

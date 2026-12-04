@@ -1285,17 +1285,6 @@ fun displaySitxGroupDialog(
         viewModelScope.launch { dataRepository.storeEnableSensorManager(enable) }
     }
 
-    val savedChatCommandCallsigns: StateFlow<List<String>> =
-        dataRepository.getChatCommandCallsigns.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
-
-    fun storeChatCommandCallsigns(callsigns: List<String>) {
-        viewModelScope.launch { dataRepository.storeChatCommandCallsigns(callsigns) }
-    }
-
     fun storeEnableCompanionAppService(enable: Boolean) {
         viewModelScope.launch {
             updateCompanionServiceSetting(dataRepository, enable)

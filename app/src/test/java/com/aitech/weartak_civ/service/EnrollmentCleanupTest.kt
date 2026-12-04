@@ -136,7 +136,6 @@ class EnrollmentCleanupTest {
     @Test fun runtimeFinallyPurgesEvenWhenSaveAndAcknowledgementFail() = runBlocking {
         val repo = io.mockk.spyk(DataRepository(app))
         repo.storeEnableChatCommands(true)
-        repo.storeChatCommandCallsigns(listOf("ALPHA"))
         io.mockk.coEvery { repo.chatEnrollmentBlocked() } returns false
         io.mockk.coEvery { repo.saveChatEnrollment(any(), any(), any(), any(), any()) } throws
             IllegalStateException("fake-secret must never be reported")

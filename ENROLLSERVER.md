@@ -1,8 +1,9 @@
 # Enrollment from chat
 
-With Commands enabled, any allowlisted callsign can send enrollment commands on
+With Commands enabled, any sender can send enrollment commands on
 any supported channel: direct/group/broadcast TAK chat, multicast, Ditto, SIT(x),
-or the paired Companion bridge. Callsign allowlisting is **not authentication**.
+or the paired Companion bridge. Sender identity is **not authenticated**: anyone
+who can reach the watch over a supported chat route can change its settings.
 The existing original-message timestamp (five-minute window), sender/message-ID
 replay checks and network/phone-management locks still apply. An MDM
 `tak_server_list`, even an empty list, is authoritative and prevents chat changes.

@@ -101,61 +101,13 @@ class ChatCommandTest {
     }
 
     @Test
-    fun authorizerRequiresAllowedFreshUniqueSender() {
+    fun authorizerRequiresFreshUniqueMessage() {
         val auth = ChatCommandAuthorizer(maxAgeMs = 1000)
-        val allowed = listOf("Alpha-1", " BRAVO ")
-        assertEquals(ChatCommandDecision.SENDER_NOT_ALLOWED, auth.authorize("Eve", allowed, "m1", 10_000, 10_000))
-        assertEquals(ChatCommandDecision.SENDER_NOT_ALLOWED, auth.authorize("", allowed, "m1", 10_000, 10_000))
-        assertEquals(ChatCommandDecision.SENDER_NOT_ALLOWED, auth.authorize("alpha-1", emptyList(), "m1", 10_000, 10_000))
-        assertEquals(ChatCommandDecision.STALE, auth.authorize("alpha-1", allowed, "old", 1_000, 10_000))
-        assertEquals(ChatCommandDecision.STALE, auth.authorize("alpha-1", allowed, "future", 20_000, 10_000))
-        assertEquals(ChatCommandDecision.STALE, auth.authorize("alpha-1", allowed, "zero", 0, 10_000))
-        assertEquals(ChatCommandDecision.ALLOWED, auth.authorize("ALPHA-1", allowed, "m1", 10_000, 10_000))
-        assertEquals(ChatCommandDecision.DUPLICATE, auth.authorize("alpha-1", allowed, "m1", 10_000, 10_100))
-        assertEquals(ChatCommandDecision.DUPLICATE, auth.authorize("bravo", allowed, "m1", 10_000, 10_100))
-        assertEquals(ChatCommandDecision.ALLOWED, auth.authorize("bravo", allowed, "different-sender:m1", 10_000, 10_100))
-    }
-
-    @Test
-    fun rejectedMessagesAreNotRememberedAsDuplicates() {
-        val auth = ChatCommandAuthorizer(maxAgeMs = 1000)
-        assertEquals(ChatCommandDecision.SENDER_NOT_ALLOWED, auth.authorize("eve", listOf("a"), "m", 10_000, 10_000))
-        assertEquals(ChatCommandDecision.ALLOWED, auth.authorize("a", listOf("a"), "m", 10_000, 10_000))
-    }
-
-    @Test
-    fun allowListParsingTrimsAndDeduplicates() {
-        assertEquals(listOf("A", "b"), ChatCommandAuthorizer.parseAllowList(" A, b ,a,, "))
-    }
-
-    @Test
-    fun allowListIsSortedCaseInsensitivelyAndDeduplicated() {
-        assertEquals(
-            listOf("Alpha", "BRAVO", "zulu"),
-            ChatCommandAuthorizer.sortedAllowList(listOf("zulu", "Alpha", "BRAVO", "alpha", " bravo "))
-        )
-    }
-
-    @Test
-    fun newCallsignsUseTheCommandValidationRulesAndDisplayUppercase() {
-        assertEquals("ODIN-1", ChatCommandAuthorizer.validatedCallsign("  odin-1  "))
-        assertEquals("A B._-9", ChatCommandAuthorizer.validatedCallsign("a b._-9"))
-        assertEquals("A".repeat(32), ChatCommandAuthorizer.validatedCallsign("a".repeat(32)))
-        assertEquals(null, ChatCommandAuthorizer.validatedCallsign(""))
-        assertEquals(null, ChatCommandAuthorizer.validatedCallsign("A".repeat(33)))
-        assertEquals(null, ChatCommandAuthorizer.validatedCallsign("bad;name"))
-    }
-
-    @Test
-    fun legacyCommaSeparatedCallsignsRemainAvailable() {
-        val legacy = "ODIN-ATAK-S9FE,ODIN-ATAK"
-        assertEquals(
-            listOf("ODIN-ATAK-S9FE", "ODIN-ATAK"),
-            ChatCommandAuthorizer.parseAllowList(legacy)
-        )
-        assertEquals(
-            listOf("ODIN-ATAK", "ODIN-ATAK-S9FE"),
-            ChatCommandAuthorizer.sortedAllowList(ChatCommandAuthorizer.parseAllowList(legacy))
-        )
+        assertEquals(ChatCommandDecision.STALE, auth.authorize("old", 1_000, 10_000))
+        assertEquals(ChatCommandDecision.STALE, auth.authorize("future", 20_000, 10_000))
+        assertEquals(ChatCommandDecision.STALE, auth.authorize("zero", 0, 10_000))
+        assertEquals(ChatCommandDecision.ALLOWED, auth.authorize("old", 10_000, 10_000))
+        assertEquals(ChatCommandDecision.DUPLICATE, auth.authorize("old", 10_000, 10_100))
+        assertEquals(ChatCommandDecision.ALLOWED, auth.authorize("different-sender:m1", 10_000, 10_100))
     }
 }

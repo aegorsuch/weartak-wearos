@@ -107,17 +107,15 @@ class SetDittoPdlHandlerTest {
         val replies = mutableListOf<String>()
         val audit = mutableListOf<String>()
         val processor = ChatCommandProcessor(
-            isEnabled = { true }, allowedCallsigns = { listOf("ALPHA") },
+            isEnabled = { true },
             handlers = mapOf("setpdl" to handler()), reply = { _, text -> replies += text },
             audit = audit::add, now = { now }
         )
         val secret = pdl()
         val command = request.copy(text = "#weartakcommandsetpdl $secret")
-        processor.handle(command.copy(senderCallsign = "OTHER"))
-        assertEquals(0, saves)
         processor.handle(command.copy(sentAtMs = now - 600_000))
         assertEquals(0, saves)
-        processor.handle(command)
+        processor.handle(command.copy(senderCallsign = "OTHER"))
         processor.handle(command)
         assertEquals(1, saves)
         assertEquals(1, replies.size)

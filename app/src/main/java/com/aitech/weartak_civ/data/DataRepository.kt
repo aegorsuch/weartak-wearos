@@ -70,7 +70,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_BLOODHOUND_COMPASS_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BLOODHOUND_PROXIMITY_VIBRATION
 import com.aitech.weartak_civ.DEFAULT_ENABLE_CHAT_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_CHAT_COMMANDS
-import com.aitech.weartak_civ.command.ChatCommandAuthorizer
 import com.aitech.weartak_civ.DEFAULT_ENABLE_COMPANION_APP_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_CRM_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DITTO_SERVICE
@@ -5715,14 +5714,6 @@ class DataRepository(
         context.dataStore.edit { prefs -> prefs[ENABLE_CHAT_COMMANDS] = enable }
     }
 
-    val getChatCommandCallsigns: Flow<List<String>> = context.dataStore.data.map { prefs ->
-        ChatCommandAuthorizer.parseAllowList(prefs[CHAT_COMMAND_CALLSIGNS].orEmpty())
-    }
-
-    suspend fun storeChatCommandCallsigns(callsigns: List<String>) {
-        context.dataStore.edit { prefs -> prefs[CHAT_COMMAND_CALLSIGNS] = callsigns.joinToString(",") }
-    }
-
     val getEnableWearTakDevMode: Flow<Boolean> =
         context.dataStore.data
             .map { prefs -> prefs[ENABLE_WEARTAK_DEV_MODE] ?: false }
@@ -6928,7 +6919,6 @@ class DataRepository(
         private val ENABLE_COMPANION_APP_SERVICE = booleanPreferencesKey("enable_companion_app_service")
         private val ENABLE_CHAT_COMMANDS = booleanPreferencesKey("enable_chat_commands")
         private val ENABLE_SENSOR_MANAGER = booleanPreferencesKey("enable_sensor_manager")
-        private val CHAT_COMMAND_CALLSIGNS = stringPreferencesKey("chat_command_callsigns")
         private val ENABLE_WEARTAK_DEV_MODE = booleanPreferencesKey("enable_weartak_dev_mode")
         private val BONDED_LOCATION_DIAGNOSTICS_ENABLED =
             booleanPreferencesKey("bonded_location_diagnostics_enabled")

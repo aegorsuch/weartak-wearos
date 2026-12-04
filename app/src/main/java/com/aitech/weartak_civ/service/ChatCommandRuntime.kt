@@ -113,7 +113,6 @@ object ChatCommandRuntime {
         )
         val processor = ChatCommandProcessor(
             isEnabled = { repo.getEnableChatCommands.first() },
-            allowedCallsigns = { repo.getChatCommandCallsigns.first() },
             handlers = profileHandlers + NetworkMasterCommandHandler.COMMANDS.associateWith { networkHandler } + mapOf(
                 "usep12" to UseP12Handler(
                     isLocked = { repo.phoneManagedSettingsLocked.first() || repo.getNetworkPreferencesLocked.first() },

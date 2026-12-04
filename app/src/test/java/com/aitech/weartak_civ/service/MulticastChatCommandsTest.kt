@@ -90,7 +90,6 @@ class MulticastChatCommandsTest {
         if (::delivery.isInitialized) EventBus.getDefault().unregister(delivery)
         repo.storeEnableChatCommands(true)
         repo.storeNetworkPreferencesLocked(false)
-        repo.storeChatCommandCallsigns(listOf("ALPHA-TEST"))
         every { repo.phoneManagedSettingsLocked } answers { callOriginal() }
         MainActivity.callsign = "TEST-WATCH"
         replies.clear()
@@ -144,10 +143,10 @@ class MulticastChatCommandsTest {
         // Both transports intentionally retain one command runtime for the process lifetime.
         // Keep that production runtime and repository together across the policy cases.
         val cases = listOf(
-            ::allowlistedDirectMulticastUsesExistingRuntimeAndDoesNotRenderOrRelayCommand,
+            ::directMulticastUsesExistingRuntimeAndDoesNotRenderOrRelayCommand,
             ::disabledCommandsStayOrdinaryChatAndNeverExecute,
-            ::emptyAllowlistAndNonAllowedSenderAreConsumedWithoutReplyOrExecution,
-            ::allCommandsAcceptAllowedGroupAndBroadcastAndRejectUnlistedSenders,
+            ::anySenderCanExecuteWithoutAllowlist,
+            ::allCommandsAcceptGroupAndBroadcastFromAnySender,
             ::anotherRecipientAndSelfEchoNeverExecuteOrRender,
             ::watchUidMembershipSupportsDirectChatWithoutRemarksToButNotMissingRecipient,
             ::staleAndInvalidCommandsCannotMutateProfile,
@@ -174,7 +173,7 @@ class MulticastChatCommandsTest {
         coVerify(exactly = 2) { ChatCommandReplies.sendConfirmedWrite(any(), any(), any(), any()) }
     }
 
-    private fun allowlistedDirectMulticastUsesExistingRuntimeAndDoesNotRenderOrRelayCommand() = runBlocking {
+    private fun directMulticastUsesExistingRuntimeAndDoesNotRenderOrRelayCommand() = runBlocking {
         multicast(xml())
         assertEquals(
             org.robolectric.shadows.ShadowLog.getLogsForTag("WearTAK-ChatCommands").joinToString { it.msg },
@@ -194,26 +193,24 @@ class MulticastChatCommandsTest {
         assertEquals(3, chat.getInbox().sumOf { it.messageList.size })
     }
 
-    private fun emptyAllowlistAndNonAllowedSenderAreConsumedWithoutReplyOrExecution() = runBlocking {
-        repo.storeChatCommandCallsigns(emptyList())
+    private fun anySenderCanExecuteWithoutAllowlist() = runBlocking {
         multicast(xml())
-        repo.storeChatCommandCallsigns(listOf("ALPHA-TEST"))
         multicast(xml(id = "other", sender = "OTHER-TEST"))
-        coVerify(exactly = 0) { repo.storeCallsign(any()) }
-        assertTrue(replies.isEmpty())
+        coVerify(exactly = 2) { repo.storeCallsign("TEST-CHANGED") }
+        assertEquals(2, replies.size)
         assertTrue(delivery.events.isEmpty())
     }
 
-    private fun allCommandsAcceptAllowedGroupAndBroadcastAndRejectUnlistedSenders() = runBlocking {
+    private fun allCommandsAcceptGroupAndBroadcastFromAnySender() = runBlocking {
         multicast(
             xml(room = "synthetic-group"),
             xml(id = "broadcast", room = "All Chat Rooms"),
             xml(id = "denied-group", room = "synthetic-group", sender = "OTHER-TEST"),
             xml(id = "denied-broadcast", room = "All Chat Rooms", sender = "OTHER-TEST")
         )
-        coVerify(exactly = 2) { repo.storeCallsign("TEST-CHANGED") }
-        assertEquals(listOf("Callsign set to TEST-CHANGED", "Callsign set to TEST-CHANGED"), replies)
-        assertEquals(listOf("synthetic-group", "All Chat Rooms"), groupReplyUids)
+        coVerify(exactly = 4) { repo.storeCallsign("TEST-CHANGED") }
+        assertEquals(List(4) { "Callsign set to TEST-CHANGED" }, replies)
+        assertEquals(listOf("synthetic-group", "All Chat Rooms", "synthetic-group", "All Chat Rooms"), groupReplyUids)
         assertTrue(delivery.events.isEmpty())
     }
 

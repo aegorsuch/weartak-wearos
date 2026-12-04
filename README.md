@@ -3168,7 +3168,7 @@ with WearTAK's service manager and known external power.
 
 ### WEARTAK-130: chat commands
 
-Tool Preferences > Plugins > **Commands** (off by default) lets another TAK user change watch settings by sending chat commands. **Allowed Callsigns** is a case-insensitive list shown alphabetically; add one callsign at a time, tap an entry to edit it, or use its right-side trash icon to remove it. Existing comma-separated allow lists remain supported. All commands accept direct messages, All Chat Rooms broadcasts, and groups containing the watch UID. Only messages from allowed callsigns are acted on. Messages from other senders, stale messages (older than 5 minutes) and replays are dropped silently.
+Tool Preferences > Plugins > **Commands** is off by default. When enabled, anyone whose chat reaches the watch can change its settings using supported commands; sender identity is not authenticated. This includes server enrollment and network/profile changes. Previously enabled installations retain that setting and accept commands from any reachable sender after upgrading. Commands accept direct messages, All Chat Rooms broadcasts, and groups containing the watch UID. Stale messages (older than 5 minutes) and replays are dropped silently.
 
 TAK servers, Wi-Fi multicast, Ditto GeoChat, SIT(x), and the paired phone's raw-CoT
 gateway and legacy `chat_received` bridge share one command runtime. Replies use
@@ -3176,8 +3176,7 @@ only the originating transport and conversation, not normal chat fan-out. A serv
 is not required for multicast commands. After a reset,
 first open WearTAK, grant its required permissions and connect watch and sender to
 the same multicast-capable Wi-Fi network. Enable **Network Preferences > TAK SA
-Multicast** (with valid address/port), then **Plugins > Commands** and add the
-sender's callsign to **Allowed Callsigns**. Keep Chat enabled for the normal inbox
+Multicast** (with valid address/port), then **Plugins > Commands**. Keep Chat enabled for the normal inbox
 and outcome replies. This is bootstrap configuration, not a full backup restore.
 Enabling multicast also enables normal multicast publishing, not a receive-only
 provisioning mode; use an appropriately scoped test network.
@@ -3415,15 +3414,6 @@ and a SENT line proves only a local socket write, not server or phone receipt.
 No negative-stale patient deletion is sent because it can refresh downstream
 patient state before deletion. A successful write is not receiver acceptance,
 nor creation of a clinical encounter. No live interoperability is claimed.
-
-Allowed Callsigns uses the same full-screen text-entry page as other settings
-when adding or editing an entry, with the standard confirm/cancel controls instead of a
-dialog. Tapping an existing entry opens the keyboard with its current value.
-Keyboard **Done** also validates and saves the callsign, so saving does
-not depend on a button behind the keyboard. Invalid (outside the existing
-1-32-character callsign format) or case-insensitive duplicate entries stay on the
-entry page with an error. An edited callsign can retain its own name, but cannot
-duplicate another entry. Cancel/back does not save. Removal is immediate.
 
 `#weartakcommandloadprofile name=odin-weartak` applies a preset saved on the watch as `Android/data/<package>/files/presets/<name>.json`. Presets are provisioned with adb and are never part of this repository, because they can hold server credentials:
 
