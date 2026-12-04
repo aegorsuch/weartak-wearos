@@ -63,12 +63,14 @@ internal data class PresetRow(val text: String, val custom: Boolean) {
     val key: String get() = "$custom-$text"
 }
 
+private val presetRowOrder = compareBy<PresetRow, String>(String.CASE_INSENSITIVE_ORDER) { it.text }
+
 internal fun sortedPresetRows(builtIns: List<String>, saved: List<String>): List<PresetRow> =
     (builtIns.filterNot { builtIn ->
         saved.any { (SavedCustomAlerts.normalize(it) ?: it).equals(builtIn, ignoreCase = true) }
     }
         .map { PresetRow(it, false) } + saved.map { PresetRow(it, true) })
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text })
+        .sortedWith(presetRowOrder)
 
 internal fun visibleBuiltInAlerts(builtIns: List<String>, selectedCodes: Set<String>): List<String> =
     builtIns.filter { text ->
@@ -76,10 +78,11 @@ internal fun visibleBuiltInAlerts(builtIns: List<String>, selectedCodes: Set<Str
     }
 
 internal fun firePresetRows(builtIns: List<String>, saved: List<String>, codes: Set<String>): List<PresetRow> =
-    ManualAlertTypes.fireOptions
+    (ManualAlertTypes.fireOptions
         .filter { it.shortCode in codes }
         .map { PresetRow(it.displayName, false) } +
-        sortedPresetRows(visibleBuiltInAlerts(builtIns, codes), saved)
+        sortedPresetRows(visibleBuiltInAlerts(builtIns, codes), saved))
+        .sortedWith(presetRowOrder)
 
 private enum class ManualAlertScreenMode {
     LIST,
@@ -163,7 +166,13 @@ fun ManualAlertListScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Manual Alert",
+                            text = if (profilePreferences?.profile == ManualAlertProfile.FIRE) {
+                                stringResource(
+                                    R.string.manual_alert_title_with_profile,
+                                    stringResource(R.string.manual_alert_title),
+                                    stringResource(R.string.manual_alert_profile_fire),
+                                )
+                            } else stringResource(R.string.manual_alert_title),
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f),

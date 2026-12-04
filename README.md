@@ -737,8 +737,8 @@ Plugins can use these cards for fields such as Address, Responders, and Summary 
 Plugin host services expose the calling plugin's active incident UID and an ownership-checked
 `bloodhound.stop` action; Bloodhound start can opt in to returning to WearTAK main.
 See [the host-services contract](weartak-plugin-host-services-sdk/README.md).
-Debug emulator previews hide the bottom DEV badge on Android emulator hardware
-(`ranchu`/`goldfish`); physical debug builds keep it and release branding is unchanged.
+Debug builds show a red DEV badge at the bottom on emulators and physical watches.
+Release branding is unchanged.
 For an x86_64 Wear OS emulator, build explicit debug tasks with
 `-PweartakEmulatorAbi=x86_64`; normal/release ABI packaging remains unchanged.
 For an ARM64 diagnostics dev APK, use `-PweartakDebugAbi=arm64-v8a` with explicit debug

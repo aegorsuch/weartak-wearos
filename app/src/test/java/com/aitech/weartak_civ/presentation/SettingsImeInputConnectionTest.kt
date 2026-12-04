@@ -1,6 +1,7 @@
 package com.aitech.weartak_civ.presentation
 
 import android.app.Application
+import android.os.Build
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import com.aitech.weartak_civ.BuildConfig
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34], qualifiers = "w192dp-h192dp-round")
@@ -107,6 +110,22 @@ class SettingsImeInputConnectionTest {
         compose.pressPlatformImeDone()
         assertEquals(1, doneCount)
         assertEquals("5", compose.platformText())
+    }
+
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-round-keysexposed-qwerty")
+    fun devEmulatorWithHostKeyboardDoesNotOpenSoftKeyboard() {
+        val originalHardware = Build.HARDWARE
+        ReflectionHelpers.setStaticField(Build::class.java, "HARDWARE", "ranchu")
+        try {
+            showField()
+            val field = compose.platformField()
+            compose.runOnIdle {
+                assertEquals(!BuildConfig.DEBUG, field.showSoftInputOnFocus)
+            }
+        } finally {
+            ReflectionHelpers.setStaticField(Build::class.java, "HARDWARE", originalHardware)
+        }
     }
 
     @Test fun transientReviewPasswordIsMaskedAndNotRestored() {

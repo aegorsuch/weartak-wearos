@@ -176,7 +176,7 @@ class PublisherTests(unittest.TestCase):
         self.assertFalse(create["prerelease"])
         self.assertFalse(api.release["draft"])
         self.assertFalse(api.release["prerelease"])
-        self.assertEqual(api.release["name"], "Latest Release (5.8.0.3-p12)")
+        self.assertEqual(api.release["name"], "Latest TAK.gov Forge Pipeline Release (5.8.0.3-p12)")
         self.assertEqual(api.release["tag_name"], "TAK.gov-Forge-CI-CD-Pipeline-Release")
         self.assertEqual([(a["name"], a["label"]) for a in api.items],
                          [("WearTAK-5.8.0.3-p12.apk", "WearTAK-5.8.0.3-p12.apk")])
@@ -404,7 +404,7 @@ class PublisherTests(unittest.TestCase):
         self.write_metadata()
         api = FakeGitHub()
         self.publish(api)
-        self.assertEqual(api.release["name"], "Latest Release (5.8.4-p12)")
+        self.assertEqual(api.release["name"], "Latest TAK.gov Forge Pipeline Release (5.8.4-p12)")
         self.assertEqual(api.items[0]["name"], "WearTAK-5.8.4-p12.apk")
         self.assertIn("5.8.4-p12+de139f69", api.release["body"])
 

@@ -46,6 +46,11 @@ Gradle split without an ABI override; verification still requires that exact
 split and native library ABI. `arm64-v8a` (the Dev helper default) and `x86_64`
 remain explicit Gradle overrides for compatible devices or emulators.
 
+On Wear OS emulators with an exposed QWERTY keyboard, tap a WearTAK text field
+and type directly from the host keyboard. Dev leaves the fullscreen soft
+keyboard closed for these fields so it cannot discard host input. Use the
+screen's regular confirm control to save a form.
+
 The lane verifies the keystore against the pin before Gradle and checks the
 actual APK signature afterward. Default `androiddebugkey` and the known
 production certificate are rejected. No implicit signing fallback is accepted.
@@ -164,7 +169,7 @@ open MRs. MR pipelines and default-branch/tag/web/manual/scheduled/triggered/
 child pipelines retain existing gates and protected cache policy.
 
 The existing serialized publisher uploads/reuses and download-verifies the new
-versioned production APK, confirms stable `Latest Release (<version>-p<IID>)`
+versioned production APK, confirms stable `Latest TAK.gov Forge Pipeline Release (<version>-p<IID>)`
 metadata with `make_latest: true`, then queues the existing Market dispatch
 before deleting only older
 publisher-owned production/legacy APK IDs on the fixed rolling release.
@@ -181,7 +186,7 @@ longer promises permanent download URLs for older rolling APKs.
 ## Separate public Dev and Release channels
 
 The existing production tag remains
-`TAK.gov-Forge-CI-CD-Pipeline-Release`, titled `Latest Release (<version>-p<IID>)`,
+`TAK.gov-Forge-CI-CD-Pipeline-Release`, titled `Latest TAK.gov Forge Pipeline Release (<version>-p<IID>)`,
 stable and eligible for GitHub's single native **Latest** badge.
 Dev uses distinct fixed tag `WearTAK-Dev`, titled
 `Latest Dev (<version>-b<UTC-build-id>)`, always a prerelease with
@@ -189,14 +194,18 @@ Dev uses distinct fixed tag `WearTAK-Dev`, titled
 names are separate release entries, not two native badges.
 
 After explicit publication authorization, approved signing setup and an actual
-verified Dev APK:
+verified Dev APKs from the same clean checkout:
 
 ```powershell
+.\ci\dev-lane.ps1 -Action Build -Abi arm64-v8a
+.\ci\dev-lane.ps1 -Action Build -Abi x86_64
 .\ci\dev-lane.ps1 -Action Publish
 ```
 
 The helper invokes `ci\publish_dev_release.py --publish`; normal builds never
-publish. Provision the fixed Dev tag separately, on already approved mirrored
+publish. Clean builds stage each ABI and its receipt separately under
+`.gradle\dev-lane`, since Gradle's next ABI build replaces its output.
+Provision the fixed Dev tag separately, on already approved mirrored
 source, only after publication is authorized. No empty/fake-ready entry is
 created while no verified APK exists. Initial staging drafts are created only
 after local APK re-verification, and become public only after uploaded bytes
@@ -235,8 +244,9 @@ production credentials, override script policy, or interpret this example as
 publication approval. See [GitHub CLI authentication](https://cli.github.com/manual/gh_auth_token).
 
 Keep a single serialized publisher per channel; no scheduler/runner is installed.
-Dev orders builds by recorded UTC build-start identity, preserves higher/equal
-owned assets, and retains only the newest verified versioned Dev APK after
-metadata readback. Unrelated assets and production releases are untouched;
+Dev orders pairs by the later UTC build-start identity. It reuses or uploads
+both ABI-suffixed APKs and verifies both downloads before changing release
+metadata or pruning older managed assets. Higher/equal owned assets, unrelated
+assets and production releases are untouched;
 Dev never dispatches the production Market refresh. Receipts go to
 `.gradle\dev-lane\published-dev.json`, separate from production publication.

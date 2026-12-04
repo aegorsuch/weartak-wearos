@@ -7,15 +7,15 @@ import org.junit.Test
 
 class ManualAlertListScreenTest {
     @Test
-    fun fireDefaultsRenderInRequestedOrderAndPreserveSavedAlerts() {
+    fun fireDefaultsAndCustomAlertsRenderTogetherInAlphabeticalOrder() {
         val builtIns = ManualAlertTypes.options.map { it.displayName }
         val saved = listOf("Accountability", "vehicle accident")
-        val codes = ManualAlertTypes.fireOptions.map { it.shortCode }.toSet()
+        val codes = ManualAlertTypes.fireOptions.map { it.shortCode }.toSet() + "INJURY"
         val rows = firePresetRows(builtIns, saved, codes)
 
         assertEquals(
-            listOf("FIRE", "IFE", "GROUND EMERGENCY", "MEDICAL", "HAZMAT", "VEHICLE ACCIDENT", "UXO",
-                "Accountability", "vehicle accident"),
+            listOf("Accountability", "FIRE", "GROUND EMERGENCY", "HAZMAT", "IFE", "Injury",
+                "MEDICAL", "UXO", "VEHICLE ACCIDENT", "vehicle accident"),
             rows.map { it.text },
         )
         assertEquals(saved, rows.filter { it.custom }.map { it.text })

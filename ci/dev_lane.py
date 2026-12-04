@@ -167,8 +167,12 @@ def gradle_args(root, abi, aar):
     ]
 
 
-def verify_apk(root, apksigner, aapt, expected, abi, env):
-    directory = root / "app/build/outputs/apk/debug"
+PUBLISH_ABIS = ("arm64-v8a", "x86_64")
+
+
+def verify_apk(root, apksigner, aapt, expected, abi, env, *, directory=None):
+    if directory is None:
+        directory = root / "app/build/outputs/apk/debug"
     metadata = json.loads((directory / "output-metadata.json").read_text(encoding="utf-8"))
     elements = metadata.get("elements", [])
     if (metadata.get("applicationId") != "com.weartak.wearos.dev"
@@ -212,6 +216,9 @@ def build(root=ROOT, *, abi="arm64-v8a", aar=None, repeat=1):
     directory.mkdir(parents=True, exist_ok=True)
     report_path = directory / "verified-build.json"
     report_path.unlink(missing_ok=True)
+    if abi in PUBLISH_ABIS:
+        stage = directory / abi
+        (stage / report_path.name).unlink(missing_ok=True)
     # Check immutable inputs before invoking any build or provisioning software.
     sdk, sdk_hash = sdk_inputs(root, aar)
     env, cert = signing_environment(root, os.environ)
@@ -223,6 +230,7 @@ def build(root=ROOT, *, abi="arm64-v8a", aar=None, repeat=1):
     if not (root / "gradle/libs.versions.toml").is_file():
         raise DevError("Restore authorized gradle/libs.versions.toml dependency catalog before building.")
     head = git(root, "rev-parse", "HEAD")
+    started_dirty = bool(git(root, "status", "--porcelain", "--untracked-files=all"))
     timings = []
     for index in range(repeat):
         started = time.monotonic()
@@ -238,10 +246,23 @@ def build(root=ROOT, *, abi="arm64-v8a", aar=None, repeat=1):
     baseline = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else None
     if baseline is not None and not ancestry(root, baseline["source_sha"], head):
         raise DevError("Recorded production baseline is not an ancestor of this build; no aligned receipt.")
+    finished_dirty = bool(git(root, "status", "--porcelain", "--untracked-files=all"))
     report.update(build_id=build_id, source_sha=head,
-                  dirty=bool(git(root, "status", "--porcelain", "--untracked-files=all")),
+                  dirty=started_dirty or finished_dirty,
                   production_baseline=baseline, sdk_sha256=sdk_hash,
                   gradle_seconds=timings)
+    if abi in PUBLISH_ABIS and not report["dirty"]:
+        stage.mkdir(exist_ok=True)
+        apk = Path(report["apk"])
+        staged = stage / apk.name
+        shutil.copyfile(apk, staged)
+        shutil.copyfile(apk.parent / "output-metadata.json", stage / "output-metadata.json")
+        if hashlib.sha256(staged.read_bytes()).hexdigest() != report["apk_sha256"]:
+            raise DevError("Dev APK changed during publication staging; no verified receipt.")
+        stage_receipt = stage / report_path.name
+        temporary = stage_receipt.with_suffix(".tmp")
+        temporary.write_text(json.dumps(dict(report, apk=str(staged)), indent=2) + "\n", encoding="utf-8")
+        temporary.replace(stage_receipt)
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 

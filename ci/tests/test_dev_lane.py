@@ -256,6 +256,38 @@ class DevLaneTests(unittest.TestCase):
                 d.build(self.root)
         self.assertFalse((self.root / d.STATE / "verified-build.json").exists())
 
+    def test_clean_builds_stage_both_abis_and_dirty_rebuild_invalidates_one(self):
+        abi = "arm64-v8a"
+        apk = self.apk_fixture(abi)
+        metadata = apk.with_name("output-metadata.json")
+        (self.root / "gradle").mkdir()
+        (self.root / "gradle/libs.versions.toml").write_text("")
+        def verify(root, signer, aapt, pin, target, env):
+            apk.write_bytes(target.encode())
+            metadata.write_text(json.dumps({"abi": target}))
+            return dict(apk=str(apk), abi=target, apk_sha256=hashlib.sha256(apk.read_bytes()).hexdigest())
+
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(d, "sdk_inputs", return_value=(Path("sdk.aar"), "d" * 64)), \
+                patch.object(d, "signing_environment", return_value=({}, "a" * 64)), \
+                patch.object(d, "android_tools", return_value=("apksigner", "aapt")), \
+                patch.object(d.shutil, "which", return_value="java"), \
+                patch.object(d, "git", side_effect=lambda root, cmd, *args: "a" * 40 if cmd == "rev-parse" else ""), \
+                patch.object(d.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(d, "verify_apk", side_effect=verify), contextlib.redirect_stdout(io.StringIO()):
+            for target in d.PUBLISH_ABIS:
+                d.build(self.root, abi=target)
+            for target in d.PUBLISH_ABIS:
+                stage = self.root / d.STATE / target
+                receipt = json.loads((stage / "verified-build.json").read_text())
+                self.assertEqual(Path(receipt["apk"]).read_bytes(), target.encode())
+                self.assertEqual(json.loads((stage / metadata.name).read_text()), {"abi": target})
+            with patch.object(d, "git", side_effect=["a" * 40, " M tracked", "a" * 40, ""]):
+                d.build(self.root, abi=abi)
+        self.assertFalse((self.root / d.STATE / abi / "verified-build.json").exists())
+        self.assertTrue((self.root / d.STATE / "x86_64" / "verified-build.json").exists())
+        self.assertTrue(json.loads((self.root / d.STATE / "verified-build.json").read_text())["dirty"])
+
 
 if __name__ == "__main__":
     unittest.main()
