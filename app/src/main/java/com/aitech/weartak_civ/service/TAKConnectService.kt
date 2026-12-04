@@ -26,6 +26,8 @@ import android.util.Log
 import androidx.lifecycle.MutableLiveData
 import com.aitech.weartak_civ.NetworkUtils
 import com.aitech.weartak_civ.WifiMulticastReceiver
+import com.aitech.weartak_civ.CotTcpReceiver
+import com.aitech.weartak_civ.WifiCotTcpReceiver
 import com.aitech.weartak_civ.cot.CotMarkerEvent
 import com.aitech.weartak_civ.cot.CotMessageParser
 import com.aitech.weartak_civ.cot.CotStreamFramer
@@ -333,6 +335,7 @@ class TAKConnectService: Service() {
         }
         startEnableGoefenceServiceCollector()
         startMulticastCollector()
+        startCotTcpCollector()
 
         scope.launch {
             dataRepository.watchTransportSuppressed
@@ -394,6 +397,67 @@ class TAKConnectService: Service() {
                 dataRepository.watchTransportSuppressed) { net, enable, address, port, suppressed ->
                 MulticastConfig(net, enable, address, port, suppressed)
             })
+        }
+    }
+
+    private fun startCotTcpCollector() {
+        scope.launch {
+            collectCotTcpReceivers(combine(
+                NetworkManager.getInstance().wifiNetwork,
+                NetworkManager.getInstance().wifiLinkProperties,
+                dataRepository.getEnableTakEndpoint,
+                dataRepository.watchTransportSuppressed
+            ) { network, links, enabled, suppressed ->
+                CotTcpConfig(network, enabled, suppressed, links)
+            })
+        }
+    }
+
+    internal data class CotTcpConfig(
+        val network: Network?,
+        val enabled: Boolean,
+        val watchTransportSuppressed: Boolean,
+        val linkProperties: android.net.LinkProperties? = null
+    )
+
+    internal suspend fun collectCotTcpReceivers(
+        configurations: kotlinx.coroutines.flow.Flow<CotTcpConfig>,
+        openReceiver: (Network) -> CotTcpReceiver = { network ->
+            WifiCotTcpReceiver.open(applicationContext, network)
+        },
+        ingestCot: suspend (TakServerCotEnvelope) -> Unit = { cotIngestor.ingest(it) }
+    ) {
+        configurations.distinctUntilChanged().collectLatest { cfg ->
+            val network = cfg.network
+            if (network == null || !cfg.enabled || cfg.watchTransportSuppressed) return@collectLatest
+            while (currentCoroutineContext().isActive) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        openReceiver(network).use { receiver ->
+                            val session = java.util.UUID.randomUUID().toString()
+                            activeTcpSource = network to session
+                            activeTcpReceiver = receiver
+                            Log.i(TAG, "TCP/4242 CoT receiver ready")
+                            try {
+                                receiver.receive(session, ingestCot)
+                            } finally {
+                                if (activeTcpReceiver === receiver) activeTcpReceiver = null
+                                if (activeTcpSource?.second == session) activeTcpSource = null
+                            }
+                        }
+                    }
+                    return@collectLatest
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: IOException) {
+                    currentCoroutineContext().ensureActive()
+                    Log.e(TAG, "TCP/4242 CoT receiver failed; retrying in 5 seconds", error)
+                } catch (error: SecurityException) {
+                    Log.e(TAG, "TCP/4242 CoT receiver permission denied", error)
+                    return@collectLatest
+                }
+                delay(5000)
+            }
         }
     }
 
@@ -917,6 +981,18 @@ class TAKConnectService: Service() {
         private val channelTraceSequence = AtomicInteger(0)
         private val dataPackageSlot = java.util.concurrent.Semaphore(1)
         @Volatile private var activeMulticastSource: Pair<Network, String>? = null
+        @Volatile private var activeTcpSource: Pair<Network, String>? = null
+        @Volatile private var activeTcpReceiver: CotTcpReceiver? = null
+
+        internal suspend fun sendTcpCommandReply(connectionId: String, xml: String): Boolean {
+            if (dataRepository.shouldSuppressWatchTransportNow() || !isLicenseValid()) return false
+            val receiver = activeTcpReceiver
+            if (receiver == null) {
+                Log.w(TAG, "TCP command reply unavailable: listener stopped")
+                return false
+            }
+            return receiver.sendReply(connectionId, xml)
+        }
 
         @JvmStatic
         fun onOpenVpnProviderChanged() {
@@ -1033,13 +1109,18 @@ class TAKConnectService: Service() {
         }
 
         private fun receivePeerDataPackage(offer: TakDataPackageRequest, envelope: TakServerCotEnvelope) {
-            val source = activeMulticastSource
+            val isTcpSource = envelope.sourceServerId.startsWith("tcp:")
+            val source = if (isTcpSource) activeTcpSource else activeMulticastSource
+            val currentSource = {
+                if (isTcpSource) activeTcpSource else activeMulticastSource
+            }
             val peer = requireNotNull(envelope.sourcePeerAddress)
             val sourceId = "${envelope.sourceServerId}:peer:$peer"
             connectionScope.launch {
                 var acquired = false
                 try {
-                    if (source == null || source.second != envelope.sourceSessionId || serviceStopping ||
+                    if (source == null || source.second != envelope.sourceSessionId ||
+                        currentSource() != source || serviceStopping ||
                         dataRepository.isCompanionConnected.value) {
                         throw IOException("Local receive session changed")
                     }
@@ -1056,7 +1137,7 @@ class TAKConnectService: Service() {
                     if (!acquired) throw IOException("Route package importer is busy")
                     val routes = TakDataPackageClient.peer(offer, peer, source.first).downloadRoutes(offer, sourceId)
                     currentCoroutineContext().ensureActive()
-                    if (activeMulticastSource != source || serviceStopping ||
+                    if (currentSource() != source || serviceStopping ||
                         dataRepository.isCompanionConnected.value) {
                         throw IOException("Local receive session changed")
                     }

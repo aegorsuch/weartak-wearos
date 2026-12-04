@@ -113,6 +113,34 @@ class TakServerCotIngestorTest {
         assertEquals(1, commands)
     }
 
+    @Test
+    fun tcpPeerChatUsesExistingCommandHandlerWithOriginatingConnection() = runTest {
+        val sink = RecordingSink()
+        var commands = 0
+        val ingestor = TakServerCotIngestor(
+            sink = sink,
+            isChatEnabled = { true },
+            isGeofenceEnabled = { false },
+            deviceUid = { "watch-1" },
+            deviceCallsign = { "EAGLE" },
+            chatCommandHandler = {
+                assertEquals("tcp:192.168.10.99:4242", it.sourceServerId)
+                assertEquals("connection-1", it.replyConnectionId)
+                commands++
+                true
+            },
+        )
+        val commandChat = CHAT_XML.replace("Hello", "#weartakcommand toggleditto state=on")
+
+        assertEquals(
+            TakServerCotIngestResult.COMMAND,
+            ingestor.ingest(envelope(commandChat, 105L).copy(
+                sourceServerId = "tcp:192.168.10.99:4242", sourceReplyConnectionId = "connection-1")),
+        )
+        assertEquals(1, commands)
+        assertEquals(0, sink.chats.size)
+    }
+
     @Test fun deletionKeepsSourceAndDoesNotNeedAPoint() = runTest {
         val sink = RecordingSink()
         val message = envelope(MARKER_XML.replace("type='a-h-G'", "type='t-x-d-d'"), 102L)

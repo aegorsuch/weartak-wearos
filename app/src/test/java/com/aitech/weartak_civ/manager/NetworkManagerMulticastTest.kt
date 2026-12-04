@@ -3,6 +3,7 @@ package com.aitech.weartak_civ.manager
 import android.app.Application
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.LinkProperties
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -67,6 +68,26 @@ class NetworkManagerMulticastTest {
         monitor.onAvailable(radio)
         monitor.clear()
         assertNull(monitor.wifiNetwork.value)
+    }
+
+    @Test
+    fun selectedWifiLinksUpdateOnAddressChangeAndFollowNetworkReplacement() {
+        fun links(address: String) = mockk<LinkProperties>(name = address)
+        val original = links("192.168.1.10/24")
+        val changed = links("192.168.1.20/24")
+        val replacement = links("192.168.2.10/24")
+        monitor.onAvailable(radio)
+        monitor.onLinkPropertiesChanged(radio, original)
+        assertEquals(original, monitor.wifiLinkProperties.value)
+        monitor.onAvailable(hotspot)
+        monitor.onLinkPropertiesChanged(hotspot, replacement)
+        assertEquals(original, monitor.wifiLinkProperties.value)
+        monitor.onLinkPropertiesChanged(radio, changed)
+        assertEquals(changed, monitor.wifiLinkProperties.value)
+        monitor.onLost(radio)
+        assertEquals(replacement, monitor.wifiLinkProperties.value)
+        monitor.clear()
+        assertNull(monitor.wifiLinkProperties.value)
     }
 
     private fun wifiCapabilities(internet: Boolean = false) = mockk<NetworkCapabilities> {

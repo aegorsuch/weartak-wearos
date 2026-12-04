@@ -36,6 +36,13 @@ internal object ChatCommandReplies {
         )
         val xml = CotMessageBuilder.chat(snapshot, MainActivity.callsign, MainActivity.device_uid)
         return when {
+            source.startsWith("tcp:") -> {
+                val connectionId = request.replyConnectionId
+                if (connectionId == null) {
+                    android.util.Log.w("WearTAK-ChatCommands", "TCP reply unavailable: connection ID missing")
+                    false
+                } else TAKConnectService.sendTcpCommandReply(connectionId, xml)
+            }
             source == "plugin:${TrustedCommunityPlugin.PACKAGE}" -> {
                 val connection = (context.applicationContext as WearTakApplication).pluginManager
                     .connectionFor(TrustedCommunityPlugin.PACKAGE)
