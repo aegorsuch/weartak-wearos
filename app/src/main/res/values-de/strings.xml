@@ -3,7 +3,6 @@
     <string name="vibrate_incoming_alerts">Bei eingehenden Alarmen vibrieren</string>
     <string name="manual_alert_profiles">Alarmprofile</string>
     <string name="manual_alert_profile_general">Standard</string>
-    <string name="manual_alert_profile_fire">Feuerwehr</string>
     <string name="manual_alert_profile_selected">%1$s (ausgewählt)</string>
     <string name="manual_alert_edit_presets">Sichtbare Vorlagen bearbeiten</string>
     <string name="manual_alert_choose_presets">Vorlagen für %1$s auswählen</string>

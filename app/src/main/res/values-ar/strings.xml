@@ -3,7 +3,6 @@
     <string name="vibrate_incoming_alerts">الاهتزاز عند تلقي التنبيهات</string>
     <string name="manual_alert_profiles">ملفات التنبيهات</string>
     <string name="manual_alert_profile_general">الافتراضي</string>
-    <string name="manual_alert_profile_fire">الإطفاء</string>
     <string name="manual_alert_profile_selected">%1$s (محدد)</string>
     <string name="manual_alert_edit_presets">تعديل التنبيهات الجاهزة الظاهرة</string>
     <string name="manual_alert_choose_presets">اختر التنبيهات الجاهزة لملف %1$s</string>

@@ -4,7 +4,7 @@
     <string name="manual_alert_title_with_profile">%1$s (%2$s Profile)</string>
     <string name="manual_alert_profiles">Alert profiles</string>
     <string name="manual_alert_profile_general">Default</string>
-    <string name="manual_alert_profile_fire">Fire</string>
+    <string name="manual_alert_profile_fire" translatable="false">FES</string>
     <string name="manual_alert_profile_selected">%1$s (selected)</string>
     <string name="manual_alert_edit_presets">Edit visible presets</string>
     <string name="manual_alert_choose_presets">Choose presets for %1$s</string>
