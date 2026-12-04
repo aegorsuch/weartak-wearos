@@ -186,19 +186,25 @@ as `MARKET_CATALOG_PUBLIC_KEY`. See GitHub's [encrypted secrets
 guide](https://docs.github.com/actions/security-guides/using-secrets-in-github-actions)
 and [repository variables guide](https://docs.github.com/actions/learn-github-actions/variables).
 
-The catalog URL is:
+WearTAK Pages publishes two signed catalogs in one deployment:
 
-```text
-https://aegorsuch.github.io/weartak-wearos/catalog.json
-```
+- [Plugin catalog](https://aegorsuch.github.io/weartak-wearos/catalog.json):
+  approved plugins only. Keep this URL available for deployed watches already
+  configured to use it.
+- [Stable catalog](https://aegorsuch.github.io/weartak-wearos/stable/catalog.json):
+  the same plugins plus the official `com.weartak.wearos` host update. Use this
+  URL for new stock Stable builds, not for legacy packages or Dev.
 
 Configure GitHub Pages on the WearTAK mirror to deploy from GitHub Actions.
-Do not rotate the signing key or change the Pages URL just to update the
-publisher: deployed watches already trust that URL and key. Set
-`WEARTAK_MARKET_CATALOG_URL` and `WEARTAK_MARKET_CATALOG_PUBLIC_KEY` in the
-TAK.gov release-build environment to the URL and same public key. These are
-public values; the private key stays in the GitHub Actions secret. The existing
-Gradle build also accepts the corresponding `weartakMarketCatalogUrl` and
+The `github-pages-dual-feed` environment allows `main` only. Keep the legacy
+`github-pages` environment configured to deny `main` so old publisher runs
+cannot replace the dual-feed site. Both feeds use the existing signing key.
+
+Set `WEARTAK_MARKET_CATALOG_URL` in the TAK.gov stock release-build environment
+to the Stable catalog URL and keep `WEARTAK_MARKET_CATALOG_PUBLIC_KEY` set to the
+same public key. These are public values; the private key stays in the GitHub
+Actions secret. Leave empty and custom catalog configurations unchanged. Gradle
+also accepts the corresponding `weartakMarketCatalogUrl` and
 `weartakMarketCatalogPublicKey` properties. Until these values are configured,
 Market remains unavailable and makes no catalog request.
 
