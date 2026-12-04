@@ -315,6 +315,19 @@ class CotMessageBuilderTest {
         )
     }
 
+    @Test
+    fun firePresetsUseGenericEmergencyWithoutLosingTheirLabels() {
+        val snapshot = emergencySnapshot(DataRepository.AlertState.ALERT)
+        ManualAlertTypes.fireOptions.forEach { option ->
+            val xml = CotMessageBuilder.emergency(snapshot.copy(description = option.displayName))
+            val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(InputSource(StringReader(xml))).documentElement
+            assertEquals("b-a-o", root.getAttribute("type"))
+            assertEquals(option.displayName,
+                (root.getElementsByTagName("emergency").item(0) as Element).getAttribute("type"))
+        }
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun emergencyWithoutLocationCannotCreateAPhantomPosition() {
         CotMessageBuilder.emergency(

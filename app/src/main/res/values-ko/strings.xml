@@ -2,8 +2,9 @@
 <resources>
     <string name="vibrate_incoming_alerts">알림 수신 시 진동</string>
     <string name="manual_alert_profiles">알림 프로필</string>
+    <string name="manual_alert_title">수동 알림</string>
+    <string name="manual_alert_title_with_profile">%1$s (%2$s)</string>
     <string name="manual_alert_profile_general">기본</string>
-    <string name="manual_alert_profile_fire">소방</string>
     <string name="manual_alert_profile_selected">%1$s (선택됨)</string>
     <string name="manual_alert_edit_presets">표시할 사전 설정 편집</string>
     <string name="manual_alert_choose_presets">%1$s의 사전 설정 선택</string>

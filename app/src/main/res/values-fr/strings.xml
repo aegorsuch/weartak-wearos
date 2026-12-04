@@ -2,8 +2,9 @@
 <resources>
     <string name="vibrate_incoming_alerts">Vibrer à la réception des alertes</string>
     <string name="manual_alert_profiles">Profils d’alerte</string>
+    <string name="manual_alert_title">Alerte manuelle</string>
+    <string name="manual_alert_title_with_profile">%1$s (%2$s)</string>
     <string name="manual_alert_profile_general">Par défaut</string>
-    <string name="manual_alert_profile_fire">Incendie</string>
     <string name="manual_alert_profile_selected">%1$s (sélectionné)</string>
     <string name="manual_alert_edit_presets">Modifier les alertes prédéfinies visibles</string>
     <string name="manual_alert_choose_presets">Choisir les alertes prédéfinies pour %1$s</string>

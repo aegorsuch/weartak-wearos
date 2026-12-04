@@ -26,6 +26,16 @@ data class ManualAlertOption(
 )
 
 object ManualAlertTypes {
+    val fireOptions = listOf(
+        ManualAlertOption("FIRE", "FIRE"),
+        ManualAlertOption("IFE", "IFE"),
+        ManualAlertOption("GROUND_EMERGENCY", "GROUND EMERGENCY"),
+        ManualAlertOption("MEDICAL", "MEDICAL"),
+        ManualAlertOption("HAZMAT", "HAZMAT"),
+        ManualAlertOption("VEHICLE_ACCIDENT", "VEHICLE ACCIDENT"),
+        ManualAlertOption("UXO", "UXO"),
+    )
+
     val options = listOf(
         ManualAlertOption("911", StandardEmergencyType.NINE_ONE_ONE.displayName, StandardEmergencyType.NINE_ONE_ONE),
         ManualAlertOption("GATERU", "Gate Runner"),

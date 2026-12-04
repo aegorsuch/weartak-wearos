@@ -2,8 +2,9 @@
 <resources>
     <string name="vibrate_incoming_alerts">收到警报时振动</string>
     <string name="manual_alert_profiles">警报配置</string>
+    <string name="manual_alert_title">手动警报</string>
+    <string name="manual_alert_title_with_profile">%1$s（%2$s）</string>
     <string name="manual_alert_profile_general">默认</string>
-    <string name="manual_alert_profile_fire">消防</string>
     <string name="manual_alert_profile_selected">%1$s（已选择）</string>
     <string name="manual_alert_edit_presets">编辑可见的预设警报</string>
     <string name="manual_alert_choose_presets">为%1$s选择预设警报</string>

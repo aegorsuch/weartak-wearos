@@ -59,19 +59,30 @@ import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 
-internal data class PresetRow(val text: String, val custom: Boolean)
+internal data class PresetRow(val text: String, val custom: Boolean) {
+    val key: String get() = "$custom-$text"
+}
+
+private val presetRowOrder = compareBy<PresetRow, String>(String.CASE_INSENSITIVE_ORDER) { it.text }
 
 internal fun sortedPresetRows(builtIns: List<String>, saved: List<String>): List<PresetRow> =
     (builtIns.filterNot { builtIn ->
         saved.any { (SavedCustomAlerts.normalize(it) ?: it).equals(builtIn, ignoreCase = true) }
     }
         .map { PresetRow(it, false) } + saved.map { PresetRow(it, true) })
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.text })
+        .sortedWith(presetRowOrder)
 
 internal fun visibleBuiltInAlerts(builtIns: List<String>, selectedCodes: Set<String>): List<String> =
     builtIns.filter { text ->
         ManualAlertTypes.options.any { it.displayName == text && it.shortCode in selectedCodes }
     }
+
+internal fun firePresetRows(builtIns: List<String>, saved: List<String>, codes: Set<String>): List<PresetRow> =
+    (ManualAlertTypes.fireOptions
+        .filter { it.shortCode in codes }
+        .map { PresetRow(it.displayName, false) } +
+        sortedPresetRows(visibleBuiltInAlerts(builtIns, codes), saved))
+        .sortedWith(presetRowOrder)
 
 private enum class ManualAlertScreenMode {
     LIST,
@@ -155,7 +166,13 @@ fun ManualAlertListScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Manual Alert",
+                            text = if (profilePreferences?.profile == ManualAlertProfile.FIRE) {
+                                stringResource(
+                                    R.string.manual_alert_title_with_profile,
+                                    stringResource(R.string.manual_alert_title),
+                                    stringResource(R.string.manual_alert_profile_fire),
+                                )
+                            } else stringResource(R.string.manual_alert_title),
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f),
@@ -184,12 +201,18 @@ fun ManualAlertListScreen(
                 val visibleBuiltIns = if (profilePreferences == null) builtInAlerts else {
                     visibleBuiltInAlerts(builtInAlerts, profilePreferences.selectedCodes)
                 }
-                sortedPresetRows(visibleBuiltIns, savedAlerts).forEach { entry ->
+                val isFire = profilePreferences?.profile == ManualAlertProfile.FIRE
+                val rows = if (isFire && profilePreferences != null) {
+                    firePresetRows(builtInAlerts, savedAlerts, profilePreferences.selectedCodes)
+                } else sortedPresetRows(visibleBuiltIns, savedAlerts)
+                rows.forEach { entry ->
                     val alert = entry.text
-                    item(key = "${entry.custom}-$alert") {
+                    item(key = entry.key) {
                         ManualAlertActionRow(
                             text = alert,
                             testTag = if (entry.custom) "manual_alert_saved_${savedAlerts.indexOf(alert)}"
+                                else if (isFire && ManualAlertTypes.fireOptions.any { it.displayName == alert })
+                                    "manual_alert_fire_$alert"
                                 else "manual_alert_builtin_${builtInAlerts.indexOf(alert)}",
                             onClick = { onAlertSelected(alert) },
                             onDelete = if (entry.custom) ({
@@ -197,11 +220,11 @@ fun ManualAlertListScreen(
                                 mode = ManualAlertScreenMode.DELETE
                             }) else null,
                             allowLongLabel = entry.custom,
-                            allowWrap = !entry.custom && alert == "Visual CBRN Exposure",
+                            allowWrap = (!entry.custom && alert == "Visual CBRN Exposure") || (isFire && ' ' in alert),
                         )
                     }
                 }
-                if (visibleBuiltIns.isEmpty() && savedAlerts.isEmpty()) {
+                if (rows.isEmpty()) {
                     item { Text(stringResource(R.string.manual_alert_empty), textAlign = TextAlign.Center) }
                 }
                 item {
@@ -228,7 +251,7 @@ fun ManualAlertListScreen(
                             onClick = {
                                 if (profile == ManualAlertProfile.FIRE && profilePreferences?.fireCodes == null) {
                                     editingProfile = profile
-                                    draftCodes = emptyList()
+                                    draftCodes = profile.defaultOptions.map { it.shortCode }
                                     mode = ManualAlertScreenMode.EDIT_PROFILE
                                 } else {
                                     saveProfile { onSelectProfile(profile) }
@@ -261,7 +284,7 @@ fun ManualAlertListScreen(
                     val name = stringResource(if (editingProfile == ManualAlertProfile.GENERAL) R.string.manual_alert_profile_general else R.string.manual_alert_profile_fire)
                     Text(stringResource(R.string.manual_alert_choose_presets, name), textAlign = TextAlign.Center)
                 }
-                ManualAlertTypes.options.forEach { option ->
+                editingProfile.editableOptions.forEach { option ->
                     item(key = option.shortCode) {
                         val enabled = option.shortCode in draftCodes
                         ManualAlertActionRow(
@@ -278,7 +301,7 @@ fun ManualAlertListScreen(
                         text = stringResource(R.string.manual_alert_reset_presets),
                         allowWrap = true,
                         onClick = {
-                            draftCodes = if (editingProfile == ManualAlertProfile.GENERAL) ManualAlertTypes.options.map { it.shortCode } else emptyList()
+                            draftCodes = editingProfile.defaultOptions.map { it.shortCode }
                         },
                     )
                 }
