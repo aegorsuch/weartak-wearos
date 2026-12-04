@@ -82,11 +82,12 @@ class TokenExchangeTests(unittest.TestCase):
         env.pop("CI_JOB_ARTIFACTORY_TOKEN", None)
         for key in ("CONNECT_TIMEOUT", "MAX_TIME", "DEADLINE", "BACKOFF_STEP"):
             env.pop(f"ARTIFACTORY_TOKEN_{key}", None)
-        for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy",
+                    "all_proxy", "NO_PROXY", "no_proxy"):
             env.pop(key, None)
         return env
 
-    def run_helper(self, server, curl_config="silent\n", **limits):
+    def run_helper(self, server, curl_config="silent\n", extra_env=None, **limits):
         home = self.tmp / "home"
         home.mkdir(exist_ok=True)
         curlrc = home / ".curlrc"
@@ -100,6 +101,7 @@ class TokenExchangeTests(unittest.TestCase):
             "EXPECTED_TOKEN": RESPONSE_TOKEN,
             "ARTIFACTORY_TOKEN_BACKOFF_STEP": "1",
         }
+        env.update(extra_env or {})
         env.update({f"ARTIFACTORY_TOKEN_{k}": str(v) for k, v in limits.items()})
         script = f'. "{HELPER.as_posix()}"; artifactory_token_exchange; rc=$?; if [ "${{CI_JOB_ARTIFACTORY_TOKEN:-}}" = "$EXPECTED_TOKEN" ]; then token=matched; else token=unset; fi; echo "rc=$rc token=$token"'
         started = time.monotonic()
@@ -107,6 +109,7 @@ class TokenExchangeTests(unittest.TestCase):
         elapsed = time.monotonic() - started
         self.assertEqual(curl_config, curlrc.read_text())
         self.assertEqual([], list(tempdir.iterdir()))
+        self.assertNotIn("Token exchange preflight:", res.stdout)
         return res.stdout + res.stderr, elapsed
 
     def test_slow_response_beyond_old_limit_succeeds_without_leaking_secrets(self):
@@ -151,6 +154,51 @@ class TokenExchangeTests(unittest.TestCase):
         self.assertLess(elapsed, 6.5)
         self.assertIn("curl_exit=28", out)
         self.assertNotIn(JWT, out)
+
+    def test_loopback_token_service_ignores_inherited_proxy(self):
+        service = self.serve([(0, 200)])
+        proxy = self.serve([(0, 502)])
+        proxy_url = f"http://127.0.0.1:{proxy.server_port}"
+        for proxy_var, exclusions in (("http_proxy", {}), ("ALL_PROXY", {"no_proxy": "", "NO_PROXY": ""})):
+            with self.subTest(proxy_var=proxy_var):
+                out, _ = self.run_helper(service, extra_env={proxy_var: proxy_url, **exclusions},
+                                         MAX_TIME=3, DEADLINE=8, BACKOFF_STEP=8)
+                self.assertIn("rc=0 token=matched", out)
+                self.assertIn("route=direct jwt=present trigger_config=complete proxy_env=present no_proxy_env=absent",
+                              out)
+                self.assertNotIn(proxy_url, out)
+        self.assertEqual(len(service.requests), 2)
+        self.assertEqual(proxy.requests, [])
+
+    def test_remote_url_still_uses_configured_proxy(self):
+        service = self.serve([(0, 502)])
+        proxy = self.serve([(0, 200)])
+        proxy_url = f"http://127.0.0.1:{proxy.server_port}"
+        for authority in ("token.example.invalid", "localhost:dummy@token.example.invalid"):
+            with self.subTest(authority=authority):
+                out, _ = self.run_helper(
+                    service, extra_env={"http_proxy": proxy_url, "no_proxy": "other.example.invalid",
+                                        "ARTIFACTORY_TOKEN_SERVICE_URL": f"http://{authority}/v1/create-token"},
+                    MAX_TIME=3, DEADLINE=8, BACKOFF_STEP=8,
+                )
+                self.assertIn("rc=0 token=matched", out)
+                self.assertIn(
+                    "route=inherited jwt=present trigger_config=complete proxy_env=present no_proxy_env=present", out
+                )
+                for value in (proxy_url, authority, "other.example.invalid", JWT, RESPONSE_TOKEN,
+                              "fixture-read-token", "fixture-trigger-token", "fixture-project", "fixture-ref"):
+                    self.assertNotIn(value, out)
+        self.assertEqual(service.requests, [])
+        self.assertEqual(len(proxy.requests), 2)
+
+    def test_preflight_reports_missing_inputs_without_changing_request_policy(self):
+        service = self.serve([(0, 200)])
+        out, _ = self.run_helper(
+            service, extra_env={"TPC_ATS_JWT": "", "ARTIFACTORY_TOKEN_SERVICE_READ_API_TOKEN": ""},
+        )
+        self.assertIn("route=direct jwt=absent trigger_config=incomplete proxy_env=absent no_proxy_env=absent", out)
+        self.assertIn("rc=0 token=matched", out)
+        self.assertEqual(len(service.requests), 1)
 
     def test_invalid_limits_fail_before_request(self):
         server = self.serve([(0, 200)])
