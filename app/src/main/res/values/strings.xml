@@ -1,7 +1,7 @@
 <resources>
     <string name="vibrate_incoming_alerts">Vibrate on incoming alerts</string>
     <string name="manual_alert_title">Manual Alert</string>
-    <string name="manual_alert_title_with_profile">%1$s (%2$s Profile)</string>
+    <string name="manual_alert_title_with_profile">%1$s (%2$s)</string>
     <string name="manual_alert_profiles">Alert profiles</string>
     <string name="manual_alert_profile_general">Default</string>
     <string name="manual_alert_profile_fire" translatable="false">FES</string>

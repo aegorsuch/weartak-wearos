@@ -3,7 +3,7 @@
     <string name="vibrate_incoming_alerts">Vibrar al recibir alertas</string>
     <string name="manual_alert_profiles">Perfiles de alerta</string>
     <string name="manual_alert_title">Alerta manual</string>
-    <string name="manual_alert_title_with_profile">%1$s (perfil %2$s)</string>
+    <string name="manual_alert_title_with_profile">%1$s (%2$s)</string>
     <string name="manual_alert_profile_general">Predeterminado</string>
     <string name="manual_alert_profile_selected">%1$s (seleccionado)</string>
     <string name="manual_alert_edit_presets">Editar alertas predefinidas visibles</string>
