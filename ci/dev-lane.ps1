@@ -2,7 +2,7 @@
 param(
     [ValidateSet("Init", "Build", "Sync", "Publish")]
     [string]$Action = "Build",
-    [ValidateSet("arm64-v8a", "x86_64")]
+    [ValidateSet("armeabi-v7a", "arm64-v8a", "x86_64")]
     [string]$Abi = "arm64-v8a",
     [ValidateSet(1, 2)]
     [int]$Repeat = 1

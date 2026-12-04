@@ -184,16 +184,17 @@ class DevPublisherTests(unittest.TestCase):
         apk = self.root / "fixture.apk"
         apk.write_bytes(b"dev apk")
         actual = dict(apk=str(apk), package="com.weartak.wearos.dev", version_code=590,
-                      version_name="5.9.0", abi="arm64-v8a", signer_sha256="b" * 64,
+                      version_name="5.9.0", abi="armeabi-v7a", signer_sha256="b" * 64,
                       apk_sha256=hashlib.sha256(b"dev apk").hexdigest(), bytes=7)
         receipt = dict(state(), **actual, dirty=False)
         (self.root / p.dev.STATE / "verified-build.json").write_text(json.dumps(receipt))
-        for change in ({}, {"package": "com.weartak.wearos"}, {"signer_sha256": p.dev.PRODUCTION_CERT}):
+        for change in ({}, {"package": "com.weartak.wearos"}, {"signer_sha256": p.dev.PRODUCTION_CERT},
+                       {"abi": "arm64-v8a"}):
             with patch.object(p.dev, "git", side_effect=["", state()["source_sha"]]), \
                     patch.object(p.dev, "sdk_inputs", return_value=(Path("sdk.aar"), "c" * 64)), \
                     patch.object(p.dev, "signing_environment", return_value=({}, "b" * 64)), \
                     patch.object(p.dev, "android_tools", return_value=("apksigner", "aapt")), \
-                    patch.object(p.dev, "verify_apk", return_value=dict(actual, **change)):
+                    patch.object(p.dev, "verify_apk", return_value=dict(actual, **change)) as verify:
                 if change:
                     with self.assertRaisesRegex(p.dev.DevError, "differs from verified"):
                         p.verified_local(self.root, {})
@@ -201,6 +202,16 @@ class DevPublisherTests(unittest.TestCase):
                     result, contents = p.verified_local(self.root, {})
                     self.assertEqual(result["source_sha"], state()["source_sha"])
                     self.assertEqual(contents, b"dev apk")
+                verify.assert_called_once_with(self.root, "apksigner", "aapt", "b" * 64, "armeabi-v7a", {})
+
+    def test_unsupported_receipt_abi_is_rejected_before_apk_verification(self):
+        receipt = dict(state(), dirty=False, abi="armeabi")
+        (self.root / p.dev.STATE / "verified-build.json").write_text(json.dumps(receipt))
+        with patch.object(p.dev, "git", side_effect=["", receipt["source_sha"]]), \
+                patch.object(p.dev, "verify_apk") as verify:
+            with self.assertRaisesRegex(p.dev.DevError, "Invalid Dev ABI"):
+                p.verified_local(self.root, {})
+        verify.assert_not_called()
 
 
 if __name__ == "__main__":

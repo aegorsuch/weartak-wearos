@@ -13,7 +13,7 @@ Windows helper, from the repository root:
 
 ```powershell
 .\ci\dev-lane.ps1 -Action Init
-.\ci\dev-lane.ps1 -Action Build -Abi arm64-v8a -Repeat 2
+.\ci\dev-lane.ps1 -Action Build -Abi armeabi-v7a -Repeat 2
 ```
 
 `Init` is explicit and refuses to replace an existing identity. It creates a
@@ -38,8 +38,13 @@ password arguments or committed files):
 - `WEARTAK_DEV_CERT_SHA256`: approved certificate SHA256, lowercase hex without colons.
 
 ```powershell
-python .\ci\dev_lane.py build --abi arm64-v8a --repeat 2
+python .\ci\dev_lane.py build --abi armeabi-v7a --repeat 2
 ```
+
+Select `armeabi-v7a` for 32-bit ARM watches. This uses the app's default
+Gradle split without an ABI override; verification still requires that exact
+split and native library ABI. `arm64-v8a` (the Dev helper default) and `x86_64`
+remain explicit Gradle overrides for compatible devices or emulators.
 
 The lane verifies the keystore against the pin before Gradle and checks the
 actual APK signature afterward. Default `androiddebugkey` and the known

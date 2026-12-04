@@ -74,7 +74,7 @@ def verified_local(root, env):
         raise dev.DevError("Missing unique Dev build identity; rebuild with current Dev lane.")
     if not re.fullmatch(r"[0-9a-f]{40}", receipt.get("source_sha", "")):
         raise dev.DevError("Invalid Dev source SHA.")
-    if receipt.get("abi") not in ("arm64-v8a", "x86_64"):
+    if receipt.get("abi") not in dev.DEV_ABIS:
         raise dev.DevError("Invalid Dev ABI in build receipt.")
     _, sdk_hash = dev.sdk_inputs(root)
     signing, cert = dev.signing_environment(root, env)

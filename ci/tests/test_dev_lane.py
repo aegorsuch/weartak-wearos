@@ -31,6 +31,14 @@ class DevLaneTests(unittest.TestCase):
         self.assertIn("-PweartakDebugAbi=arm64-v8a", args)
         self.assertFalse(any("clean" in a or "Release" in a for a in args))
 
+    def test_watch_abi_uses_default_gradle_split(self):
+        args = d.gradle_args(self.root, "armeabi-v7a", Path("sdk.aar"))
+        self.assertEqual(args[-1], ":app:assembleDebug")
+        self.assertFalse(any(arg.startswith("-PweartakDebugAbi=") for arg in args))
+        self.assertIn("-PweartakDebugAbi=x86_64", d.gradle_args(self.root, "x86_64", Path("sdk.aar")))
+        with self.assertRaisesRegex(d.DevError, "Unsupported Dev ABI"):
+            d.gradle_args(self.root, "armeabi", Path("sdk.aar"))
+
     def test_missing_platform_pin_fails_before_build_and_removes_stale_receipt(self):
         (self.root / "ci").mkdir()
         (self.root / "ci/plugin-sdk.json").write_text(json.dumps({"release_sha256": {}}))
@@ -186,17 +194,17 @@ class DevLaneTests(unittest.TestCase):
         network_call.assert_not_called()
         self.assertEqual((self.root / "source.txt").read_text(), "unfinished feature")
 
-    def apk_fixture(self):
+    def apk_fixture(self, abi="arm64-v8a"):
         directory = self.root / "app/build/outputs/apk/debug"
         directory.mkdir(parents=True)
         apk = directory / "dev.apk"
         with zipfile.ZipFile(apk, "w") as archive:
-            archive.writestr("lib/arm64-v8a/libcore.so", b"fixture")
+            archive.writestr(f"lib/{abi}/libcore.so", b"fixture")
             for name in ("LICENSE", "LICENSE-ADDITIONAL-PERMISSION.md"):
                 archive.writestr("assets/licenses/weartak-plugin-sdk/" + name, b"notice")
         metadata = dict(applicationId="com.weartak.wearos.dev", variantName="debug",
                         elements=[dict(outputFile="dev.apk", versionCode=590, versionName="5.9.0",
-                                       filters=[dict(filterType="ABI", value="arm64-v8a")])])
+                                       filters=[dict(filterType="ABI", value=abi)])])
         (directory / "output-metadata.json").write_text(json.dumps(metadata))
         return apk
 
@@ -216,6 +224,23 @@ class DevLaneTests(unittest.TestCase):
             with patch.object(d, "command", side_effect=[signatures, manifest]):
                 with self.assertRaises(d.DevError):
                     d.verify_apk(self.root, "apksigner", "aapt", signer, "arm64-v8a", {})
+
+    def test_watch_abi_requires_matching_metadata_and_native_libraries(self):
+        signer = "a" * 64
+        signature = "Signer #1 certificate SHA-256 digest: " + signer
+        badging = ("package: name='com.weartak.wearos.dev' versionCode='590' versionName='5.9.0'\n"
+                   "application-debuggable\n")
+        apk = self.apk_fixture(abi="armeabi-v7a")
+        with patch.object(d, "command", side_effect=[signature, badging]):
+            self.assertEqual(d.verify_apk(self.root, "apksigner", "aapt", signer, "armeabi-v7a", {})["abi"],
+                             "armeabi-v7a")
+        with self.assertRaisesRegex(d.DevError, "Expected single-ABI"):
+            d.verify_apk(self.root, "apksigner", "aapt", signer, "arm64-v8a", {})
+        with zipfile.ZipFile(apk, "a") as archive:
+            archive.writestr("lib/arm64-v8a/libcore.so", b"unexpected second ABI")
+        with patch.object(d, "command", side_effect=[signature, badging]):
+            with self.assertRaisesRegex(d.DevError, "APK native ABI set"):
+                d.verify_apk(self.root, "apksigner", "aapt", signer, "armeabi-v7a", {})
 
     def test_failed_build_produces_no_verified_receipt(self):
         with patch.dict(os.environ, {}, clear=True), \

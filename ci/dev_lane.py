@@ -25,6 +25,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CANONICAL = "https://git.tak.gov/core/weartak-core/wearos-tak-civ.git"
 PRODUCTION_CERT = "1579b600cd84e619e76a91c2db6b031938c999bc2aad926b9a51ec2b166d348d"
 STATE = Path(".gradle/dev-lane")
+GRADLE_DEFAULT_ABI = "armeabi-v7a"
+DEV_ABIS = (GRADLE_DEFAULT_ABI, "arm64-v8a", "x86_64")
 SIGNING = (
     "WEARTAK_DEBUG_KEYSTORE_FILE", "WEARTAK_DEBUG_STORE_PASSWORD",
     "WEARTAK_DEBUG_KEY_ALIAS", "WEARTAK_DEBUG_KEY_PASSWORD", "WEARTAK_DEV_CERT_SHA256",
@@ -153,11 +155,14 @@ def android_tools(env):
 
 
 def gradle_args(root, abi, aar):
+    if abi not in DEV_ABIS:
+        raise DevError(f"Unsupported Dev ABI: {abi}")
+    abi_override = [] if abi == GRADLE_DEFAULT_ABI else [f"-PweartakDebugAbi={abi}"]
     return [
         str(root / ("gradlew.bat" if os.name == "nt" else "gradlew")),
         "--daemon", "--build-cache", "--offline", "--console=plain", "--max-workers=2",
         "-Pandroid.builder.sdkDownload=false",
-        f"-PweartakDebugAbi={abi}", f"-PweartakPluginSdkAar={aar}",
+        *abi_override, f"-PweartakPluginSdkAar={aar}",
         ":app:assembleDebug",
     ]
 
@@ -246,7 +251,7 @@ def main(argv=None):
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("sync", help="Fast-forward clean existing worktree to published canonical source")
     builder = actions.add_parser("build", help="Build and verify only core debug APK; preserve warm Gradle state")
-    builder.add_argument("--abi", choices=("arm64-v8a", "x86_64"), default="arm64-v8a")
+    builder.add_argument("--abi", choices=DEV_ABIS, default="arm64-v8a")
     builder.add_argument("--sdk-aar", type=Path, help="Reuse reviewed platform-pinned AAR; notices still required")
     builder.add_argument("--repeat", type=int, choices=(1, 2), default=1,
                          help="Use 2 to measure first invocation and warm no-change invocation")
