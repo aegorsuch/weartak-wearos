@@ -34,6 +34,7 @@ data class TakServerCotEnvelope(
     val sourceSentAtEpochMillis: Long? = null,
     val sourceSenderUid: String? = null,
     val sourceSenderCallsign: String? = null,
+    val sourceReplyConnectionId: String? = null,
 )
 
 interface TakServerCotSink {
@@ -151,7 +152,8 @@ class TakServerCotIngestor(
                     replyRoomUid = room.uid,
                     replyRoomTitle = room.title,
                     replyIsGroup = room.isGroup,
-                    replyParticipantUids = room.participantUids
+                    replyParticipantUids = room.participantUids,
+                    replyConnectionId = envelope.sourceReplyConnectionId
                 )
                 if (chatCommandHandler(request)) return TakServerCotIngestResult.COMMAND
             }

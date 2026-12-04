@@ -79,4 +79,22 @@ class ChatCommandRepliesTest {
             assertFalse(ChatCommandReplies.sendConfirmedWrite(app, repo, request.copy(sourceServerId = source), "warning"))
         }
     }
+
+    @Test fun tcpRepliesUseOpaqueConnectionIdInsteadOfStablePeerSource() = runBlocking {
+        val repo = mockk<DataRepository>()
+        val app = RuntimeEnvironment.getApplication()
+        val snapshot = mockk<DataRepository.ChatEventSnapshot>()
+        coEvery { repo.snapshotChatEvent(any(), any(), any(), any(), any()) } returns snapshot
+        mockkObject(CotMessageBuilder, TAKConnectService.Companion)
+        every { CotMessageBuilder.chat(snapshot, any(), any(), any(), any()) } returns "<reply/>"
+        coEvery { TAKConnectService.sendTcpCommandReply("connection-1", "<reply/>") } returns true
+        val request = ChatCommandRequest(
+            "sender", "ALPHA", "", "id", 1, 1, "tcp:192.168.10.99:4242",
+            replyConnectionId = "connection-1")
+        assertTrue(ChatCommandReplies.send(app, repo, request, "status"))
+        assertTrue(ChatCommandReplies.sendConfirmedWrite(app, repo, request, "warning"))
+        assertFalse(ChatCommandReplies.sendConfirmedWrite(app, repo, request.copy(replyConnectionId = null), "warning"))
+        coVerify(exactly = 2) { TAKConnectService.sendTcpCommandReply("connection-1", "<reply/>") }
+        verify(exactly = 0) { TAKConnectService.sendCommandReply(any(), any()) }
+    }
 }

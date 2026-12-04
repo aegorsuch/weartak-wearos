@@ -19,7 +19,8 @@ data class ChatCommandRequest(
     val replyRoomUid: String? = null,
     val replyRoomTitle: String? = null,
     val replyIsGroup: Boolean = false,
-    val replyParticipantUids: List<String> = emptyList()
+    val replyParticipantUids: List<String> = emptyList(),
+    val replyConnectionId: String? = null
 ) {
     override fun toString() = "ChatCommandRequest(senderUid=$senderUid, messageId=$messageId)"
 }

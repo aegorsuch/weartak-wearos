@@ -21,7 +21,10 @@ Commands policy. Use only trusted local networks.**
 Existing command enablement, managed-setting locks, message freshness, and
 replay protections remain in effect. Command replies are written only to
 the originating live TCP connection, identified internally by an opaque
-connection ID. No CoT-provided address authorizes a reply destination.
+connection ID, separate from the stable `tcp:<peer IPv4>:4242` ingestion
+source. Successive connections from the same peer update and delete the
+same source-owned CoT copies without reusing their reply connection IDs.
+No CoT-provided address authorizes a reply destination.
 Keep the connection open to receive replies. Disconnection, oversized
 replies, write errors, and timeouts fail explicitly; no automatic reconnect
 or fallback to another peer is attempted. Commands requiring a confirmed

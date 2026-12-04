@@ -984,14 +984,14 @@ class TAKConnectService: Service() {
         @Volatile private var activeTcpSource: Pair<Network, String>? = null
         @Volatile private var activeTcpReceiver: CotTcpReceiver? = null
 
-        internal suspend fun sendTcpCommandReply(sourceId: String, xml: String): Boolean {
+        internal suspend fun sendTcpCommandReply(connectionId: String, xml: String): Boolean {
             if (dataRepository.shouldSuppressWatchTransportNow() || !isLicenseValid()) return false
             val receiver = activeTcpReceiver
             if (receiver == null) {
                 Log.w(TAG, "TCP command reply unavailable: listener stopped")
                 return false
             }
-            return receiver.sendReply(sourceId, xml)
+            return receiver.sendReply(connectionId, xml)
         }
 
         @JvmStatic

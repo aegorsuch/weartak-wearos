@@ -101,10 +101,10 @@ internal class CotTcpStreamFramer(
         return 0
     }
 
-    private fun ByteArray.indexOf(token: ByteArray, fromIndex: Int): Int {
+    private fun ByteArray.indexOf(pattern: ByteArray, fromIndex: Int): Int {
         val start = fromIndex.coerceAtLeast(0)
-        for (index in start..size - token.size) {
-            if (token.indices.all { offset -> this[index + offset] == token[offset] }) return index
+        for (index in start..size - pattern.size) {
+            if (pattern.indices.all { offset -> this[index + offset] == pattern[offset] }) return index
         }
         return -1
     }

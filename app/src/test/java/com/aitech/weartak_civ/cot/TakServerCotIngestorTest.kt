@@ -124,7 +124,8 @@ class TakServerCotIngestorTest {
             deviceUid = { "watch-1" },
             deviceCallsign = { "EAGLE" },
             chatCommandHandler = {
-                assertEquals("tcp:connection-1", it.sourceServerId)
+                assertEquals("tcp:192.168.10.99:4242", it.sourceServerId)
+                assertEquals("connection-1", it.replyConnectionId)
                 commands++
                 true
             },
@@ -133,7 +134,8 @@ class TakServerCotIngestorTest {
 
         assertEquals(
             TakServerCotIngestResult.COMMAND,
-            ingestor.ingest(envelope(commandChat, 105L).copy(sourceServerId = "tcp:connection-1")),
+            ingestor.ingest(envelope(commandChat, 105L).copy(
+                sourceServerId = "tcp:192.168.10.99:4242", sourceReplyConnectionId = "connection-1")),
         )
         assertEquals(1, commands)
         assertEquals(0, sink.chats.size)

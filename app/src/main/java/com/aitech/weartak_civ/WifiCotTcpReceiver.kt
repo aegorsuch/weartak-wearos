@@ -46,7 +46,7 @@ import java.util.UUID
 
 internal interface CotTcpReceiver : Closeable {
     suspend fun receive(sourceSessionId: String, onCot: suspend (TakServerCotEnvelope) -> Unit)
-    suspend fun sendReply(sourceId: String, xml: String): Boolean = false
+    suspend fun sendReply(connectionId: String, xml: String): Boolean = false
 }
 
 internal class WifiCotTcpReceiver internal constructor(
@@ -97,17 +97,17 @@ internal class WifiCotTcpReceiver internal constructor(
                     throw error
                 }
                 launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) {
-                    val sourceId = "tcp:${UUID.randomUUID()}"
+                    val connectionId = UUID.randomUUID().toString()
                     val connection = ReplyConnection(socket)
-                    replyConnections[sourceId] = connection
+                    replyConnections[connectionId] = connection
                     try {
-                        receiveConnection(socket, sourceSessionId, sourceId, onCot)
+                        receiveConnection(socket, sourceSessionId, connectionId, onCot)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: IOException) {
                         Log.w(TAG, "TCP/4242 peer connection ended")
                     } finally {
-                        replyConnections.remove(sourceId, connection)
+                        replyConnections.remove(connectionId, connection)
                         clients -= socket
                         closeSocket(socket)
                         activeClients.decrementAndGet()
@@ -122,7 +122,7 @@ internal class WifiCotTcpReceiver internal constructor(
     private suspend fun receiveConnection(
         socket: Socket,
         sourceSessionId: String,
-        sourceId: String,
+        connectionId: String,
         onCot: suspend (TakServerCotEnvelope) -> Unit
     ) {
         val peerAddress = socket.inetAddress.hostAddress ?: return
@@ -160,12 +160,13 @@ internal class WifiCotTcpReceiver internal constructor(
                 currentCoroutineContext().ensureActive()
                 onCot(
                     TakServerCotEnvelope(
-                        sourceServerId = sourceId,
+                        sourceServerId = "tcp:$peerAddress:$PORT",
                         sourceServerAddress = peerAddress,
                         receivedAt = System.currentTimeMillis(),
                         rawXml = xml,
                         sourceSessionId = sourceSessionId,
-                        sourcePeerAddress = peerAddress
+                        sourcePeerAddress = peerAddress,
+                        sourceReplyConnectionId = connectionId
                     )
                 )
             }
@@ -173,8 +174,8 @@ internal class WifiCotTcpReceiver internal constructor(
         }
     }
 
-    override suspend fun sendReply(sourceId: String, xml: String): Boolean {
-        val connection = replyConnections[sourceId]
+    override suspend fun sendReply(connectionId: String, xml: String): Boolean {
+        val connection = replyConnections[connectionId]
         if (connection == null) {
             Log.w(TAG, "TCP reply unavailable: originating peer disconnected")
             return false
@@ -194,7 +195,7 @@ internal class WifiCotTcpReceiver internal constructor(
                     var written = false
                     try {
                         withContext(Dispatchers.IO) {
-                            if (replyConnections[sourceId] !== connection || connection.socket.isClosed) {
+                            if (replyConnections[connectionId] !== connection || connection.socket.isClosed) {
                                 Log.w(TAG, "TCP reply unavailable: originating connection changed")
                                 return@withContext false
                             }
