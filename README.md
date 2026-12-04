@@ -272,6 +272,10 @@ feature-specific testing/acceptance instructions follow.
 
 ### Changelog
 
+#### 5.9.0
+
+- [p1118](https://git.tak.gov/core/weartak-core/wearos-tak-civ/-/pipelines/1910950) (Posted 040653Z DEC 26) — Fixed Market catalog compatibility and Stable self-updates; preserved plugin access for older clients.
+
 #### 5.8.4
 
 Improves map and plugin workflows, TAK enrollment and connection reliability, Nearby server-package transfers, and Ditto recovery and peer diagnostics.
