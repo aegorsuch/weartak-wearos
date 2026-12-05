@@ -161,8 +161,15 @@ class CotDispatchService : Service() {
             sendTrackedTakPli = { message ->
                 val snapshot = (message.companionPayload as? CotCompanionPayload.Pli)?.snapshot
                 val location = snapshot?.loc
+                val reportTestWrite: (Boolean) -> Unit = { written ->
+                    message.testDispatch?.let { test ->
+                        Log.i("WearTAK-AdbTest", "request=${test.requestId} route=tak write=${if (written) "succeeded" else "failed"}")
+                    }
+                }
                 if (snapshot == null || location == null) {
-                    sendDataTAKServers(message.xml, false)
+                    sendDataTAKServers(message.xml, false, includeCompatibilityOutputs = message.testDispatch == null,
+                        onWriteResult = if (message.testDispatch != null) reportTestWrite else null,
+                        eligible = { message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true })
                 } else {
                     val log = (applicationContext as WearTakApplication).positionLog
                     sendDataTAKServers(message.xml, false, onWriteStart = {
@@ -170,10 +177,20 @@ class CotDispatchService : Service() {
                         val callback: (Boolean) -> Unit = { written ->
                             log.recordRouteResult(snapshot.systemData.deviceId, location, PositionBearer.TAK_SERVER,
                                 written, message.positionAttemptId, routeId)
+                            reportTestWrite(written)
                         }
                         callback
-                    })
+                    }, includeCompatibilityOutputs = message.testDispatch == null,
+                        eligible = { message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true })
                 }
+            },
+            sendTrackedTakTest = { message ->
+                val test = requireNotNull(message.testDispatch)
+                sendDataTAKServers(message.xml, true,
+                    onWriteResult = { written ->
+                        Log.i("WearTAK-AdbTest", "request=${test.requestId} route=tak write=${if (written) "succeeded" else "failed"}")
+                    },
+                    eligible = { AdbTestControls.isActive(applicationContext, test) })
             },
             sendSitx = { xml -> SitxServiceCommandBus.trySend(SitxServiceCommand.SendCot(xml)) },
             sendDitto = { _, _ -> error("Bundled Ditto route is unavailable") },
@@ -190,6 +207,24 @@ class CotDispatchService : Service() {
                     log.recordRouteResult(snapshot.systemData.deviceId, location, PositionBearer.MULTICAST,
                         written, message.positionAttemptId, routeId)
                 }
+            },
+            sendTrackedMulticastTest = { message ->
+                val test = requireNotNull(message.testDispatch)
+                val snapshot = (message.companionPayload as? CotCompanionPayload.Pli)?.snapshot
+                val location = snapshot?.loc
+                val log = (applicationContext as WearTakApplication).positionLog
+                val routeId = if (snapshot != null && location != null)
+                    log.startRoute(snapshot.systemData.deviceId, location, PositionBearer.MULTICAST) else null
+                val written = (message.kind == CotMessageKind.PLI || isLicenseValid()) &&
+                    NetworkUtils.MulticastPublisher.sendTestWithResult(message.xml) {
+                        AdbTestControls.isActive(applicationContext, test)
+                    }
+                Log.i("WearTAK-AdbTest", "request=${test.requestId} route=multicast write=${if (written) "succeeded" else "failed"}")
+                if (snapshot != null && location != null) {
+                    log.recordRouteResult(snapshot.systemData.deviceId, location, PositionBearer.MULTICAST,
+                        written, message.positionAttemptId, routeId)
+                }
+                written
             },
             sendTrackedSitxPli = { message ->
                 val snapshot = (message.companionPayload as? CotCompanionPayload.Pli)?.snapshot
@@ -704,6 +739,16 @@ class CotDispatchService : Service() {
     private fun startAddManualAlertCollector() {
         serviceScope.launch {
             dataRepository.addManualAlert.collect { req ->
+                if (req.testDispatch != null) {
+                    try {
+                        handleAdbManualAlert(req)
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.e("WearTAK-AdbTest", "request=${req.testDispatch.requestId} result=error type=${error.javaClass.simpleName}")
+                    }
+                    return@collect
+                }
                 Log.i(TAG, "Received req to add manual alert: $req")
                 val manualAlert = DataRepository.CustomEmergencyAlert(uuid = UUID.randomUUID().toString(), alertState = DataRepository.AlertState.ALERT, category = req.category, description = req.description, priority = 1, sendSms = true, timeMillis = req.timeMillis, enqueuedToBeSent = false)
                 val manualAlertWithState = CustomEmergencyAlertWithAddedState(smsSent = false, alert = manualAlert)
@@ -722,6 +767,74 @@ class CotDispatchService : Service() {
             }
         }
     }
+
+    private suspend fun adbAlertRouteReady(test: com.aitech.weartak_civ.cot.CotTestDispatch): Boolean {
+        val available = endpointAvailability()
+        return when (test.route) {
+            com.aitech.weartak_civ.cot.CotRoute.TAK -> available.tak && !available.companion
+            com.aitech.weartak_civ.cot.CotRoute.MULTICAST -> available.multicast && !available.companion
+            else -> false
+        } && !(capRepo.gateway.session != null && companionAppAvailable())
+    }
+
+    private suspend fun handleAdbManualAlert(req: DataRepository.ManualAlertRequest) = alertDispatchMutex.withLock {
+        val test = requireNotNull(req.testDispatch)
+        if (!AdbTestControls.isActive(applicationContext, test)) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+            return@withLock
+        }
+        if (!adbAlertRouteReady(test)) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} result=not_offered")
+            return@withLock
+        }
+        val alert = DataRepository.CustomEmergencyAlert(
+            uuid = test.requestId, alertState = DataRepository.AlertState.ALERT,
+            category = req.category, description = req.description, priority = 1, sendSms = true,
+            timeMillis = req.timeMillis, enqueuedToBeSent = false, testDispatch = test,
+        )
+        val snapshot = dataRepository.snapshotEmergencyEvent(alert)
+        if (com.aitech.weartak_civ.cot.EmergencyLocationPolicy.forDispatch(snapshot.location, System.currentTimeMillis()) == null) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} result=no_valid_fix")
+            return@withLock
+        }
+        if (!AdbTestControls.isActive(applicationContext, test)) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+            return@withLock
+        }
+        manualAlertMap[alert.uuid] = alert
+        dataRepository.appendManualAlert(alert)
+        val state = CustomEmergencyAlertWithAddedState(smsSent = false, alert = alert)
+        if (!sendEmergencyAlert(state) && !state.smsSent) {
+            manualAlertMap.remove(alert.uuid)
+            dataRepository.removeManualAlertByUid(alert.uuid)
+        }
+    }
+
+    private suspend fun handleAdbManualAlertCancel(uid: String, test: com.aitech.weartak_civ.cot.CotTestDispatch) =
+        alertDispatchMutex.withLock {
+            if (!AdbTestControls.isActive(applicationContext, test)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+                return@withLock
+            }
+            val alert = manualAlertMap[uid]
+            if (alert?.testDispatch == null) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=not_test_alert")
+                return@withLock
+            }
+            if (alert.testDispatch.route != test.route) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=route_mismatch")
+                return@withLock
+            }
+            if (!adbAlertRouteReady(test)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} result=not_offered")
+                return@withLock
+            }
+            val cleared = alert.copy(alertState = DataRepository.AlertState.CANCEL, sendSms = false, testDispatch = test)
+            if (sendEmergencyAlert(CustomEmergencyAlertWithAddedState(smsSent = false, alert = cleared))) {
+                manualAlertMap.remove(uid)
+                dataRepository.removeManualAlertByUid(uid)
+            }
+        }
 
     private suspend fun sendPendingManualAlerts(): Boolean {
         var sentAll = true
@@ -754,7 +867,8 @@ class CotDispatchService : Service() {
         sendPendingManualAlerts()
 
         if (null == manualAlertWithState) {
-            manualAlertMap.values.forEach { sendEmergencyAlert(CustomEmergencyAlertWithAddedState(smsSent = true, alert = it)) }
+            manualAlertMap.values.filter { it.testDispatch == null }
+                .forEach { sendEmergencyAlert(CustomEmergencyAlertWithAddedState(smsSent = true, alert = it)) }
             return
         }
 
@@ -791,6 +905,16 @@ class CotDispatchService : Service() {
     private fun startClearManualAlertCollector() {
         serviceScope.launch {
             dataRepository.clearManualAlert.collect { req ->
+                if (req is DataRepository.ClearRequest.Specific && req.testDispatch != null) {
+                    try {
+                        handleAdbManualAlertCancel(req.uid, req.testDispatch)
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.e("WearTAK-AdbTest", "request=${req.testDispatch.requestId} result=error type=${error.javaClass.simpleName}")
+                    }
+                    return@collect
+                }
                 Log.i(TAG, "Received req to clear manual alert: $req")
                 when (req) {
                     is DataRepository.ClearRequest.Specific -> {
@@ -833,12 +957,14 @@ class CotDispatchService : Service() {
         val manualAlert = manualAlertMap[uid]
         if (null == manualAlert) return
 
-        if (com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled() &&
+        if (manualAlert.testDispatch == null &&
+            com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled() &&
             !trackedPluginAlert.cancel(uid, manualAlert.activationId)) {
             Log.e(TAG, "Manual alert cancellation not dispatched: cancellation fence could not be persisted")
             return
         }
-        val manualAlertClearWithState = CustomEmergencyAlertWithAddedState(smsSent = false, alert = manualAlert.copy(alertState = DataRepository.AlertState.CANCEL))
+        val manualAlertClearWithState = CustomEmergencyAlertWithAddedState(smsSent = false,
+            alert = manualAlert.copy(alertState = DataRepository.AlertState.CANCEL, testDispatch = null))
         pendingManualAlertQueue.removeAll { it.alert.uuid == uid && it.alert.activationId == manualAlert.activationId && it.alert.alertState == DataRepository.AlertState.ALERT }
         if (readyToSendAlertEvents() ||
             com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled()) {
@@ -1025,6 +1151,16 @@ class CotDispatchService : Service() {
             dataRepository.chatRequestSend.collect { req ->
                 if (com.aitech.weartak_civ.command.SensitiveEnrollment.isSensitiveText(req.message)) return@collect
                 Log.i(TAG, "Received request to send chat message")
+                if (req.testDispatch != null) {
+                    try {
+                        chatDispatchMutex.withLock { sendChatMessage(req) }
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.e("WearTAK-AdbTest", "request=${req.testDispatch.requestId} result=error type=${error.javaClass.simpleName}")
+                    }
+                    return@collect
+                }
                 if (hasConnectedEndpoint()) {
                     sendAllChatMessages(req)
                 } else {
@@ -1060,6 +1196,11 @@ class CotDispatchService : Service() {
     }
 
     private suspend fun sendChatMessage(chatMsg: DataRepository.SendChatRequest): Boolean {
+        val test = chatMsg.testDispatch
+        if (test != null && !AdbTestControls.isActive(applicationContext, test)) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+            return false
+        }
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.isSensitiveText(chatMsg.message)) {
             Log.w(TAG, "Sensitive enrollment command discarded before chat transmission")
             return false
@@ -1071,7 +1212,8 @@ class CotDispatchService : Service() {
         val chatCotXml = try {
             CotMessageBuilder.chat(chatSnap, callsign, MainActivity.device_uid)
         } catch (error: IllegalArgumentException) {
-            Log.w(TAG, "Cannot route chat to ${chatSnap.roomUid}: ${error.message}")
+            if (test == null) Log.w(TAG, "Cannot route chat to ${chatSnap.roomUid}: ${error.message}")
+            else Log.w("WearTAK-AdbTest", "request=${test.requestId} result=invalid_destination")
             return false
         }
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.containsSensitiveXml(chatCotXml)) {
@@ -1080,13 +1222,14 @@ class CotDispatchService : Service() {
         }
         val manager = (applicationContext as WearTakApplication).pluginManager
         val pluginOnly = com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled()
-        val dittoQueued = pluginOnly && !companionAppAvailable() && manager.dittoCotSelected()
+        val dittoQueued = test == null && pluginOnly && !companionAppAvailable() && manager.dittoCotSelected()
         if (dittoQueued) {
             pendingDittoChat.enqueue(chatCotXml, MainActivity.device_uid, callsign)
         }
         val sent = dispatch(
             CotOutboundMessage(chatCotXml, CotMessageKind.CHAT, CotCompanionPayload.Chat(chatSnap),
                 excludeDittoPlugin = pluginOnly),
+            test,
         )
 
         if (dittoQueued) {
@@ -1161,15 +1304,21 @@ class CotDispatchService : Service() {
                         retry = markerIntentConsumer.drain(::prepareJournalMarker, { it.xml },
                             ::executeJournalMarker,
                             executeOtherRoutes = ::executeOtherMarkerRoutes,
+                            testEligible = { test ->
+                                AdbTestControls.isActive(applicationContext, test).also { active ->
+                                    if (!active) Log.w("WearTAK-AdbTest",
+                                        "request=${test.requestId} rejected=inactive_or_expired")
+                                }
+                            },
                             onTransition = dataRepository::refreshJournalMarkerProjection,
-                        ) { Log.e(TAG, "Marker dispatch outcome uncertain", it) }
+                        ) { Log.e(TAG, "Marker dispatch outcome uncertain type=${it.javaClass.simpleName}") }
                         dataRepository.refreshJournalMarkerProjection()
                         if (retry) kotlinx.coroutines.delay(5_000)
                     } while (retry)
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    Log.e(TAG, "Marker journal unavailable; marker dispatch remains stopped", error)
+                    Log.e(TAG, "Marker journal unavailable; marker dispatch remains stopped type=${error.javaClass.simpleName}")
                 }
             }
         }
@@ -1184,6 +1333,7 @@ class CotDispatchService : Service() {
         intent: com.aitech.weartak_civ.data.MarkerIntentJournal.Intent,
         state: com.aitech.weartak_civ.data.MarkerIntentJournal.State,
     ): PreparedJournalMarker? {
+        if (intent.testDispatch?.let { !AdbTestControls.isActive(applicationContext, it) } == true) return null
         val marker = intent.marker
         if (marker == null) {
             val previous = state.intents.lastOrNull {
@@ -1198,7 +1348,7 @@ class CotDispatchService : Service() {
             selfMarkerRefreshes[intent.uid] = android.os.SystemClock.elapsedRealtimeNanos()
             dataRepository.requestInteractionPliRefresh(PliRefreshReason.SELF_MARKER)
         }
-        if (!hasConnectedEndpoint()) return null
+        if (intent.testDispatch == null && !hasConnectedEndpoint()) return null
         val savedEvent = intent.dispatchPayload?.let {
             requireNotNull(com.aitech.weartak_civ.cot.CotMessageParser.parseMarkerOrNull(it))
         }
@@ -1232,6 +1382,14 @@ class CotDispatchService : Service() {
         intent: com.aitech.weartak_civ.data.MarkerIntentJournal.Intent,
         prepared: PreparedJournalMarker,
     ): com.aitech.weartak_civ.data.MarkerIntentJournal.Outcome? {
+        intent.testDispatch?.let { test ->
+            if (!AdbTestControls.isActive(applicationContext, test)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+            } else if (intent.otherRoutes != com.aitech.weartak_civ.data.MarkerIntentJournal.OtherRoutes.OFFERED) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} result=not_offered")
+            }
+            return com.aitech.weartak_civ.data.MarkerIntentJournal.Outcome.LOCAL_ONLY
+        }
         run {
             val gateway = capRepo.gateway.session != null && companionAppAvailable()
             val manager = (applicationContext as WearTakApplication).pluginManager
@@ -1268,6 +1426,8 @@ class CotDispatchService : Service() {
         intent: com.aitech.weartak_civ.data.MarkerIntentJournal.Intent,
         prepared: PreparedJournalMarker,
     ): Boolean {
+        val test = intent.testDispatch
+        if (test != null && !AdbTestControls.isActive(applicationContext, test)) return false
         val gateway = capRepo.gateway.session != null && companionAppAvailable()
         val available = endpointAvailability().copy(
             ditto = false,
@@ -1277,14 +1437,16 @@ class CotDispatchService : Service() {
                 },
         )
         val kind = if (prepared.snapshot == null) CotMessageKind.MARKER_CLEAR else CotMessageKind.MARKER
-        if (!gateway && com.aitech.weartak_civ.cot.CotDispatchPolicy.routesFor(kind, available).isEmpty()) return false
+        if (test == null && !gateway &&
+            com.aitech.weartak_civ.cot.CotDispatchPolicy.routesFor(kind, available).isEmpty()) return false
         val companionPayload = if (prepared.snapshot == null) {
-            val owned = dataRepository.applyJournalPointDeletion(intent.uid, bhRepo, !gateway)
+            if (test != null && !AdbTestControls.isActive(applicationContext, test)) return false
+            val owned = dataRepository.applyJournalPointDeletion(intent.uid, bhRepo, test == null && !gateway)
             requestBloodhoundComplicationUpdate(this)
             if (!owned) return false
             CotCompanionPayload.OwnedPointDeletion(intent.uid)
         } else CotCompanionPayload.Marker(prepared.snapshot)
-        return dispatch(CotOutboundMessage(prepared.xml, kind, companionPayload, excludeDittoPlugin = true))
+        return dispatch(CotOutboundMessage(prepared.xml, kind, companionPayload, excludeDittoPlugin = true), test)
     }
 
     private fun startMarkerDropCollector() {
@@ -1382,15 +1544,8 @@ class CotDispatchService : Service() {
         }
     }
 
-    private fun logMarkerDropList(list: List<DataRepository.DroppedMarker>) {
-        if (list.isEmpty()) {
-            Log.v(TAG, "Dropped Marker List is empty")
-        } else {
-            Log.v(TAG, "Dropped Marker List updated (${list.size} items):")
-            list.forEachIndexed { index, marker ->
-                Log.v(TAG, "[$index] cot=${marker.cotType} (locUpdate=${marker.waitingForUpdatedLocation}, q=${marker.enqueuedToBeSent}) : ${marker.timeDropped}, uid=${marker.uid}, type=${marker.markerType}, time=${marker.timeDropped}, title=${marker.title}, remark=${marker.remark}, loc=(${marker.location?.lat ?: "null"}, ${marker.location?.lon ?: "null"})")
-            }
-        }
+    internal fun logMarkerDropList(list: List<DataRepository.DroppedMarker>) {
+        Log.v(TAG, "Dropped markers=${list.size}")
     }
 
     private fun startMarkerClearCollector() {
@@ -1455,7 +1610,7 @@ class CotDispatchService : Service() {
         val ce: Float // Horizontal Error
     )
 
-    private suspend fun buildPliCot(nativeSnapshot: DataRepository.PliSnapshot): String {
+    private suspend fun buildPliCot(nativeSnapshot: DataRepository.PliSnapshot, logPayload: Boolean = true): String {
         val snapshot = com.aitech.weartak_civ.integration.plugin.HandlerExertion.pli(
             nativeSnapshot,
             com.aitech.weartak_civ.integration.plugin.HandlerExertion.read(
@@ -1477,11 +1632,13 @@ class CotDispatchService : Service() {
                 buildTabletCommand = enableTabletCommandEndpoint,
             ),
         )
-        compatibilityPayloads.esriGeoJson?.let {
-            esriGeojsonMsg = it
-            Log.d(TAG, "esriGeojsonMsg: $it")
+        if (logPayload) {
+            compatibilityPayloads.esriGeoJson?.let {
+                esriGeojsonMsg = it
+                Log.d(TAG, "esriGeojsonMsg: $it")
+            }
+            compatibilityPayloads.tabletCommandJson?.let { tabletCommandJsonMsg = it }
         }
-        compatibilityPayloads.tabletCommandJson?.let { tabletCommandJsonMsg = it }
 
         val hailDetail = HailPliDetailSelector.select(
             plugin = { buildPluginHailDetail(snapshot) },
@@ -1490,7 +1647,7 @@ class CotDispatchService : Service() {
             snapshot,
             CotMessageBuilder.PliOptions(callsign, role, teamValue, enableBatdokCot, hailDetail),
         )
-        Log.e("WEARTAK_COT_XML", "XML=$xml")
+        if (logPayload) Log.e("WEARTAK_COT_XML", "XML=$xml")
         return xml
     }
 
@@ -1583,7 +1740,14 @@ class CotDispatchService : Service() {
         (applicationContext as WearTakApplication).positionLog.recordUntracked(snapshot.systemData.deviceId, location, route)
     }
 
-    private suspend fun dispatch(message: CotOutboundMessage): Boolean {
+    private suspend fun dispatch(
+        message: CotOutboundMessage,
+        test: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
+    ): Boolean {
+        if (test != null && !AdbTestControls.isActive(applicationContext, test)) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+            return false
+        }
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.containsSensitiveXml(message.xml)) {
             Log.w(TAG, "Sensitive enrollment command excluded from outbound CoT")
             return false
@@ -1592,10 +1756,12 @@ class CotDispatchService : Service() {
         if (pli != null && !com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
                 .isCurrent(pli.moppGeneration)) {
             Log.i(TAG, "Skipping PLI built before a MOPP session change")
+            if (test != null) Log.w("WearTAK-AdbTest", "request=${test.requestId} result=stale_position")
             return false
         }
         // Routine self PLI waits out the grace window; only active traffic forces direct transports back.
-        resumeWatchTransportsForDispatch(message.kind, emergencyNotice = message.emergencyDelivery != null)
+        resumeWatchTransportsForDispatch(message.kind, emergencyNotice = message.emergencyDelivery != null,
+            selectedTestRoute = test != null)
         val started = android.os.SystemClock.elapsedRealtime()
         var accepted: Boolean? = null
         if (message.kind == CotMessageKind.PLI) AppDiagnostics.record(DiagnosticEvent.PLI_ATTEMPT)
@@ -1607,7 +1773,8 @@ class CotDispatchService : Service() {
                 accepted = false
                 return false
             }
-            val trackedMessage = if (message.kind == CotMessageKind.PLI) trackedPositionMessage(message) else message
+            val trackedMessage = (if (message.kind == CotMessageKind.PLI) trackedPositionMessage(message) else message)
+                .let { if (test != null) it.copy(testDispatch = test) else it }
             if (shouldDeferPliForTransportGrace(message.kind)) {
                 Log.i(TAG, "Deferring self PLI while direct transports are in Companion grace")
                 accepted = false
@@ -1615,7 +1782,7 @@ class CotDispatchService : Service() {
             }
             val alert = message.emergencyDelivery
                 ?: (message.companionPayload as? CotCompanionPayload.Emergency)?.snapshot
-            val trackedAlert = alert != null && message.alertActivationId != null &&
+            val trackedAlert = test == null && alert != null && message.alertActivationId != null &&
                 com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled()
             if (trackedAlert && requireNotNull(alert).alertState == DataRepository.AlertState.CANCEL) {
                 trackedPluginAlert.rememberClear(TrackedPluginAlert.PendingClear(
@@ -1629,6 +1796,10 @@ class CotDispatchService : Service() {
                     CotMessageKind.PLI, CotMessageKind.MARKER, CotMessageKind.MARKER_CLEAR,
                     CotMessageKind.CHAT, CotMessageKind.EMERGENCY
                 )) {
+                if (test != null) {
+                    Log.w("WearTAK-AdbTest", "request=${test.requestId} result=companion_active")
+                    return false
+                }
                 if (message.kind == CotMessageKind.PLI) recordUntrackedPosition(trackedMessage, PositionUntrackedRoute.COMPANION)
                 val gatewayAccepted = endpointDispatcher.dispatchGateway(trackedMessage) { capRepo.offerGatewayCot(message.xml) }
                 if (!gatewayAccepted) Log.w(TAG, "Gateway output queue full; CoT not sent")
@@ -1647,7 +1818,12 @@ class CotDispatchService : Service() {
             }
             val directAvailability = if (capRepo.gateway.session != null)
                 availability.copy(companion = false) else availability
-            val otherAccepted = endpointDispatcher.dispatch(outbound, directAvailability)
+            if (test != null && !AdbTestControls.isActive(applicationContext, test)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+                return false
+            }
+            val otherAccepted = endpointDispatcher.dispatch(outbound, directAvailability,
+                testRoute = test?.route, testOnlyReady = test != null)
             var dittoSubmitted = false
             if (trackedAlert) {
                 val snapshot = requireNotNull(alert)
@@ -1660,6 +1836,10 @@ class CotDispatchService : Service() {
             }
             return (otherAccepted || dittoSubmitted).also { accepted = it }
         } finally {
+            if (test != null && accepted != null) {
+                Log.i("WearTAK-AdbTest", "request=${test.requestId} result=" +
+                    if (accepted == true) "route_offered delivery=unconfirmed" else "not_offered")
+            }
             if (message.kind == CotMessageKind.PLI) AppDiagnostics.record(DiagnosticEvent.PLI_RESULT, mapOf(
                 DiagnosticMetric.RESULT to when (accepted) { true -> 1L; false -> 0L; null -> -1L },
                 DiagnosticMetric.DURATION_MS to android.os.SystemClock.elapsedRealtime() - started
@@ -1756,9 +1936,10 @@ class CotDispatchService : Service() {
         }
     }
 
-    internal fun resumeWatchTransportsForDispatch(kind: CotMessageKind, emergencyNotice: Boolean = false) {
+    internal fun resumeWatchTransportsForDispatch(kind: CotMessageKind, emergencyNotice: Boolean = false,
+        selectedTestRoute: Boolean = false) {
         if (kind != CotMessageKind.PLI) resumeWatchTransportsForPendingOutbound()
-        if ((kind == CotMessageKind.EMERGENCY || emergencyNotice) &&
+        if (!selectedTestRoute && (kind == CotMessageKind.EMERGENCY || emergencyNotice) &&
             com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled()) {
             (applicationContext as WearTakApplication).pluginManager.connectionFor(
                 com.aitech.weartak_civ.integration.plugin.TrustedCommunityPlugin.PACKAGE
@@ -1812,6 +1993,17 @@ class CotDispatchService : Service() {
 
     private suspend fun sendEmergencyAlert(alertWithSmsSentState: CustomEmergencyAlertWithAddedState): Boolean {
         val alert = alertWithSmsSentState.alert
+        val test = alert.testDispatch
+        if (test != null && !AdbTestControls.isActive(applicationContext, test)) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+            return false
+        }
+        val testSnapshot = if (test != null) dataRepository.snapshotEmergencyEvent(alert) else null
+        if (test != null && com.aitech.weartak_civ.cot.EmergencyLocationPolicy.forDispatch(
+                testSnapshot?.location, System.currentTimeMillis()) == null) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} result=no_valid_fix")
+            return false
+        }
         Log.i(
             TAG,
             "sendEmergencyAlert start uid=${alert.uuid} state=${alert.alertState} category=${alert.category} " +
@@ -1820,11 +2012,30 @@ class CotDispatchService : Service() {
                 "sitx=${sitxAvailable()} companion=${companionAppAvailable()}",
         )
         if (MainActivity.enableSmsForAlerts && alert.sendSms && !alertWithSmsSentState.smsSent) {
-            SMSManager.sendSMSMessage(numbers = smsNumbersList, description = "${alert.category}: ${alert.description}")
-            alertWithSmsSentState.smsSent = true
+            if (test != null && !AdbTestControls.isActive(applicationContext, test)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+                return false
+            }
+            if (test == null) {
+                SMSManager.sendSMSMessage(smsNumbersList, "${alert.category}: ${alert.description}")
+                alertWithSmsSentState.smsSent = true
+            } else {
+                val result = SMSManager.sendTestSMSMessage(
+                    numbers = smsNumbersList,
+                    description = "${alert.category}: ${alert.description}",
+                    eligible = { AdbTestControls.isActive(applicationContext, test) },
+                )
+                alertWithSmsSentState.smsSent = result.submitted > 0
+                Log.i("WearTAK-AdbTest", "request=${test.requestId} sms_submitted=${result.submitted} " +
+                    "sms_failed=${result.failed} interrupted=${result.interrupted}")
+                if (!AdbTestControls.isActive(applicationContext, test)) {
+                    Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+                    return false
+                }
+            }
         }
 
-        val snapshot = dataRepository.snapshotEmergencyEvent(alert)
+        val snapshot = testSnapshot ?: dataRepository.snapshotEmergencyEvent(alert)
         val snapshotForDispatch = snapshot.copy(
             location = com.aitech.weartak_civ.cot.EmergencyLocationPolicy.forDispatch(snapshot.location, System.currentTimeMillis()),
         )
@@ -1843,7 +2054,7 @@ class CotDispatchService : Service() {
                 CotMessageBuilder.chat(chat, snapshot.system.callsign, snapshot.system.deviceId, messageId = chat.uid),
                 CotMessageKind.CHAT, CotCompanionPayload.Chat(chat), emergencyDelivery = snapshotForDispatch,
                 alertActivationId = alert.activationId,
-            ))
+            ), test)
             Log.w(TAG, "Emergency uid=${alert.uuid} has no valid fix; chat accepted=$accepted, positional alert awaits GPS")
             return accepted && alert.alertState == DataRepository.AlertState.CANCEL
         }
@@ -1858,6 +2069,7 @@ class CotDispatchService : Service() {
         val sent = dispatch(
             CotOutboundMessage(xml, CotMessageKind.EMERGENCY, CotCompanionPayload.Emergency(snapshotForDispatch),
                 alertActivationId = alert.activationId),
+            test,
         )
 
         if (sent) {
@@ -1925,6 +2137,31 @@ class CotDispatchService : Service() {
         }
     }
 
+
+    private suspend fun sendAdbTestPli(test: com.aitech.weartak_civ.cot.CotTestDispatch) {
+        periodicPliMutex.withLock {
+            if (!AdbTestControls.isActive(applicationContext, test)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+                return@withLock
+            }
+            if (!locationAnnouncementAllowed()) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} result=location_disabled")
+                return@withLock
+            }
+            val snapshot = dataRepository.snapshotPli()
+            if (snapshot.loc == null || !com.aitech.weartak_civ.cot.EmergencyLocationPolicy.usable(snapshot.loc)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} result=no_valid_fix")
+                return@withLock
+            }
+            val message = CotOutboundMessage(buildPliCot(snapshot, logPayload = false), CotMessageKind.PLI,
+                CotCompanionPayload.Pli(snapshot))
+            if (!AdbTestControls.isActive(applicationContext, test)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+                return@withLock
+            }
+            dispatch(message, test)
+        }
+    }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     fun onIdentityPliRefresh(event: InteractionPliRefresh) {
@@ -2262,6 +2499,12 @@ class CotDispatchService : Service() {
         var desiredLocationObservationIntervalSecs: Int = DEFAULT_CONSTANT_REPORTING_INTERVAL
 
         lateinit var instance: CotDispatchService
+
+        internal suspend fun sendAdbTestPliIfRunning(test: com.aitech.weartak_civ.cot.CotTestDispatch): Boolean {
+            if (!isRunning.get() || !::instance.isInitialized) return false
+            instance.sendAdbTestPli(test)
+            return true
+        }
 
         internal suspend fun prepareForCompanionHandoffIfRunning() {
             if (isRunning.get() && ::instance.isInitialized) instance.prepareForCompanionHandoff()

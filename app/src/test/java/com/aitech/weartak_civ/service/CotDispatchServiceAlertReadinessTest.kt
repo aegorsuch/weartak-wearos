@@ -13,8 +13,10 @@ import com.aitech.weartak_civ.cot.CotEventTime
 import com.aitech.weartak_civ.cot.CotMessageBuilder
 import com.aitech.weartak_civ.data.CompanionAppRepository
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.manager.SMSManager
 import com.aitech.weartak_civ.presentation.MainActivity
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
@@ -50,6 +52,148 @@ import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class CotDispatchServiceAlertReadinessTest {
+    @Test
+    fun adbAlertRetainsActiveStateOnlyWhenSmsWasSubmittedOrRouteOffered() = runTest {
+        mockkObject(AdbTestControls, SMSManager.Companion)
+        try {
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            val fixture = Fixture(this)
+            MainActivity.enableSmsForAlerts = true
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "alert-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            fixture.multicast.value = true
+            coEvery { SMSManager.sendTestSMSMessage(any(), any(), any()) } coAnswers {
+                fixture.multicast.value = false
+                SMSManager.Companion.SubmissionResult(0, 1, false)
+            }
+            fixture.sendAdbAlert(test)
+            assertTrue(fixture.activeAlerts(false).isEmpty())
+
+            fixture.multicast.value = true
+            coEvery { SMSManager.sendTestSMSMessage(any(), any(), any()) } coAnswers {
+                fixture.multicast.value = false
+                SMSManager.Companion.SubmissionResult(1, 0, false)
+            }
+            fixture.sendAdbAlert(test)
+            assertTrue(fixture.activeAlerts(false).containsKey("alert-id"))
+            assertTrue(fixture.sent.isEmpty())
+        } finally {
+            MainActivity.enableSmsForAlerts = false
+            unmockkObject(AdbTestControls, SMSManager.Companion)
+        }
+    }
+
+    @Test
+    fun adbAlertUsesOnlySelectedRouteAndCanBeCancelled() = runTest {
+        mockkObject(AdbTestControls)
+        try {
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            val fixture = Fixture(this)
+            fixture.multicast.value = true
+            fixture.pluginAvailable.value = true
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "alert-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            fixture.sendAdbAlert(test)
+            assertEquals(1, fixture.sent.size)
+            assertTrue(fixture.pluginDispatches.isEmpty())
+            assertTrue(fixture.activeAlerts(false).containsKey("alert-id"))
+            fixture.cancelAdbAlert("alert-id", test.copy(requestId = "cancel-id"))
+            assertEquals(2, fixture.sent.size)
+            assertTrue(fixture.sent.last().contains("type='b-a-o-can'"))
+            assertFalse(fixture.activeAlerts(false).containsKey("alert-id"))
+        } finally {
+            unmockkObject(AdbTestControls)
+        }
+    }
+
+    @Test
+    fun adbAlertRejectsInactiveAndUnavailableRouteWithoutQueueing() = runTest {
+        mockkObject(AdbTestControls)
+        try {
+            val fixture = Fixture(this)
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "alert-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns false
+            fixture.sendAdbAlert(test)
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            fixture.sendAdbAlert(test)
+            assertTrue(fixture.sent.isEmpty())
+            assertTrue(fixture.activeAlerts(false).isEmpty())
+            assertTrue(fixture.queue(false).isEmpty())
+        } finally {
+            unmockkObject(AdbTestControls)
+        }
+    }
+
+    @Test
+    fun adbAlertDoesNotSendWithoutLocationOrAfterOptOutDuringPreparation() = runTest {
+        mockkObject(AdbTestControls)
+        try {
+            val fixture = Fixture(this)
+            fixture.multicast.value = true
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "alert-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            fixture.sendAdbAlert(test)
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returnsMany listOf(true, false)
+            fixture.sendAdbAlert(test)
+            assertTrue(fixture.sent.isEmpty())
+            assertTrue(fixture.activeAlerts(false).isEmpty())
+            assertTrue(fixture.manualAlertUpdates.isEmpty())
+        } finally {
+            unmockkObject(AdbTestControls)
+        }
+    }
+
+    @Test
+    fun adbCancelCannotClearOrdinaryAlerts() = runTest {
+        mockkObject(AdbTestControls)
+        try {
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            val fixture = Fixture(this)
+            fixture.multicast.value = true
+            val alert = fixture.alert("ordinary")
+            fixture.activeAlerts(false)[alert.uuid] = alert
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "cancel-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            fixture.cancelAdbAlert(alert.uuid, test)
+            assertTrue(fixture.sent.isEmpty())
+            assertEquals(alert, fixture.activeAlerts(false)[alert.uuid])
+        } finally {
+            unmockkObject(AdbTestControls)
+        }
+    }
+
+    @Test
+    fun adbCancelUsesOriginalRouteAndDoesNotSendAnotherEmergencySms() = runTest {
+        mockkObject(AdbTestControls, SMSManager.Companion)
+        try {
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            val fixture = Fixture(this)
+            fixture.multicast.value = true
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "alert-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            fixture.sendAdbAlert(test)
+            MainActivity.enableSmsForAlerts = true
+            fixture.cancelAdbAlert("alert-id", test.copy(
+                requestId = "wrong-route", route = com.aitech.weartak_civ.cot.CotRoute.TAK))
+            assertEquals(1, fixture.sent.size)
+            assertTrue(fixture.activeAlerts(false).containsKey("alert-id"))
+            fixture.cancelAdbAlert("alert-id", test.copy(requestId = "cancel-id"))
+            assertEquals(2, fixture.sent.size)
+            assertFalse(fixture.activeAlerts(false).containsKey("alert-id"))
+            coVerify(exactly = 0) { SMSManager.sendTestSMSMessage(any(), any(), any()) }
+        } finally {
+            MainActivity.enableSmsForAlerts = false
+            unmockkObject(AdbTestControls, SMSManager.Companion)
+        }
+    }
+
     @Test
     fun chatRetriesRegistrationAndAdmissionWithoutGenericDittoFanout() = runTest {
         mockkObject(PluginOnlyDittoHost, CotMessageBuilder)
@@ -465,6 +609,7 @@ class CotDispatchServiceAlertReadinessTest {
 
     @Test
     fun updatingManualAlertDoesNotDuplicateItsLocalActiveState() = runTest {
+        MainActivity.device_uid = "watch"
         val repo = DataRepository(RuntimeEnvironment.getApplication())
         val alert = DataRepository.CustomEmergencyAlert(
             "uid", DataRepository.AlertState.ALERT, "Alert", "Test", 1, false, 1, true,
@@ -873,6 +1018,7 @@ class CotDispatchServiceAlertReadinessTest {
                 sendSitx = { error("Unexpected SitX route") },
                 sendDitto = { _, _ -> error("Unexpected Ditto route") },
                 sendMulticast = { sent += it },
+                sendTrackedMulticastTest = { sent += it.xml; true },
                 sendPliMulticast = { error("Unexpected PLI route") },
                 sendCompanion = {
                     when (it) {
@@ -972,6 +1118,16 @@ class CotDispatchServiceAlertReadinessTest {
         fun location(time: Long) = DataRepository.LocationSnapshot(time, 41.0, -87.0, 100.0, 4f, 5f, null, null)
         suspend fun send(automatic: Boolean, alert: DataRepository.CustomEmergencyAlert) {
             call(sendMethod(automatic), CotDispatchService.CustomEmergencyAlertWithAddedState(alert = alert))
+        }
+        suspend fun sendAdbAlert(test: com.aitech.weartak_civ.cot.CotTestDispatch) {
+            call("handleAdbManualAlert", DataRepository.ManualAlertRequest(
+                DataRepository.AlertState.ALERT, "Alert", "Test", System.currentTimeMillis(), test))
+        }
+        suspend fun cancelAdbAlert(uid: String, test: com.aitech.weartak_civ.cot.CotTestDispatch) {
+            suspendCoroutineUninterceptedOrReturn<Unit> { continuation ->
+                CotDispatchService::class.java.declaredMethods.single { it.name == "handleAdbManualAlertCancel" }
+                    .apply { isAccessible = true }.invoke(service, uid, test, continuation)
+            }
         }
         suspend fun sendChat() {
             call("sendAllChatMessages", DataRepository.SendChatRequest("room", "Room", "hello", 0))

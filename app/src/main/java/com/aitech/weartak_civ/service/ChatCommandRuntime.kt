@@ -187,7 +187,8 @@ object ChatCommandRuntime {
     ): com.aitech.weartak_civ.command.ChatCommandResult {
         val saved = repo.saveChatEnrollment(name, address, port, username, password)
         return when (saved.status) {
-            DataRepository.ChatEnrollmentStatus.LOCKED, DataRepository.ChatEnrollmentStatus.MANAGED ->
+            DataRepository.ChatEnrollmentStatus.LOCKED, DataRepository.ChatEnrollmentStatus.MANAGED,
+            DataRepository.ChatEnrollmentStatus.INACTIVE ->
                 com.aitech.weartak_civ.command.ChatCommandResult(false,
                     "Network settings are managed or locked; server not changed")
             DataRepository.ChatEnrollmentStatus.CONFLICT ->

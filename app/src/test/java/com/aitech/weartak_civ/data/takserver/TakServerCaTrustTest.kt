@@ -420,7 +420,7 @@ class TakServerCaTrustTest {
         val strict = OkHttpClient().hostnameVerifier
         val mission = TakMissionApi("127.0.0.1", tls, manager, "test", "Test",
             strictHostname = true)
-        val channel = TakChannelApi("127.0.0.1", tls, manager, "test", "Test", strict,
+        val channel = TakChannelApi("127.0.0.1", tls, manager, "test", strict,
             strictEndpoint = true)
         val packageClient = TakDataPackageClient("127.0.0.1", tls, manager, strict).client
         val clients = listOf(mission, channel).map { api ->

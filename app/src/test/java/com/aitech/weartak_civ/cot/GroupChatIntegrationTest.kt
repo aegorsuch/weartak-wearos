@@ -196,6 +196,19 @@ class GroupChatIntegrationTest {
         assertEquals("team", elements(reply, "__chat").single().getAttribute("id"))
     }
 
+    @Test fun testChatPreservesRouteAndOptInGenerationThroughDispatchRequest() = runBlocking {
+        val repository = repo()
+        val room = parse(xml()).single()
+        repository.setChatRooms(listOf(room))
+        val test = CotTestDispatch("request-id", CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+        val captured = async(start = CoroutineStart.UNDISPATCHED) { repository.chatRequestSend.first() }
+        repository.sendChatMessage("team", room.title, "Test", 123, test)
+        val request = captured.await()
+        assertEquals(test, request.testDispatch)
+        assertTrue(request.isGroup)
+        assertEquals(room.participantUids, request.participantUids)
+    }
+
     @Test fun companionGroupEnvelopeMergesSendersAndReplySnapshotKeepsGroupTarget() = runBlocking {
         fun incoming(sender: String, now: Long): ChatRoom {
             val envelope = Gson().fromJson(

@@ -12,11 +12,18 @@ internal class MarkerIntentConsumer(private val journal: MarkerIntentJournal) {
         payload: (T) -> String,
         execute: suspend (MarkerIntentJournal.Intent, T) -> MarkerIntentJournal.Outcome?,
         executeOtherRoutes: (suspend (MarkerIntentJournal.Intent, T) -> Boolean)? = null,
+        testEligible: (com.aitech.weartak_civ.cot.CotTestDispatch) -> Boolean = { false },
         onTransition: () -> Unit = {},
         onError: (Exception) -> Unit,
     ): Boolean = mutex.withLock {
         val deferred = mutableSetOf<String>()
         while (true) {
+            journal.read().intents.forEach { intent ->
+                val test = intent.testDispatch
+                if (test != null && !testEligible(test) && journal.abandonTest(intent.sequence)) {
+                    onTransition()
+                }
+            }
             val examined = mutableSetOf<Long>()
             if (executeOtherRoutes != null) {
                 val blocked = mutableSetOf<String>()
@@ -24,6 +31,10 @@ internal class MarkerIntentConsumer(private val journal: MarkerIntentJournal) {
                     examined.add(intent.sequence)
                     if (intent.phase == MarkerIntentJournal.Phase.ACKNOWLEDGED ||
                         intent.otherRoutes == MarkerIntentJournal.OtherRoutes.OFFERED) continue
+                    if (intent.testDispatch?.let { !testEligible(it) } == true) {
+                        blocked.add(intent.uid)
+                        continue
+                    }
                     if (intent.uid in blocked) continue
                     if (intent.otherRoutes == MarkerIntentJournal.OtherRoutes.STARTED) {
                         blocked.add(intent.uid)
@@ -53,7 +64,22 @@ internal class MarkerIntentConsumer(private val journal: MarkerIntentJournal) {
             }
             var progressed = false
             for (intent in eligible) {
-                val prepared = prepare(intent, journal.read()) ?: continue
+                if (intent.testDispatch?.let { !testEligible(it) } == true) {
+                    if (journal.abandonTest(intent.sequence)) {
+                        onTransition()
+                        progressed = true
+                    }
+                    continue
+                }
+                val prepared = prepare(intent, journal.read())
+                if (prepared == null) {
+                    if (intent.testDispatch?.let { !testEligible(it) } == true &&
+                        journal.abandonTest(intent.sequence)) {
+                        onTransition()
+                        progressed = true
+                    }
+                    continue
+                }
                 val started = try {
                     journal.begin(intent.sequence, payload(prepared))
                 } catch (error: IllegalStateException) {

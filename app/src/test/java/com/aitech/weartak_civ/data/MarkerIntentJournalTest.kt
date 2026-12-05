@@ -24,6 +24,84 @@ class MarkerIntentJournalTest {
         DataRepository.DroppedMarker(DataRepository.MarkerCotType.DROP, "uid",
             DataRepository.MarkerType.FRIENDLY, "title", "remark", 123L, location, true, true)
 
+    private fun testDispatch() = com.aitech.weartak_civ.cot.CotTestDispatch(
+        UUID.randomUUID().toString(), com.aitech.weartak_civ.cot.CotRoute.TAK,
+        UUID.randomUUID().toString(), 10_000L)
+
+    @Test fun recoveredTestIntentNeverReplaysAndKeepsLocalMarker() {
+        val prefs = preferences()
+        val journal = MarkerIntentJournal(prefs)
+        val test = testDispatch().copy(processToken = UUID.randomUUID().toString())
+        val intent = journal.admitNew("uid", marker(), testDispatch = test)!!
+        assertEquals(test, journal.read().intents.single().testDispatch)
+        val restored = MarkerIntentJournal(prefs).recoverInterrupted()
+        assertEquals(marker(), restored.effective["uid"])
+        assertEquals(MarkerIntentJournal.Phase.ACKNOWLEDGED, restored.intents.single().phase)
+        assertNull(restored.intents.single().testDispatch)
+        assertTrue(MarkerIntentJournal(prefs).dispatchable().isEmpty())
+        assertEquals(intent.sequence, restored.intents.single().sequence)
+    }
+
+    @Test fun interruptedTestEffectRemainsUncertainAndCannotReplay() {
+        val prefs = preferences()
+        val journal = MarkerIntentJournal(prefs)
+        val intent = journal.admitNew("uid", marker(),
+            testDispatch = testDispatch().copy(processToken = UUID.randomUUID().toString()))!!
+        journal.beginOtherRoutes(intent.sequence, "<event/>")
+        val restored = MarkerIntentJournal(prefs).recoverInterrupted()
+        assertEquals(MarkerIntentJournal.OtherRoutes.STARTED, restored.intents.single().otherRoutes)
+        assertEquals(MarkerIntentJournal.Phase.UNCERTAIN, restored.intents.single().phase)
+        assertFalse(journal.abandonTest(intent.sequence))
+    }
+
+    @Test fun removingTestFenceCannotTurnIntentIntoNormalWork() {
+        val prefs = preferences()
+        MarkerIntentJournal(prefs).admitNew("uid", marker(), testDispatch = testDispatch())
+        val key = "marker-intent-journal-v1"
+        val root = JSONObject(prefs.getString(key, null)!!)
+        root.getJSONArray("intents").getJSONObject(0).remove("testDispatch")
+        assertTrue(prefs.edit().putString(key, root.toString()).commit())
+        assertThrows(IllegalArgumentException::class.java) { MarkerIntentJournal(prefs).read() }
+    }
+
+    @Test fun changingTestRouteInvalidatesIntent() {
+        val prefs = preferences()
+        MarkerIntentJournal(prefs).admitNew("uid", marker(), testDispatch = testDispatch())
+        val key = "marker-intent-journal-v1"
+        val root = JSONObject(prefs.getString(key, null)!!)
+        root.getJSONArray("intents").getJSONObject(0).getJSONObject("testDispatch").put("route", "MULTICAST")
+        assertTrue(prefs.edit().putString(key, root.toString()).commit())
+        assertThrows(IllegalArgumentException::class.java) { MarkerIntentJournal(prefs).read() }
+    }
+
+    @Test fun changingTestFenceFieldsInvalidatesIntent() {
+        for (field in listOf("requestId", "generation", "processToken", "deadline")) {
+            val prefs = preferences()
+            MarkerIntentJournal(prefs).admitNew("uid", marker(), testDispatch = testDispatch())
+            val key = "marker-intent-journal-v1"
+            val root = JSONObject(prefs.getString(key, null)!!)
+            val test = root.getJSONArray("intents").getJSONObject(0).getJSONObject("testDispatch")
+            test.put(field, if (field == "deadline") 20_000L else UUID.randomUUID().toString())
+            assertTrue(prefs.edit().putString(key, root.toString()).commit())
+            assertThrows("Changed $field", IllegalArgumentException::class.java) {
+                MarkerIntentJournal(prefs).read()
+            }
+        }
+    }
+
+    @Test fun acknowledgedTestIntentCanBeReadAfterRecreation() {
+        val prefs = preferences()
+        val journal = MarkerIntentJournal(prefs)
+        val intent = journal.admitNew("uid", marker(), testDispatch = testDispatch())!!
+        journal.begin(intent.sequence, "<event/>")
+        journal.markCommitted(intent.sequence, MarkerIntentJournal.Outcome.LOCAL_ONLY)
+
+        val restored = MarkerIntentJournal(prefs).read().intents.single()
+        assertEquals(MarkerIntentJournal.Phase.ACKNOWLEDGED, restored.phase)
+        assertNull(restored.testDispatch)
+        assertEquals(marker(), restored.marker)
+    }
+
     @Test fun recreationPreservesOrderedEditsTombstoneAndLocationPresence() {
         val prefs = preferences()
         val journal = MarkerIntentJournal(prefs)

@@ -120,7 +120,6 @@ internal class TakChannelApi(
     sslContext: SSLContext,
     trustManager: X509TrustManager,
     private val serverId: String,
-    private val serverName: String,
     hostnameVerifier: HostnameVerifier,
     client: OkHttpClient = OkHttpClient.Builder()
         .sslSocketFactory(sslContext.socketFactory, trustManager)
@@ -149,8 +148,8 @@ internal class TakChannelApi(
         )
         Log.i(
             TAG,
-            "Channel API groups parsed trace=$traceId serverId=$serverId serverName=$serverName " +
-                "sendLatestSa=$sendLatestSa channels=${snapshot.channels.diagnosticSummary()}"
+            "Channel API groups parsed trace=$traceId serverId=$serverId " +
+                "sendLatestSa=$sendLatestSa channels=${snapshot.channels.size}"
         )
         return snapshot
     }
@@ -173,9 +172,9 @@ internal class TakChannelApi(
         )
         Log.i(
             TAG,
-            "Channel API toggle payload prepared trace=$traceId serverId=$serverId serverName=$serverName " +
+            "Channel API toggle payload prepared trace=$traceId serverId=$serverId " +
                 "bitpos=$channelBitPosition desiredActive=$shouldBeActive " +
-                "before=${current.channels.diagnosticSummary()} after=${updated.channels.diagnosticSummary()}"
+                "beforeCount=${current.channels.size} afterCount=${updated.channels.size}"
         )
         val request = Request.Builder()
             .url(takChannelActiveGroupsUrl(address, clientUid))
@@ -189,7 +188,6 @@ internal class TakChannelApi(
             request = request,
             traceId = traceId,
             operation = "update-active-groups",
-            requestBodyForLog = updated.payload.toString(),
         )
         return updated
     }
@@ -205,7 +203,7 @@ internal class TakChannelApi(
         )
         Log.i(
             TAG,
-            "Channel API support parsed trace=$traceId serverId=$serverId serverName=$serverName supported=$supported"
+            "Channel API support parsed trace=$traceId serverId=$serverId supported=$supported"
         )
         return supported
     }
@@ -222,27 +220,12 @@ internal class TakChannelApi(
         request: Request,
         traceId: String,
         operation: String,
-        requestBodyForLog: String? = null,
     ): String {
-        val safeUrl = request.url.newBuilder()
-            .apply {
-                if (request.url.queryParameter("clientUid") != null) {
-                    setQueryParameter("clientUid", "REDACTED")
-                }
-            }
-            .build()
         Log.i(
             TAG,
             "Channel API request trace=$traceId operation=$operation serverId=$serverId " +
-                "serverName=$serverName method=${request.method} url=$safeUrl"
+                "method=${request.method}"
         )
-        requestBodyForLog?.let { body ->
-            Log.d(
-                TAG,
-                "Channel API request body trace=$traceId operation=$operation " +
-                    "bytes=${body.toByteArray().size} body=${body.boundedForLog()}"
-            )
-        }
         val startedAtNanos = System.nanoTime()
         try {
             return (session?.route(client) ?: client).newCall(request).withSessionResponse(session) { response ->
@@ -253,10 +236,6 @@ internal class TakChannelApi(
                     "Channel API response trace=$traceId operation=$operation serverId=$serverId " +
                         "code=${response.code} successful=${response.isSuccessful} durationMs=$durationMs " +
                         "bodyBytes=${body.toByteArray().size}"
-                )
-                Log.d(
-                    TAG,
-                    "Channel API response body trace=$traceId operation=$operation body=${body.boundedForLog()}"
                 )
                 if (!response.isSuccessful) {
                     throw TakChannelHttpException(
@@ -270,26 +249,14 @@ internal class TakChannelApi(
             Log.e(
                 TAG,
                 "Channel API failure trace=$traceId operation=$operation serverId=$serverId " +
-                    "durationMs=$durationMs error=${error.javaClass.simpleName}: ${error.message}",
-                error
+                    "durationMs=$durationMs error=${error.javaClass.simpleName}"
             )
             throw error
         }
     }
 
-    private fun List<TakChannel>.diagnosticSummary(): String = joinToString(
-        prefix = "[",
-        postfix = "]",
-    ) { channel ->
-        "${channel.name}{bitpos=${channel.bitPosition},direction=${channel.direction},active=${channel.active}}"
-    }
-
-    private fun String.boundedForLog(): String =
-        if (length <= MAX_LOG_BODY_CHARS) this else take(MAX_LOG_BODY_CHARS) + "...<truncated>"
-
     private companion object {
         const val TAG = "WearTAK-TakChannelApi"
-        const val MAX_LOG_BODY_CHARS = 12_000
     }
 }
 

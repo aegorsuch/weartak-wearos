@@ -10,6 +10,55 @@ import org.junit.Test
 
 class CotEndpointDispatcherTest {
     @Test
+    fun testMulticastUsesGuardedPathAndReportsFailedOffer() = runBlocking {
+        val calls = mutableListOf<String>()
+        val dispatcher = CotEndpointDispatcher(
+            sendTak = { _, _ -> }, sendSitx = {}, sendDitto = { _, _ -> },
+            sendMulticast = { calls += "unguarded" }, sendPliMulticast = {}, sendCompanion = {},
+            sendTrackedMulticastTest = { calls += "guarded"; false },
+        )
+        val message = CotOutboundMessage("<chat/>", CotMessageKind.CHAT,
+            CotCompanionPayload.Chat(chatSnapshot()),
+            testDispatch = CotTestDispatch("request", CotRoute.MULTICAST, "generation", Long.MAX_VALUE))
+        assertFalse(dispatcher.dispatch(message,
+            CotEndpointAvailability(false, false, false, true, false), testRoute = CotRoute.MULTICAST, testOnlyReady = true))
+        assertEquals(listOf("guarded"), calls)
+    }
+
+    @Test
+    fun testChatUsesGuardedTakPath() = runBlocking {
+        val calls = mutableListOf<String>()
+        val dispatcher = CotEndpointDispatcher(
+            sendTak = { _, _ -> calls += "unguarded" }, sendSitx = {}, sendDitto = { _, _ -> },
+            sendMulticast = {}, sendPliMulticast = {}, sendCompanion = {},
+            sendTrackedTakTest = { calls += "guarded:${it.testDispatch?.generation}" },
+        )
+        val message = CotOutboundMessage("<chat/>", CotMessageKind.CHAT,
+            CotCompanionPayload.Chat(chatSnapshot()),
+            testDispatch = CotTestDispatch("request", CotRoute.TAK, "generation", Long.MAX_VALUE))
+        assertTrue(dispatcher.dispatch(message,
+            CotEndpointAvailability(true, false, false, false, false), testRoute = CotRoute.TAK, testOnlyReady = true))
+        assertEquals(listOf("guarded:generation"), calls)
+    }
+
+    @Test
+    fun testPliUsesOnlyExplicitReadyRouteWithoutBypassingCompanion() = runBlocking {
+        val calls = mutableListOf<String>()
+        val dispatcher = dispatcher(calls)
+        val message = CotOutboundMessage("<pli/>", CotMessageKind.PLI, CotCompanionPayload.Pli(pliSnapshot()))
+        val direct = allAvailable.copy(companion = false)
+        assertTrue(dispatcher.dispatch(message, direct, testRoute = CotRoute.TAK, testOnlyReady = true))
+        assertEquals(listOf("tak:false:<pli/>"), calls)
+        calls.clear()
+        assertTrue(dispatcher.dispatch(message, direct, testRoute = CotRoute.MULTICAST, testOnlyReady = true))
+        assertEquals(listOf("pliMulticast:<pli/>"), calls)
+        calls.clear()
+        assertFalse(dispatcher.dispatch(message, direct.copy(tak = false), testRoute = CotRoute.TAK, testOnlyReady = true))
+        assertFalse(dispatcher.dispatch(message, allAvailable, testRoute = CotRoute.TAK, testOnlyReady = true))
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
     fun pliUsesTrackedTakPathWithoutChangingOtherMessageDispatch() = runBlocking {
         val calls = mutableListOf<String>()
         val dispatcher = CotEndpointDispatcher(

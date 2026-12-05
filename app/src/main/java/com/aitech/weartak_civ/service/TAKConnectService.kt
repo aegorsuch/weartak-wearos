@@ -405,17 +405,15 @@ class TAKConnectService: Service() {
             collectCotTcpReceivers(combine(
                 NetworkManager.getInstance().wifiNetwork,
                 NetworkManager.getInstance().wifiLinkProperties,
-                dataRepository.getEnableTakEndpoint,
                 dataRepository.watchTransportSuppressed
-            ) { network, links, enabled, suppressed ->
-                CotTcpConfig(network, enabled, suppressed, links)
+            ) { network, links, suppressed ->
+                CotTcpConfig(network, suppressed, links)
             })
         }
     }
 
     internal data class CotTcpConfig(
         val network: Network?,
-        val enabled: Boolean,
         val watchTransportSuppressed: Boolean,
         val linkProperties: android.net.LinkProperties? = null
     )
@@ -429,7 +427,7 @@ class TAKConnectService: Service() {
     ) {
         configurations.distinctUntilChanged().collectLatest { cfg ->
             val network = cfg.network
-            if (network == null || !cfg.enabled || cfg.watchTransportSuppressed) return@collectLatest
+            if (network == null || cfg.watchTransportSuppressed) return@collectLatest
             while (currentCoroutineContext().isActive) {
                 try {
                     withContext(Dispatchers.IO) {
@@ -630,7 +628,13 @@ class TAKConnectService: Service() {
     }
 
     suspend fun registerServer(serverId: String) {
+        registerServer(serverId) { true }
+    }
+
+    private suspend fun registerServer(serverId: String, eligible: () -> Boolean) {
+        check(eligible()) { "Server registration is no longer authorized" }
         reloadProvisionedTakServers(registrationServerId = serverId)
+        check(eligible()) { "Server registration is no longer authorized" }
 
         val detail = serverRegistration.atStep(TakServerRegistration.Step.DETAIL_LOOKUP) {
             getTakServerDetail(serverId) ?: error("Saved TAK server is unavailable")
@@ -638,6 +642,7 @@ class TAKConnectService: Service() {
 
         serverRegistration.atStep(TakServerRegistration.Step.CONNECTION_DISPATCH) {
             synchronized(detail.runtime.lock) {
+                check(eligible()) { "Server registration is no longer authorized" }
                 serverRegistration.bind(detail.serverId, detail)
                 detail.numConnAttempts = 0
                 getClientCertificateAndConnect(detail)
@@ -977,6 +982,11 @@ class TAKConnectService: Service() {
         @Volatile var takEndpointEnabled: Boolean = true
         private val serviceLifecycleLock = Any()
         private var activeService: TAKConnectService? = null
+        internal suspend fun registerAdbServerIfRunning(serverId: String, eligible: () -> Boolean): Boolean {
+            val service = synchronized(serviceLifecycleLock) { activeService } ?: return false
+            service.registerServer(serverId, eligible)
+            return true
+        }
         @Volatile private var connectionScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         private val channelTraceSequence = AtomicInteger(0)
         private val dataPackageSlot = java.util.concurrent.Semaphore(1)
@@ -2230,7 +2240,6 @@ class TAKConnectService: Service() {
                 sslContext = sslContext,
                 trustManager = trustManager,
                 serverId = detail.serverId,
-                serverName = detail.name,
                 hostnameVerifier = checkNotNull(detail.channelHostnameVerifier) {
                     "TAK Server channel hostname verifier is unavailable"
                 },
@@ -3057,7 +3066,7 @@ class TAKConnectService: Service() {
                     .get()
                     .build()
 
-                Log.d(TAG, "fetchAndParseCertificateConfig: GET $url")
+                Log.d(TAG, "fetchAndParseCertificateConfig: requesting configuration")
                 (session?.route(client) ?: client).newCall(request).withSessionResponse(session) { response ->
                     if (!response.isSuccessful) {
                         throw com.aitech.weartak_civ.data.takserver.TakEnrollmentException(
@@ -3124,7 +3133,7 @@ class TAKConnectService: Service() {
                 }
                 val urlString = "https://$takServer:8446/Marti/api/tls/signClient/v2?clientUid=${MainActivity.device_uid}&version=WearTAK-Civ$versionInfo"
 
-                Log.d(TAG, "postCsrAndGetResponse CSR request: ($urlString)")
+                Log.d(TAG, "postCsrAndGetResponse: requesting certificate signature")
 
                 // Build OkHttpClient
                 val client = com.aitech.weartak_civ.data.takserver.TakServerCaTrust.enrollmentClient(approvedCa)
@@ -3886,6 +3895,7 @@ class TAKConnectService: Service() {
             currTime: Long,
             allowFinalExpiryDuringCompanionGrace: Boolean = false,
             onWriteResult: ((Boolean) -> Unit)? = null,
+            eligible: () -> Boolean = { true },
         ): Boolean {
             if (!offBodyAllowsConnection() || !takEndpointEnabled ||
                 (!allowFinalExpiryDuringCompanionGrace && dataRepository.shouldSuppressWatchTransportNow())) return false
@@ -3908,6 +3918,7 @@ class TAKConnectService: Service() {
                     written = writeConnection(
                         takServerDetail, attempt, socket, msg,
                         allowCompanionGraceForFinalExpiry = allowFinalExpiryDuringCompanionGrace,
+                        beforeWrite = { eligible() },
                     )
                     if (written && !isNotPli)
                         Log.i(TAG, "Outbound PLI write succeeded to ${takServerDetail.address}")
@@ -4371,7 +4382,9 @@ class TAKConnectService: Service() {
 
         fun sendDataTAKServers(msg: String, isNotPli: Boolean,
             onWriteStart: (() -> ((Boolean) -> Unit)?)? = null,
-            onWriteResult: ((Boolean) -> Unit)? = null) {
+            onWriteResult: ((Boolean) -> Unit)? = null,
+            includeCompatibilityOutputs: Boolean = true,
+            eligible: () -> Boolean = { true }) {
             if (dataRepository.shouldSuppressWatchTransportNow()) return
             if (isLicenseValid() && isNetworkConnected) {
                 val currTime = System.currentTimeMillis()
@@ -4385,16 +4398,16 @@ class TAKConnectService: Service() {
                         val resultCallback = onWriteStart?.invoke() ?: onWriteResult
                         if (isNotPli) {
                             // Send immediately
-                            if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback))
+                            if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback, eligible = eligible))
                                 resultCallback?.invoke(false)
                             // TODO: We need to add for ESRI and TabletCommand
                         } else {
-                            if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback))
+                            if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback, eligible = eligible))
                                 resultCallback?.invoke(false)
-                            if (enableEsriEndpoint && !esriEndpoint.isNullOrEmpty() && !esriGeojsonMsg.isNullOrEmpty()) {
+                            if (includeCompatibilityOutputs && enableEsriEndpoint && !esriEndpoint.isNullOrEmpty() && !esriGeojsonMsg.isNullOrEmpty()) {
                                 sendEsriData(esriGeojsonMsg)
                             }
-                            if (enableTabletCommandEndpoint && !tabletCommandEndpoint.isNullOrEmpty() && !tabletCommandApikey.isNullOrEmpty() && !tabletCommandJsonMsg.isNullOrEmpty()) {
+                            if (includeCompatibilityOutputs && enableTabletCommandEndpoint && !tabletCommandEndpoint.isNullOrEmpty() && !tabletCommandApikey.isNullOrEmpty() && !tabletCommandJsonMsg.isNullOrEmpty()) {
                                 sendTabletCommandData(tabletCommandJsonMsg)
                             }
                         }

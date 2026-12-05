@@ -96,6 +96,29 @@ class ChatEnrollmentSaveTest {
         assertEquals(before, repo.awaitTakServerList())
     }
 
+    @Test fun adbEnrollmentRequiresExactExistingTargetAndActiveAuthorization() = runBlocking {
+        repo.saveChatEnrollment("Ops", "host.example", 8089, "u", "original")
+        val before = repo.awaitTakServerList()
+        assertEquals(DataRepository.ChatEnrollmentStatus.CONFLICT,
+            repo.saveAdbTestEnrollment("Ops", "other.example", 8089, "u", "new") { true }.status)
+        assertEquals(DataRepository.ChatEnrollmentStatus.CONFLICT,
+            repo.saveAdbTestEnrollment("Other", "host.example", 8089, "u", "new") { true }.status)
+        var checks = 0
+        assertEquals(DataRepository.ChatEnrollmentStatus.INACTIVE,
+            repo.saveAdbTestEnrollment("Ops", "host.example", 8089, "u", "new") { ++checks < 3 }.status)
+        assertEquals(before, repo.awaitTakServerList())
+        assertEquals(DataRepository.ChatEnrollmentStatus.UPDATED,
+            repo.saveAdbTestEnrollment("ops", "HOST.EXAMPLE", 8089, "u", "new") { true }.status)
+        assertEquals("new", repo.awaitTakServerList().single().password)
+    }
+
+    @Test fun adbEnrollmentRespectsManagedNetworkSettings() = runBlocking {
+        repo.storeNetworkPreferencesLocked(true)
+        assertEquals(DataRepository.ChatEnrollmentStatus.LOCKED,
+            repo.saveAdbTestEnrollment("Ops", "host.example", 8089, "u", "p") { true }.status)
+        assertTrue(repo.awaitTakServerList().isEmpty())
+    }
+
     @Test fun locksAndEvenEmptyMdmAuthorityPreventSaving() = runBlocking {
         repo.storeNetworkPreferencesLocked(true)
         assertEquals(DataRepository.ChatEnrollmentStatus.LOCKED,
@@ -122,6 +145,40 @@ class ChatEnrollmentSaveTest {
         repo.removeTakServerItem(repo.awaitTakServerList().single())
         io.mockk.coVerify(exactly = 2) { secrets.repository.removeApprovedCa(id) }
         assertTrue(repo.awaitTakServerList().isEmpty())
+    }
+
+    @Test fun adbRemovalRequiresExactTargetAndRechecksAuthorization() = runBlocking {
+        repo.saveChatEnrollment("Ops", "host.example", 8089, "u", "p")
+        val before = repo.awaitTakServerList()
+        val id = requireNotNull(before.single().serverId)
+        assertEquals(DataRepository.AdbServerRemoveResult.NOT_FOUND,
+            repo.removeAdbTestServer("Ops", "other.example", 8089) { true })
+        assertEquals(DataRepository.AdbServerRemoveResult.NOT_FOUND,
+            repo.removeAdbTestServer("Other", "host.example", 8089) { true })
+        var checks = 0
+        assertEquals(DataRepository.AdbServerRemoveResult.INACTIVE,
+            repo.removeAdbTestServer("Ops", "host.example", 8089) { ++checks < 3 })
+        assertEquals(before, repo.awaitTakServerList())
+        io.mockk.coVerify(exactly = 0) { secrets.repository.removeApprovedCa(id) }
+        assertEquals(DataRepository.AdbServerRemoveResult.REMOVED,
+            repo.removeAdbTestServer("ops", "HOST.EXAMPLE", 8089) { true })
+        assertTrue(repo.awaitTakServerList().isEmpty())
+        io.mockk.coVerify(exactly = 1) { secrets.repository.removeApprovedCa(id) }
+    }
+
+    @Test fun adbRemovalRespectsLockedAndManagedSettings() = runBlocking {
+        repo.saveChatEnrollment("Ops", "host.example", 8089, "u", "p")
+        val before = repo.awaitTakServerList()
+        repo.storeNetworkPreferencesLocked(true)
+        assertEquals(DataRepository.AdbServerRemoveResult.LOCKED,
+            repo.removeAdbTestServer("Ops", "host.example", 8089) { true })
+        repo.storeNetworkPreferencesLocked(false)
+        val restrictions = Bundle().apply { putParcelableArray("tak_server_list", emptyArray<Bundle>()) }
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(RestrictionsManager::class.java))
+            .setApplicationRestrictions(restrictions)
+        assertEquals(DataRepository.AdbServerRemoveResult.LOCKED,
+            repo.removeAdbTestServer("Ops", "host.example", 8089) { true })
+        assertEquals(before, repo.awaitTakServerList())
     }
 
     @Test fun activePhoneManagementPreventsEnrollmentWithoutMutatingCredentials() = runBlocking {

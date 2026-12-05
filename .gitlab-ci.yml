@@ -111,6 +111,9 @@ android_host_regression:
       --tests '*DittoTrackLocationTest' --tests '*UnitPrefsTest' --console=plain
       --tests '*CotDispatchTransportResumeTest'
       --tests '*CotDispatchServiceAlertReadinessTest' --tests '*TrackedPluginAlertTest' --tests '*MarkerJournalRepositoryTest' --tests '*PendingDittoChatTest'
+      --tests '*AdbTestCommandTest' --tests '*AdbTestControlLauncherTest' --tests '*AdbTestControlsTest'
+      --tests '*MarkerIntentJournalTest' --tests '*SelfMarkerLocationRefreshTest' --tests '*SMSManagerTest'
+      --tests '*TakChannelApiPrivacyTest' --tests '*CommandReplyWriteTest'
       --tests '*CotEndpointDispatcherTest' --tests '*GroupChatIntegrationTest' --tests '*CotMessageBuilderTest'
       --tests '*DittoReceiveIntegrationTest' --tests '*MulticastChatCommandsTest'
       --tests '*HostServicesRequestsTest' --tests '*HostServicesV1ImplTest'

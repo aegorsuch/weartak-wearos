@@ -90,7 +90,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_SITX_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SKIN_TEMPERATURE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SMS_ALERTS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
-import com.aitech.weartak_civ.DEFAULT_ENABLE_TAK_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_PRECENTAGE
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_LENGTH_SECS
@@ -2106,6 +2105,7 @@ class DataRepository(
         val timeMillis: Long,
         val enqueuedToBeSent: Boolean,
         val activationId: String = java.util.UUID.randomUUID().toString(),
+        val testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     )
 
     // UI reads manualAlertList to display manual alerts sent out
@@ -2164,7 +2164,8 @@ class DataRepository(
      *
     */
     sealed interface ClearRequest {
-        data class Specific(val uid: String, val activationId: String? = null) : ClearRequest
+        data class Specific(val uid: String, val activationId: String? = null,
+            val testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null) : ClearRequest
         data object Last : ClearRequest
         data object All : ClearRequest
     }
@@ -2174,7 +2175,8 @@ class DataRepository(
         val alertState: AlertState = AlertState.ALERT,
         val category: String,
         val description: String,
-        val timeMillis: Long
+        val timeMillis: Long,
+        val testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     )
 
     private val _addManualAlert = MutableSharedFlow<ManualAlertRequest>(extraBufferCapacity = 64)
@@ -2182,20 +2184,24 @@ class DataRepository(
 
     private val _clearManualAlert = MutableSharedFlow<ClearRequest>(extraBufferCapacity = 64)
     val clearManualAlert: SharedFlow<ClearRequest> = _clearManualAlert
+    internal fun isAdbAlertPipelineReady(cancel: Boolean): Boolean =
+        if (cancel) _clearManualAlert.subscriptionCount.value > 0 else _addManualAlert.subscriptionCount.value > 0
 
-    suspend fun addManualAlertRequest(alertState: AlertState, category: String, description: String, timeMillis: Long) {
+    suspend fun addManualAlertRequest(alertState: AlertState, category: String, description: String, timeMillis: Long,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null) {
         if (alertState == AlertState.ALERT) {
             com.aitech.weartak_civ.service.AppDiagnostics.record(
                 com.aitech.weartak_civ.service.DiagnosticEvent.SOS_TRIGGER,
                 mapOf(com.aitech.weartak_civ.service.DiagnosticMetric.START_MS to timeMillis))
         }
-        requestInteractionPliRefresh(if (alertState == AlertState.CANCEL) PliRefreshReason.MANUAL_ALERT_CLEARED else PliRefreshReason.MANUAL_ALERT_ACTIVATED)
-        _addManualAlert.emit(ManualAlertRequest(alertState, category, description, timeMillis))
+        if (testDispatch == null) requestInteractionPliRefresh(if (alertState == AlertState.CANCEL) PliRefreshReason.MANUAL_ALERT_CLEARED else PliRefreshReason.MANUAL_ALERT_ACTIVATED)
+        _addManualAlert.emit(ManualAlertRequest(alertState, category, description, timeMillis, testDispatch))
     }
 
-    suspend fun clearManualAlertRequestUid(uid: String, activationId: String? = null) {
-        _clearManualAlert.emit(ClearRequest.Specific(uid, activationId))
-        requestInteractionPliRefresh(PliRefreshReason.MANUAL_ALERT_CLEARED)
+    suspend fun clearManualAlertRequestUid(uid: String, activationId: String? = null,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null) {
+        _clearManualAlert.emit(ClearRequest.Specific(uid, activationId, testDispatch))
+        if (testDispatch == null) requestInteractionPliRefresh(PliRefreshReason.MANUAL_ALERT_CLEARED)
     }
 
     suspend fun clearManualAlertRequestLast() {
@@ -2541,10 +2547,11 @@ class DataRepository(
         uid: String,
         refreshSelf: Boolean = false,
         automaticLocationUpdate: Boolean = false,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
         transform: (DroppedMarker) -> DroppedMarker?,
     ): Boolean = synchronized(markerJournalLock) {
         val fallback = _droppedMarkerList.value.firstOrNull { it.uid == uid }
-        val intent = markerIntentJournal.update(uid, fallback, refreshSelf, transform) ?: return@synchronized false
+        val intent = markerIntentJournal.update(uid, fallback, refreshSelf, testDispatch, transform) ?: return@synchronized false
         if (automaticLocationUpdate) automaticMarkerLocationUpdates.add(intent.sequence)
         publishMarkerIntent(intent)
         true
@@ -3168,6 +3175,7 @@ class DataRepository(
         lat: Double? = null,
         lon: Double? = null,
         uid: String = "",
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     ): Boolean {
         val parsed = MarkerType.parse(markerTypeRaw) ?: return false
         if ((lat == null) != (lon == null)) return false
@@ -3176,6 +3184,7 @@ class DataRepository(
         val location = if (lat != null && lon != null) {
             LocationSnapshot(timeMillis, lat, lon, null, null, null, null, null)
         } else snapshotLocation(bestKnownLocation())
+        if (testDispatch != null && location == null) return false
         val trimmed = title.trimEnd { it <= ' ' }
         val finalTitle = if (trimmed.isEmpty()) {
             val formatter = java.text.SimpleDateFormat("HHmmss'Z'", java.util.Locale.US)
@@ -3186,13 +3195,16 @@ class DataRepository(
             MarkerCotType.DROP, markerUid, parsed, finalTitle, remark, timeMillis, location,
             enqueuedToBeSent = true, waitingForUpdatedLocation = location == null,
         )
-        return synchronized(markerJournalLock) {
+        fun admit(): Boolean = synchronized(markerJournalLock) {
             if (_droppedMarkerList.value.any { it.uid == markerUid }) return@synchronized false
-            val intent = markerIntentJournal.admitNew(markerUid, marker, refreshSelf = lat == null)
+            val intent = markerIntentJournal.admitNew(markerUid, marker,
+                refreshSelf = lat == null && testDispatch == null, testDispatch = testDispatch)
                 ?: return@synchronized false
             publishMarkerIntent(intent)
             true
         }
+        return if (testDispatch == null) admit() else
+            com.aitech.weartak_civ.service.AdbTestControls.whileActive(context, testDispatch, ::admit) ?: false
     }
 
     /** Plugin/UI: update an existing dropped marker and enqueue CoT edit. Returns false if type invalid or uid missing. */
@@ -3395,6 +3407,16 @@ class DataRepository(
 
     suspend fun requestClearSpecific(uid: String): Boolean =
         updateJournalMarker(uid) { null }
+
+    internal suspend fun requestAdbClearSpecific(
+        uid: String,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch,
+    ): Boolean = com.aitech.weartak_civ.service.AdbTestControls.whileActive(context, testDispatch) {
+        synchronized(markerJournalLock) {
+            if (markerIntentJournal.read().effective[uid] == null) false
+            else updateJournalMarker(uid, testDispatch = testDispatch) { null }
+        }
+    } ?: false
 
     suspend fun requestClearLast(): Boolean = synchronized(markerJournalLock) {
         val last = _droppedMarkerList.value.maxByOrNull { it.timeDropped } ?: return@synchronized false
@@ -4428,7 +4450,8 @@ class DataRepository(
         val message: String,
         val timeMillis: Long,
         val isGroup: Boolean = false,
-        val participantUids: List<String> = emptyList()
+        val participantUids: List<String> = emptyList(),
+        val testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     ) {
         override fun toString() = "SendChatRequest(group=$isGroup, characters=${message.length})"
     }
@@ -4438,6 +4461,8 @@ class DataRepository(
 
     private val _automatedChatRequest = MutableSharedFlow<SendChatRequest>(extraBufferCapacity = 64)
     val automatedChatRequest: SharedFlow<SendChatRequest> = _automatedChatRequest
+    internal fun isAdbChatPipelineReady(): Boolean =
+        _automatedChatRequest.subscriptionCount.value > 0 && _chatRequestSend.subscriptionCount.value > 0
 
     suspend fun requestChatMessageSendFromUI(dstUid: String, dstChatroom: String, message: String, timeMillis: Long) {
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.isSensitiveText(message)) {
@@ -4447,12 +4472,14 @@ class DataRepository(
         _chatRequestFromUI.emit(SendChatRequest(dstUid, dstChatroom, message, timeMillis))
     }
 
-    suspend fun requestAutomatedChatSend(dstUid: String, dstChatroom: String, message: String, timeMillis: Long) {
+    suspend fun requestAutomatedChatSend(dstUid: String, dstChatroom: String, message: String, timeMillis: Long,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null) {
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.isSensitiveText(message)) {
             Log.w(TAG, "Sensitive enrollment commands cannot enter automated chat")
             return
         }
-        _automatedChatRequest.emit(SendChatRequest(dstUid, dstChatroom, message, timeMillis))
+        _automatedChatRequest.emit(SendChatRequest(dstUid, dstChatroom, message, timeMillis,
+            testDispatch = testDispatch))
     }
 
     // backend --> UI
@@ -4472,7 +4499,8 @@ class DataRepository(
     private val _chatRequestSend = MutableSharedFlow<SendChatRequest>(extraBufferCapacity = 64)
     val chatRequestSend: SharedFlow<SendChatRequest> = _chatRequestSend
 
-    suspend fun sendChatMessage(dstUid: String, dstChatroom: String, message: String, timeMillis: Long) {
+    suspend fun sendChatMessage(dstUid: String, dstChatroom: String, message: String, timeMillis: Long,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null) {
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.isSensitiveText(message)) {
             Log.w(TAG, "Sensitive enrollment command excluded from chat dispatch")
             return
@@ -4480,8 +4508,8 @@ class DataRepository(
         val room = chatRoomsFlow.value.firstOrNull { it.uid == dstUid }
         _chatRequestSend.emit(SendChatRequest(dstUid, dstChatroom, message, timeMillis,
             isGroup = dstUid == "All Chat Rooms" || room?.isGroup == true,
-            participantUids = room?.participantUids.orEmpty()))
-        requestInteractionPliRefresh(PliRefreshReason.CHAT_SENT)
+            participantUids = room?.participantUids.orEmpty(), testDispatch = testDispatch))
+        if (testDispatch == null) requestInteractionPliRefresh(PliRefreshReason.CHAT_SENT)
     }
 
     suspend fun sendGroupChatReply(
@@ -4714,8 +4742,11 @@ class DataRepository(
     }
 
     val getEnableTakEndpoint: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[ENABLE_TAK_ENDPOINT] ?: DEFAULT_ENABLE_TAK_ENDPOINT
+        prefs.takEndpointSettingSnapshot().effectiveValue
     }
+
+    internal suspend fun getTakEndpointSettingSnapshot(): TakEndpointSettingSnapshot =
+        context.dataStore.data.first().takEndpointSettingSnapshot()
 
     suspend fun storeEnableTakEndpoint(enableTakEndpoint: Boolean) {
         storeNetworkToggle(ENABLE_TAK_ENDPOINT, enableTakEndpoint)
@@ -4813,8 +4844,9 @@ class DataRepository(
 
     enum class OpenVpnRouteUpdateResult { UPDATED, NOT_FOUND, LOCKED, INVALID }
 
-    internal enum class ChatEnrollmentStatus { ADDED, UPDATED, LOCKED, MANAGED, CONFLICT }
+    internal enum class ChatEnrollmentStatus { ADDED, UPDATED, LOCKED, MANAGED, CONFLICT, INACTIVE }
     internal data class ChatEnrollmentSave(val status: ChatEnrollmentStatus, val serverId: String? = null)
+    internal enum class AdbServerRemoveResult { REMOVED, NOT_FOUND, LOCKED, INACTIVE }
 
     internal fun mdmOwnsTakServers(): Boolean =
         context.getSystemService(android.content.RestrictionsManager::class.java)
@@ -4825,12 +4857,26 @@ class DataRepository(
 
     internal suspend fun saveChatEnrollment(
         name: String, address: String, port: Int, username: String, password: String
+    ): ChatEnrollmentSave = saveServerEnrollment(name, address, port, username, password,
+        strictMatch = false, stillAuthorized = { true })
+
+    internal suspend fun saveAdbTestEnrollment(
+        name: String, address: String, port: Int, username: String, password: String,
+        stillAuthorized: () -> Boolean,
+    ): ChatEnrollmentSave = saveServerEnrollment(name, address, port, username, password,
+        strictMatch = true, stillAuthorized = stillAuthorized)
+
+    private suspend fun saveServerEnrollment(
+        name: String, address: String, port: Int, username: String, password: String,
+        strictMatch: Boolean, stillAuthorized: () -> Boolean,
     ): ChatEnrollmentSave {
         awaitTakServerMigration()
         return TakServerEndpointIdentity.mutationMutex.withLock {
+            if (!stillAuthorized()) return@withLock ChatEnrollmentSave(ChatEnrollmentStatus.INACTIVE)
             if (phoneManagedSettingsLocked.first() || getNetworkPreferencesLocked.first()) {
                 return@withLock ChatEnrollmentSave(ChatEnrollmentStatus.LOCKED)
             }
+
             if (mdmOwnsTakServers()) return@withLock ChatEnrollmentSave(ChatEnrollmentStatus.MANAGED)
             val servers = readTakServerList()
             val endpoint = TakServerEndpointIdentity.key(address, port)
@@ -4840,6 +4886,11 @@ class DataRepository(
             }
             if (matches.size > 1) return@withLock ChatEnrollmentSave(ChatEnrollmentStatus.CONFLICT)
             val index = matches.singleOrNull()
+            if (strictMatch && index != null &&
+                (!servers[index].name.trim().equals(name.trim(), ignoreCase = true) ||
+                    TakServerEndpointIdentity.key(servers[index]) != endpoint)) {
+                return@withLock ChatEnrollmentSave(ChatEnrollmentStatus.CONFLICT)
+            }
             val id = index?.let { servers[it].serverId } ?: TakServerId.ensureUnique(
                 null, servers.mapNotNullTo(mutableSetOf(), TakServerItem::serverId))
             val existing = index?.let { servers[it] }
@@ -4856,8 +4907,46 @@ class DataRepository(
                 return@withLock ChatEnrollmentSave(ChatEnrollmentStatus.LOCKED)
             }
             if (mdmOwnsTakServers()) return@withLock ChatEnrollmentSave(ChatEnrollmentStatus.MANAGED)
-            writeTakServerList(servers, "saveChatEnrollment")
+            if (!stillAuthorized()) return@withLock ChatEnrollmentSave(ChatEnrollmentStatus.INACTIVE)
+            val saved = writeTakServerList(servers, "saveChatEnrollment") {
+                stillAuthorized() && !chatEnrollmentBlocked()
+            }
+            if (!saved) {
+                return@withLock ChatEnrollmentSave(
+                    if (!stillAuthorized()) ChatEnrollmentStatus.INACTIVE
+                    else if (mdmOwnsTakServers()) ChatEnrollmentStatus.MANAGED
+                    else ChatEnrollmentStatus.LOCKED)
+            }
             ChatEnrollmentSave(if (index == null) ChatEnrollmentStatus.ADDED else ChatEnrollmentStatus.UPDATED, id)
+        }
+    }
+
+    internal suspend fun removeAdbTestServer(
+        name: String,
+        address: String,
+        port: Int,
+        stillAuthorized: () -> Boolean,
+    ): AdbServerRemoveResult {
+        awaitTakServerMigration()
+        return TakServerEndpointIdentity.mutationMutex.withLock {
+            if (!stillAuthorized()) return@withLock AdbServerRemoveResult.INACTIVE
+            if (chatEnrollmentBlocked()) return@withLock AdbServerRemoveResult.LOCKED
+            val servers = readTakServerList()
+            val endpoint = TakServerEndpointIdentity.key(address, port)
+            val matches = servers.filter {
+                it.name.trim().equals(name.trim(), ignoreCase = true) &&
+                    TakServerEndpointIdentity.key(it) == endpoint
+            }
+            if (matches.size != 1) return@withLock AdbServerRemoveResult.NOT_FOUND
+            if (!stillAuthorized()) return@withLock AdbServerRemoveResult.INACTIVE
+            if (chatEnrollmentBlocked()) return@withLock AdbServerRemoveResult.LOCKED
+            servers.remove(matches.single())
+            val written = writeTakServerList(servers, "removeAdbTestServer") {
+                stillAuthorized() && !chatEnrollmentBlocked()
+            }
+            if (written) AdbServerRemoveResult.REMOVED
+            else if (!stillAuthorized()) AdbServerRemoveResult.INACTIVE
+            else AdbServerRemoveResult.LOCKED
         }
     }
 
@@ -5138,7 +5227,7 @@ class DataRepository(
         return requestTakServerConfigurationRefresh()
     }
 
-    private suspend fun requestTakServerConfigurationRefresh(): TakServerConfigurationRefresh =
+    internal suspend fun requestTakServerConfigurationRefresh(): TakServerConfigurationRefresh =
         TakServerConfigurationRefresh().also { refresh ->
             takServerConfigurationRefreshChannel.send(refresh)
         }
@@ -5319,13 +5408,19 @@ class DataRepository(
         }
     }
 
-    private suspend fun writeTakServerList(list: List<TakServerItem>, operation: String) {
+    private suspend fun writeTakServerList(
+        list: List<TakServerItem>,
+        operation: String,
+        beforeCommit: suspend () -> Boolean = { true },
+    ): Boolean {
         val before = readTakServerList()
         val json = gson.toJson(normalizeTakServerList(list))
+        if (!beforeCommit()) return false
         Log.i(TAG, "$operation: writing list size=${list.size}, len=${json.length}")
         takServerSecretsRepository.setTakServerListJson(json)
         clearObsoleteServerCa(before, list)
         recordWatchOwnedTakServers(json)
+        return true
     }
 
     private suspend fun clearObsoleteServerCa(previous: List<TakServerItem>, next: List<TakServerItem>) {

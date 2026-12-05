@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="adb_test_controls">ADB Test Controls</string>
+    <string name="adb_test_controls_description">Allow ADB shell test commands while enabled</string>
+    <string name="adb_test_controls_failed">Could not change ADB Test Controls</string>
     <string name="debug_stay_awake">Stay awake</string>
     <string name="debug_stay_awake_screen" translatable="false">Keep screen awake</string>
     <string name="debug_stay_awake_screen_description" translatable="false">Keep display on during stay awake</string>

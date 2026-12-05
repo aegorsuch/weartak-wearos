@@ -300,6 +300,20 @@ class CommandReplyWriteTest {
         }
     }
 
+    @Test fun testMulticastRechecksEligibilityBeforeDatagram() {
+        mockkConstructor(MulticastSocket::class)
+        every { anyConstructed<MulticastSocket>().reuseAddress = any() } just Runs
+        every { anyConstructed<MulticastSocket>().timeToLive = any() } just Runs
+        every { anyConstructed<MulticastSocket>().bind(any()) } just Runs
+        every { anyConstructed<MulticastSocket>().close() } just Runs
+        every { anyConstructed<MulticastSocket>().send(any()) } just Runs
+        assertTrue(NetworkUtils.MulticastPublisher.start(mockk<Network>(relaxed = true), "239.2.3.1", 6969))
+        assertFalse(NetworkUtils.MulticastPublisher.sendTestWithResult("<event/>") { false })
+        verify(exactly = 0) { anyConstructed<MulticastSocket>().send(any()) }
+        assertTrue(NetworkUtils.MulticastPublisher.sendTestWithResult("<event/>") { true })
+        verify(exactly = 1) { anyConstructed<MulticastSocket>().send(any()) }
+    }
+
     @Test fun multicastTrueRequiresDatagramSendAndSendFailurePropagates() {
         mockkConstructor(MulticastSocket::class)
         every { anyConstructed<MulticastSocket>().reuseAddress = any() } just Runs

@@ -13,7 +13,6 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.os.IBinder
-import android.text.format.DateFormat
 import android.util.Log
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.WearTakApplication
@@ -105,6 +104,11 @@ class ChatService : Service() {
         req: DataRepository.SendChatRequest,
         seedRoomIfMissing: Boolean
     ) {
+        val test = req.testDispatch
+        if (test != null && !AdbTestControls.isActive(applicationContext, test)) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+            return
+        }
         val uid = req.dstUid
         val title = req.dstChatroom
         val message = req.message
@@ -140,9 +144,13 @@ class ChatService : Service() {
             chatRoomMap[uid] = mergedRoom
             val sortedInbox = getInbox()
             publishInboxToRepo()
-            logChatRooms(sortedInbox)
+            if (test == null) logChatRooms(sortedInbox)
         }
-        dataRepository.sendChatMessage(uid, title, message, timeMillis)
+        if (test != null && !AdbTestControls.isActive(applicationContext, test)) {
+            Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+            return
+        }
+        dataRepository.sendChatMessage(uid, title, message, timeMillis, test)
     }
 
     fun resolveChatRoom(uid: String, cs: String): ChatRoom = synchronized(chatRoomMap) {
@@ -328,25 +336,8 @@ class ChatService : Service() {
     /* Call publishInboxToRepo() wherever you previously did
        dataRepository.setChatRooms(…) – typically in onTakChat(). */
 
-    private fun logChatRooms(rooms: List<ChatRoom>) {
-        Log.d(TAG, "===== Chat Rooms (${rooms.size}) =====")
-        rooms.forEachIndexed { roomIdx, room ->
-            // Header for this room
-            Log.d(TAG, "Room ${roomIdx + 1}/${rooms.size}:")
-            Log.d(TAG, "  uid:    ${room.uid}")
-            Log.d(TAG, "  title:  ${room.title}")
-            Log.d(TAG, "  unread: ${room.newMessagesPresent}")
-            Log.d(TAG, "  messages (${room.messageList.size}):")
-
-            // Each message in the room
-            room.messageList.forEachIndexed { msgIdx, msg ->
-                val timeStr = DateFormat.format("yyyy-MM-dd HH:mm:ss", msg.timeReceived)
-                Log.d(TAG, "    ${msgIdx + 1}. [$timeStr] ${msg.callsign} → ${msg.uid}")
-                Log.d(TAG, "        message length=${msg.message.length}")
-            }
-            Log.d(TAG, "----------------------------------")
-        }
-        Log.d(TAG, "===== End of Chat Rooms =====")
+    internal fun logChatRooms(rooms: List<ChatRoom>) {
+        Log.d(TAG, "Chat rooms=${rooms.size} messages=${rooms.sumOf { it.messageList.size }}")
     }
 
     /**
