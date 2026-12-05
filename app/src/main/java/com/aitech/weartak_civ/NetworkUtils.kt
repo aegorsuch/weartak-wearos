@@ -170,10 +170,15 @@ object NetworkUtils {
             send(cotXml, allowCompanionHandoffExpiry = false)
 
         @Synchronized
+        fun sendTestWithResult(cotXml: String, eligible: () -> Boolean): Boolean =
+            send(cotXml, allowCompanionHandoffExpiry = false, eligible = eligible)
+
+        @Synchronized
         fun sendFinalExpiredSelfPli(cotXml: String): Boolean =
             send(cotXml, allowCompanionHandoffExpiry = true)
 
-        private fun send(cotXml: String, allowCompanionHandoffExpiry: Boolean): Boolean {
+        private fun send(cotXml: String, allowCompanionHandoffExpiry: Boolean,
+            eligible: () -> Boolean = { true }): Boolean {
             if (!allowCompanionHandoffExpiry &&
                 MainActivity.dataRepository.shouldSuppressWatchTransportNow()) return false
             //Log.i(TAG, "Checking socket")
@@ -193,6 +198,7 @@ object NetworkUtils {
             try {
                 val endpoint = TakMulticastEndpoints.outbound(cotXml, address, port)
                 val destination = if (endpoint.address == address) grp else InetAddress.getByName(endpoint.address)
+                if (!eligible()) return false
                 ms.send(DatagramPacket(bytes, bytes.size, destination, endpoint.port))
                 //Log.i(TAG, "Sent Datagram to the multicast socket! $cotXml")
                 return true

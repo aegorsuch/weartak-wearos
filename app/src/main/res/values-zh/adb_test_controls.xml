@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adb_test_controls">ADB 测试控件</string>
+    <string name="adb_test_controls_description">启用时允许 ADB shell 测试命令</string>
+    <string name="adb_test_controls_failed">无法更改 ADB 测试控件</string>
+</resources>

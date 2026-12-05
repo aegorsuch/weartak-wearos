@@ -35,6 +35,81 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class SelfMarkerLocationRefreshTest {
+    @Test fun adbPointDropAndClearUseSelectedJournalRoute() = runTest {
+        val app = RuntimeEnvironment.getApplication()
+        MainActivity.device_uid = "test-watch"
+        MainActivity.versionNumber = "test"
+        MainActivity.mainActivity = mockk { every { applicationContext } returns app }
+        val repo = DataRepository(app)
+        val host = mockk<WearTakApplication>(relaxed = true)
+        every { host.getSharedPreferences(any(), any()) } answers {
+            app.getSharedPreferences(firstArg(), secondArg())
+        }
+        every { host.pluginManager.settingsCoordinator.outboundCotAvailable } returns MutableStateFlow(false)
+        every { host.pluginManager.settingsCoordinator.outboundCotReadyRoutes } returns MutableStateFlow(emptyMap())
+        val companion = mockk<CompanionAppRepository>(relaxed = true)
+        every { companion.gateway } returns com.aitech.weartak_civ.cot.CompanionGatewaySession()
+        val messages = java.util.concurrent.CopyOnWriteArrayList<CotOutboundMessage>()
+        val dispatcher = mockk<CotEndpointDispatcher>()
+        coEvery { dispatcher.dispatch(any(), any(), any(), any(), any()) } coAnswers {
+            messages += firstArg<CotOutboundMessage>()
+            true
+        }
+        val service = spyk(Robolectric.buildService(CotDispatchService::class.java).get())
+        val scope = CoroutineScope(Dispatchers.IO + Job())
+        MainActivity.Constants.bhRepo = BloodhoundRepository(app)
+        every { service.applicationContext } returns host
+        fun inject(name: String, value: Any) {
+            CotDispatchService::class.java.getDeclaredField(name).apply { isAccessible = true; set(service, value) }
+        }
+        inject("dataRepository", repo)
+        inject("markerIntentConsumer\$delegate", lazyOf(com.aitech.weartak_civ.data.MarkerIntentConsumer(repo.markerIntentJournal)))
+        inject("serviceScope", scope)
+        inject("capRepo\$delegate", lazyOf(companion))
+        inject("endpointDispatcher\$delegate", lazyOf(dispatcher))
+        mockkObject(LicenseManager)
+        every { LicenseManager.isLicenseValid() } returns true
+        val wasConnected = TAKConnectService.isAnyTakConnected
+        TAKConnectService.isAnyTakConnected = true
+        AdbTestControls.setEnabled(app, true)
+        try {
+            CotDispatchService::class.java.getDeclaredMethod("startMarkerJournalCollector")
+                .apply { isAccessible = true }.invoke(service)
+            val generation = requireNotNull(AdbTestControls.consumeRequest(app))
+            val drop = com.aitech.weartak_civ.cot.CotTestDispatch(java.util.UUID.randomUUID().toString(),
+                com.aitech.weartak_civ.cot.CotRoute.TAK, generation, SystemClock.elapsedRealtime() + 10_000)
+            assertTrue(repo.requestMarkerDrop("friendly", "Test", "", System.currentTimeMillis(),
+                41.0, -87.0, drop.requestId, drop))
+            withContext(Dispatchers.IO) {
+                assertTrue(withTimeoutOrNull(3000) {
+                    while (repo.markerIntentJournal.read().intents.singleOrNull()?.phase !=
+                        com.aitech.weartak_civ.data.MarkerIntentJournal.Phase.ACKNOWLEDGED) delay(10)
+                    true
+                } == true)
+            }
+            val clear = drop.copy(requestId = java.util.UUID.randomUUID().toString())
+            assertTrue(repo.requestAdbClearSpecific(drop.requestId, clear))
+            withContext(Dispatchers.IO) {
+                assertTrue(withTimeoutOrNull(3000) {
+                    while (messages.size < 2) delay(10)
+                    true
+                } == true)
+            }
+            assertEquals(drop, messages[0].testDispatch)
+            assertTrue(messages[0].companionPayload is CotCompanionPayload.Marker)
+            assertEquals(clear, messages[1].testDispatch)
+            assertTrue(messages[1].companionPayload is CotCompanionPayload.OwnedPointDeletion)
+            coVerify(exactly = 2) {
+                dispatcher.dispatch(any(), any(), false, com.aitech.weartak_civ.cot.CotRoute.TAK, true)
+            }
+        } finally {
+            AdbTestControls.setEnabled(app, false)
+            TAKConnectService.isAnyTakConnected = wasConnected
+            scope.coroutineContext[Job]?.cancel()
+            unmockkObject(LicenseManager)
+        }
+    }
+
     @Test fun pluginOnlyMarkersUseJournalWithoutNativeLedger() = runTest {
         val app = RuntimeEnvironment.getApplication()
         MainActivity.device_uid = "plugin-only-test"

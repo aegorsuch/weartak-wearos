@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adb_test_controls">ADBテストコントロール</string>
+    <string name="adb_test_controls_description">有効時にADBシェルのテストコマンドを許可</string>
+    <string name="adb_test_controls_failed">ADBテストコントロールを変更できませんでした</string>
+</resources>

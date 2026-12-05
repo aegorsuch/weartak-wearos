@@ -594,6 +594,8 @@ internal fun DebugInformationPage(
             )
         }
 
+        item { AdbTestControlsSetting() }
+
         // Power & Stay Awake
         item { DeveloperSectionHeader(stringResource(R.string.developer_section_power)) }
         item { DebugStayAwakeSetting() }

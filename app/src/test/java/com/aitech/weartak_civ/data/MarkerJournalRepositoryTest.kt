@@ -26,6 +26,64 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class MarkerJournalRepositoryTest {
+    @Test fun disabledTestPointIsNotDispatchedOrReplayed() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val controls = com.aitech.weartak_civ.service.AdbTestControls
+        controls.setEnabled(context, true)
+        try {
+            val repo = repository(preferences())
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(UUID.randomUUID().toString(),
+                com.aitech.weartak_civ.cot.CotRoute.TAK, requireNotNull(controls.consumeRequest(context)),
+                android.os.SystemClock.elapsedRealtime() + 10_000)
+            assertFalse(controls.isActive(context, test.copy(processToken = UUID.randomUUID().toString())))
+            assertFalse(repo.requestAdbClearSpecific("unknown", test))
+            assertTrue(repo.requestMarkerDrop("friendly", "point", "", 1, 1.0, 2.0, test.requestId, test))
+            controls.setEnabled(context, false)
+            var offers = 0
+            MarkerIntentConsumer(repo.markerIntentJournal).drain(
+                prepare = { _, _ -> "<event/>" },
+                payload = { it },
+                execute = { _, _ -> offers++; MarkerIntentJournal.Outcome.LOCAL_ONLY },
+                executeOtherRoutes = { _, _ -> offers++; true },
+                testEligible = { controls.isActive(context, it) },
+                onError = { throw it },
+            )
+            assertEquals(0, offers)
+            assertTrue(repo.markerIntentJournal.dispatchable().isEmpty())
+            assertNotNull(repo.markerIntentJournal.read().effective[test.requestId])
+            assertFalse(repo.requestAdbClearSpecific(test.requestId, test))
+        } finally {
+            controls.setEnabled(context, false)
+        }
+
+        @Test fun disablingDuringRoutePreparationFinishesUnsentTestIntent() = runBlocking {
+            val context = RuntimeEnvironment.getApplication()
+            val controls = com.aitech.weartak_civ.service.AdbTestControls
+            controls.setEnabled(context, true)
+            try {
+                val repo = repository(preferences())
+                val test = com.aitech.weartak_civ.cot.CotTestDispatch(UUID.randomUUID().toString(),
+                    com.aitech.weartak_civ.cot.CotRoute.TAK, requireNotNull(controls.consumeRequest(context)),
+                    android.os.SystemClock.elapsedRealtime() + 10_000)
+                assertTrue(repo.requestMarkerDrop("friendly", "point", "", 1, 1.0, 2.0, test.requestId, test))
+                var executions = 0
+                MarkerIntentConsumer(repo.markerIntentJournal).drain(
+                    prepare = { _, _ -> "<event/>" },
+                    payload = { it },
+                    execute = { _, _ -> executions++; MarkerIntentJournal.Outcome.LOCAL_ONLY },
+                    executeOtherRoutes = { _, _ -> controls.setEnabled(context, false); false },
+                    testEligible = { controls.isActive(context, it) },
+                    onError = { throw it },
+                )
+                assertEquals(0, executions)
+                assertTrue(repo.markerIntentJournal.dispatchable().isEmpty())
+                assertEquals(MarkerIntentJournal.Phase.ACKNOWLEDGED, repo.markerIntentJournal.read().intents.single().phase)
+            } finally {
+                controls.setEnabled(context, false)
+            }
+        }
+    }
+
     @Test fun interruptedOtherRouteIsNotRepeatedAfterRecreation() = runBlocking {
         val prefs = preferences()
         val repo = repository(prefs)

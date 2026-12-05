@@ -18,6 +18,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class NetworkTogglePersistenceTest {
+    @Test fun takEndpointDiagnosticReportsStoredValuesAndDefaultWithoutWriting() = runBlocking {
+        val repo = DataRepository(RuntimeEnvironment.getApplication())
+        val before = repo.legacyDataStore().data.first()
+        val unset = repo.getTakEndpointSettingSnapshot()
+        assertNull(unset.storedValue)
+        assertEquals(com.aitech.weartak_civ.DEFAULT_ENABLE_TAK_ENDPOINT, unset.effectiveValue)
+        assertEquals("default", unset.source)
+        assertEquals(before, repo.legacyDataStore().data.first())
+        for (value in listOf(true, false)) {
+            repo.storeEnableTakEndpoint(value)
+            val saved = repo.legacyDataStore().data.first()
+            val snapshot = DataRepository(RuntimeEnvironment.getApplication()).getTakEndpointSettingSnapshot()
+            assertEquals(value, snapshot.storedValue)
+            assertEquals(repo.getEnableTakEndpoint.first(), snapshot.effectiveValue)
+            assertEquals("stored", snapshot.source)
+            assertEquals(saved, repo.legacyDataStore().data.first())
+        }
+    }
+
     @Test fun multicastBondRejectsWritesWithoutChangingSavedChoiceAndReleaseRestoresControl() = runBlocking {
         val repo = DataRepository(RuntimeEnvironment.getApplication())
         repo.storeEnableMulticast(true)

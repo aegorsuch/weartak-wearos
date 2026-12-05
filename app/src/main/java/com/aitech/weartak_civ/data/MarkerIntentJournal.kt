@@ -2,6 +2,8 @@ package com.aitech.weartak_civ.data
 
 import android.content.SharedPreferences
 import com.aitech.weartak_civ.cot.CotMessageParser
+import com.aitech.weartak_civ.cot.CotRoute
+import com.aitech.weartak_civ.cot.CotTestDispatch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -30,6 +32,7 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
         val outcome: Outcome? = null,
         val refreshSelf: Boolean = false,
         val otherRoutes: OtherRoutes = OtherRoutes.PENDING,
+        val testDispatch: CotTestDispatch? = null,
     )
 
     data class State(
@@ -45,13 +48,15 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
         uid: String,
         fallback: DataRepository.DroppedMarker?,
         refreshSelf: Boolean = false,
+        testDispatch: CotTestDispatch? = null,
         transform: (DataRepository.DroppedMarker) -> DataRepository.DroppedMarker?,
     ): Intent? = synchronized(lock) {
         val state = load()
         val current = if (state.effective.containsKey(uid)) state.effective[uid] else fallback
         if (current == null) return@synchronized null
         val marker = transform(current)
-        admitAll(listOf(uid to marker), if (refreshSelf && marker != null) setOf(uid) else emptySet()).single()
+        admitAll(listOf(uid to marker), if (refreshSelf && marker != null) setOf(uid) else emptySet(),
+            testDispatch).single()
     }
 
     fun admit(uid: String, marker: DataRepository.DroppedMarker?): Intent =
@@ -77,9 +82,10 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
         intent
     }
 
-    fun admitNew(uid: String, marker: DataRepository.DroppedMarker, refreshSelf: Boolean = false): Intent? = synchronized(lock) {
+    fun admitNew(uid: String, marker: DataRepository.DroppedMarker, refreshSelf: Boolean = false,
+        testDispatch: CotTestDispatch? = null): Intent? = synchronized(lock) {
         if (load().effective.containsKey(uid)) return@synchronized null
-        admitAll(listOf(uid to marker), if (refreshSelf) setOf(uid) else emptySet()).single()
+        admitAll(listOf(uid to marker), if (refreshSelf) setOf(uid) else emptySet(), testDispatch).single()
     }
 
     fun dispatchable(): List<Intent> = synchronized(lock) {
@@ -96,8 +102,9 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
     }
 
     fun admitAll(changes: List<Pair<String, DataRepository.DroppedMarker?>>,
-        selfRefreshFor: Set<String> = emptySet()): List<Intent> = synchronized(lock) {
+        selfRefreshFor: Set<String> = emptySet(), testDispatch: CotTestDispatch? = null): List<Intent> = synchronized(lock) {
         require(changes.isNotEmpty())
+        require(testDispatch == null || changes.size == 1)
         require(selfRefreshFor.all { uid -> changes.any { it.first == uid && it.second != null } })
         val loaded = load()
         val state = if (changes.size > MAX_INTENTS - loaded.intents.size) {
@@ -118,7 +125,8 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
             } ?: "null"
             val id = UUID.randomUUID().toString()
             Intent(state.nextSequence + index, id, uid, marker, payload,
-                digest(id, uid, payload), Phase.NEVER_DISPATCHED, refreshSelf = uid in selfRefreshFor)
+                digest(id, uid, payload, testDispatch), Phase.NEVER_DISPATCHED, refreshSelf = uid in selfRefreshFor,
+                testDispatch = testDispatch)
         }
         save(state.copy(
             nextSequence = state.nextSequence + entries.size,
@@ -221,9 +229,38 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
     fun recoverInterrupted(): State = synchronized(lock) {
         val state = load()
         val recovered = state.intents.map {
-            if (it.phase == Phase.DISPATCH_STARTED) it.copy(phase = Phase.UNCERTAIN) else it
+            when {
+                it.phase == Phase.DISPATCH_STARTED -> it.copy(phase = Phase.UNCERTAIN)
+                it.testDispatch != null && it.testDispatch.processToken != CotTestDispatch.currentProcessToken &&
+                    it.phase == Phase.NEVER_DISPATCHED &&
+                    it.otherRoutes == OtherRoutes.STARTED -> it.copy(phase = Phase.UNCERTAIN)
+                it.testDispatch != null && it.testDispatch.processToken != CotTestDispatch.currentProcessToken &&
+                    it.phase == Phase.NEVER_DISPATCHED &&
+                    it.otherRoutes != OtherRoutes.STARTED -> abandonTestIntent(it)
+                else -> it
+            }
         }
         if (recovered == state.intents) state else save(state.copy(intents = recovered))
+    }
+
+    fun abandonTest(sequence: Long): Boolean = synchronized(lock) {
+        val state = load()
+        val index = state.intents.indexOfFirst { it.sequence == sequence }
+        if (index < 0) return@synchronized false
+        val intent = state.intents[index]
+        if (intent.testDispatch == null || intent.phase != Phase.NEVER_DISPATCHED ||
+            intent.otherRoutes == OtherRoutes.STARTED) return@synchronized false
+        save(state.copy(intents = state.intents.toMutableList().apply {
+            set(index, abandonTestIntent(intent))
+        }))
+        true
+    }
+
+    private fun abandonTestIntent(intent: Intent): Intent {
+        val payload = intent.dispatchPayload ?: "adb-test-not-dispatched"
+        return intent.copy(phase = Phase.ACKNOWLEDGED, dispatchPayload = payload,
+            dispatchDigest = sha256(payload), outcome = Outcome.LOCAL_ONLY, testDispatch = null,
+            digest = digest(intent.dispatchId, intent.uid, intent.payload))
     }
 
     private fun transition(sequence: Long, from: Phase, to: Phase, outcome: Outcome? = null): State = synchronized(lock) {
@@ -232,7 +269,11 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
         require(index >= 0) { "Unknown marker intent" }
         check(state.intents[index].phase == from) { "Unexpected marker intent phase" }
         save(state.copy(intents = state.intents.toMutableList().apply {
-            set(index, get(index).copy(phase = to, outcome = outcome))
+            val intent = get(index)
+            set(index, intent.copy(phase = to, outcome = outcome,
+                digest = if (to == Phase.ACKNOWLEDGED && intent.testDispatch != null)
+                    digest(intent.dispatchId, intent.uid, intent.payload) else intent.digest,
+                testDispatch = if (to == Phase.ACKNOWLEDGED) null else intent.testDispatch))
         }))
     }
 
@@ -254,8 +295,9 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
                 val oldKeys = setOf("sequence", "id", "uid", "payload", "digest", "phase")
                 val keys = value.keys().asSequence().toSet()
                 val dispatchKeys = oldKeys + setOf("dispatchPayload", "dispatchDigest", "outcome")
+                val currentKeys = dispatchKeys + setOf("refreshSelf", "otherRoutes")
                 require(keys == oldKeys || keys == dispatchKeys || keys == dispatchKeys + "refreshSelf" ||
-                    keys == dispatchKeys + setOf("refreshSelf", "otherRoutes"))
+                    keys == currentKeys || keys == currentKeys + "testDispatch")
                 val sequence = number(value, "sequence")
                 val id = value.getString("id")
                 require(UUID.fromString(id).toString() == id)
@@ -263,7 +305,6 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
                 require(sequence > 0 && uid.isNotBlank() && uid.length <= 512 && uid.none(Char::isISOControl))
                 val payload = value.getString("payload")
                 val payloadDigest = value.getString("digest")
-                require(payloadDigest == digest(id, uid, payload)) { "Marker payload digest mismatch" }
                 val marker = if (payload == "null") null else decodeMarker(JSONObject(payload))
                 require(marker == null || marker.uid == uid)
                 val storedPhase = Phase.valueOf(value.getString("phase"))
@@ -282,8 +323,24 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
                 val otherRoutes = if (value.has("otherRoutes")) OtherRoutes.valueOf(value.getString("otherRoutes"))
                     else OtherRoutes.PENDING
                 if (otherRoutes != OtherRoutes.PENDING) require(dispatchPayload != null)
+                if (value.has("testDispatch")) require(!value.isNull("testDispatch"))
+                val test = if (!value.has("testDispatch")) null else {
+                    val json = value.getJSONObject("testDispatch")
+                    require(json.keys().asSequence().toSet() ==
+                        setOf("requestId", "route", "generation", "deadline", "processToken"))
+                    val requestId = json.getString("requestId")
+                    val generation = json.getString("generation")
+                    val processToken = json.getString("processToken")
+                    require(listOf(requestId, generation, processToken).all {
+                        runCatching { UUID.fromString(it).toString() == it }.getOrDefault(false)
+                    })
+                    val route = if (json.isNull("route")) null else CotRoute.valueOf(json.getString("route"))
+                    require(route == CotRoute.TAK || route == CotRoute.MULTICAST)
+                    CotTestDispatch(requestId, route, generation, number(json, "deadline"), processToken)
+                }
+                require(payloadDigest == digest(id, uid, payload, test)) { "Marker payload digest mismatch" }
                 Intent(sequence, id, uid, marker, payload, payloadDigest, phase, dispatchPayload, dispatchDigest,
-                    outcome, value.optBoolean("refreshSelf", false), otherRoutes)
+                    outcome, value.optBoolean("refreshSelf", false), otherRoutes, test)
             }
             require(entries.zipWithNext().all { (a, b) -> a.sequence < b.sequence })
             require(entries.map { it.dispatchId }.toSet().size == entries.size)
@@ -299,14 +356,20 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
     private fun encode(state: State): String {
         val array = JSONArray()
         state.intents.forEach { intent ->
-            array.put(JSONObject().put("sequence", intent.sequence).put("id", intent.dispatchId)
+            val value = JSONObject().put("sequence", intent.sequence).put("id", intent.dispatchId)
                 .put("uid", intent.uid).put("payload", intent.payload).put("digest", intent.digest)
                 .put("phase", intent.phase.name)
                 .put("dispatchPayload", intent.dispatchPayload ?: JSONObject.NULL)
                 .put("dispatchDigest", intent.dispatchDigest ?: JSONObject.NULL)
                 .put("outcome", intent.outcome?.name ?: JSONObject.NULL)
                 .put("refreshSelf", intent.refreshSelf)
-                .put("otherRoutes", intent.otherRoutes.name))
+                .put("otherRoutes", intent.otherRoutes.name)
+            intent.testDispatch?.let { test ->
+                value.put("testDispatch", JSONObject().put("requestId", test.requestId).put("route", test.route?.name ?: JSONObject.NULL)
+                        .put("generation", test.generation).put("deadline", test.deadlineElapsedMillis)
+                        .put("processToken", test.processToken))
+            }
+            array.put(value)
         }
         return JSONObject().put("version", 1).put("closed", state.closed)
             .put("next", state.nextSequence).put("intents", array).toString()
@@ -387,9 +450,12 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
         return value.toDouble().also { require(it.isFinite()) }
     }
 
-    private fun digest(id: String, uid: String, payload: String): String {
+    private fun digest(id: String, uid: String, payload: String, test: CotTestDispatch? = null): String {
         val md = MessageDigest.getInstance("SHA-256")
-        listOf(id, uid, payload).forEach {
+        val fields = listOf(id, uid, payload) + if (test == null) emptyList() else listOf(
+            "adb-test", test.requestId, requireNotNull(test.route).name, test.generation,
+            test.deadlineElapsedMillis.toString(), test.processToken)
+        fields.forEach {
             val bytes = it.toByteArray(Charsets.UTF_8)
             md.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array())
             md.update(bytes)

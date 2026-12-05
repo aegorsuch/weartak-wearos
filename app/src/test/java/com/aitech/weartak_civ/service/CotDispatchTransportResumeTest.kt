@@ -3,6 +3,7 @@ package com.aitech.weartak_civ.service
 import com.aitech.weartak_civ.cot.CotMessageKind
 import com.aitech.weartak_civ.cot.CotCompanionPayload
 import com.aitech.weartak_civ.cot.CotOutboundMessage
+import com.aitech.weartak_civ.cot.CotTestDispatch
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
@@ -36,10 +37,11 @@ class CotDispatchTransportResumeTest {
             val message = CotOutboundMessage("<event/>", CotMessageKind.PLI, CotCompanionPayload.Pli(snapshot))
             MoppPluginAvailability.release(lease)
             val method = CotDispatchService::class.java.getDeclaredMethod(
-                "dispatch", CotOutboundMessage::class.java, kotlin.coroutines.Continuation::class.java,
+                "dispatch", CotOutboundMessage::class.java, CotTestDispatch::class.java,
+                kotlin.coroutines.Continuation::class.java,
             ).apply { isAccessible = true }
             val accepted = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Boolean> {
-                method.invoke(CotDispatchService(), message, it)
+                method.invoke(CotDispatchService(), message, null, it)
             }
             assertFalse(accepted)
         } finally {

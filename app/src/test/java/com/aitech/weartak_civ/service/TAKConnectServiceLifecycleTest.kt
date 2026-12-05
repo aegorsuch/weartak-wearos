@@ -148,6 +148,18 @@ class TAKConnectServiceLifecycleTest {
     }
 
     @Test
+    fun adbRegistrationRequiresLiveServiceAndRechecksAuthorization() = runBlocking {
+        assertFalse(TAKConnectService.registerAdbServerIfRunning(serverId) { true })
+        createService()
+        var checks = 0
+        val failure = runCatching {
+            TAKConnectService.registerAdbServerIfRunning(serverId) { ++checks == 1 }
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertNull(TAKConnectService.getTakServerDetail(serverId)?.runtime?.currentAttempt)
+    }
+
+    @Test
     fun tcpListenerIgnoresTakServerToggleButHonorsWifiAndCompanionSuppression() = runBlocking {
         val network = mockk<Network>(name = "wifi")
         val receiver = mockk<WifiCotTcpReceiver>(relaxed = true)
@@ -227,6 +239,11 @@ class TAKConnectServiceLifecycleTest {
         withTimeout(5_000) {
             while (output.size() == 0) kotlinx.coroutines.delay(10)
         }
+        assertEquals("<event/>", output.toString("UTF-8"))
+        val guardedResult = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        assertTrue(TAKConnectService.sendData(detail, "<test-event/>", true, 0,
+            onWriteResult = { guardedResult.complete(it) }, eligible = { false }))
+        assertFalse(withTimeout(5_000) { guardedResult.await() })
         assertEquals("<event/>", output.toString("UTF-8"))
         stayConnectedOffWrist.value = false
         shadowOf(Looper.getMainLooper()).idle()

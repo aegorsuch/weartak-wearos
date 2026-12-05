@@ -284,6 +284,22 @@ class TakTransientRecoveryTest {
         }
     }
 
+    @Test fun enrollmentRequestsDoNotLogServerOrCredentials() {
+        org.robolectric.shadows.ShadowLog.clear()
+        val client = mockk<okhttp3.OkHttpClient>()
+        mockkObject(com.aitech.weartak_civ.data.takserver.TakServerCaTrust)
+        every { com.aitech.weartak_civ.data.takserver.TakServerCaTrust.enrollmentClient(any()) } returns client
+        every { client.newCall(any()) } throws IOException("test failure")
+        val server = detail().copy(address = "private.example", username = "private-user", password = "private-password")
+        MainActivity.device_uid = "private-device"
+        assertThrows(IOException::class.java) { TAKConnectService.fetchAndParseCertificateConfig(server) }
+        assertThrows(IOException::class.java) { TAKConnectService.postCsrAndParse(server, "private-csr") }
+        val logs = org.robolectric.shadows.ShadowLog.getLogs()
+        assertTrue(logs.any { it.msg.contains("requesting configuration") })
+        assertTrue(logs.any { it.msg.contains("requesting certificate signature") })
+        assertFalse(logs.any { it.msg.contains("private") })
+    }
+
     @Test fun actualSocketFailureUsesBackoffAndSuccessfulHandshakeResetsIt() = runTest {
         scopeField.set(null, this)
         val detail = detail().copy(isP12Cert = false, p12Cert = null)

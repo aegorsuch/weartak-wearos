@@ -23,6 +23,7 @@ data class CotOutboundMessage(
     val excludeDittoPlugin: Boolean = false,
     val alertActivationId: String? = null,
     val positionAttemptId: String? = null,
+    val testDispatch: CotTestDispatch? = null,
 )
 
 class CotEndpointDispatcher(
@@ -36,9 +37,11 @@ class CotEndpointDispatcher(
     private val sendPluginWithoutDitto: (xml: String) -> Unit = sendPlugin,
     private val sendTrackedDitto: ((collection: String, xml: String, completion: (Boolean) -> Unit) -> Unit)? = null,
     private val sendTrackedTakPli: ((message: CotOutboundMessage) -> Unit)? = null,
+    private val sendTrackedTakTest: ((message: CotOutboundMessage) -> Unit)? = null,
     private val sendTrackedMulticastPli: ((message: CotOutboundMessage) -> Unit)? = null,
     private val sendTrackedSitxPli: ((message: CotOutboundMessage) -> Unit)? = null,
     private val sendTrackedPluginPli: ((message: CotOutboundMessage) -> Unit)? = null,
+    private val sendTrackedMulticastTest: ((message: CotOutboundMessage) -> Boolean)? = null,
 ) {
     private val emergencyMutex = Mutex()
     /**
@@ -92,9 +95,20 @@ class CotEndpointDispatcher(
     suspend fun dispatch(
         message: CotOutboundMessage,
         availability: CotEndpointAvailability,
-        readyPliOnly: Boolean = false
+        readyPliOnly: Boolean = false,
+        testRoute: CotRoute? = null,
+        testOnlyReady: Boolean = false,
     ): Boolean {
         val routes = CotDispatchPolicy.routesFor(message.kind, availability).filter { route ->
+            if (testRoute != null && route != testRoute) return@filter false
+            if (testRoute != null || testOnlyReady) return@filter when (route) {
+                CotRoute.TAK -> availability.tak
+                CotRoute.SITX -> availability.sitx
+                CotRoute.DITTO -> availability.ditto
+                CotRoute.MULTICAST -> availability.multicast
+                CotRoute.COMPANION -> availability.companion
+                CotRoute.PLUGIN -> availability.plugin
+            }
             if (!readyPliOnly || message.kind != CotMessageKind.PLI) true else when (route) {
                 CotRoute.TAK -> availability.tak
                 CotRoute.SITX -> availability.sitx
@@ -104,11 +118,24 @@ class CotEndpointDispatcher(
                 CotRoute.DITTO -> false
             }
         }
+        var offered = false
         routes.forEach { route ->
-            deliver(message, route) {
+            val sent = deliver(message, route) {
+                if (route == CotRoute.MULTICAST && message.testDispatch != null) {
+                    return@deliver requireNotNull(sendTrackedMulticastTest) {
+                        "Test message requires guarded multicast dispatch"
+                    }(message)
+                }
                 when (route) {
-                    CotRoute.TAK -> if (message.kind == CotMessageKind.PLI && sendTrackedTakPli != null)
-                        sendTrackedTakPli.invoke(message) else sendTak(message.xml, message.kind != CotMessageKind.PLI)
+                    CotRoute.TAK -> if (message.testDispatch != null && message.kind == CotMessageKind.PLI
+                        && sendTrackedTakPli == null) error("Test PLI requires guarded TAK dispatch")
+                    else if (message.testDispatch != null && message.kind != CotMessageKind.PLI
+                        && sendTrackedTakTest == null) error("Test message requires guarded TAK dispatch")
+                    else if (message.kind == CotMessageKind.PLI && sendTrackedTakPli != null)
+                        sendTrackedTakPli.invoke(message)
+                    else if (message.testDispatch != null && sendTrackedTakTest != null)
+                        sendTrackedTakTest.invoke(message)
+                    else sendTak(message.xml, message.kind != CotMessageKind.PLI)
                     CotRoute.SITX -> if (message.kind == CotMessageKind.PLI && sendTrackedSitxPli != null)
                         sendTrackedSitxPli.invoke(message) else sendSitx(message.xml)
                     CotRoute.DITTO -> {
@@ -135,7 +162,8 @@ class CotEndpointDispatcher(
                 }
                 true
             }
+            offered = offered || sent
         }
-        return routes.isNotEmpty()
+        return offered
     }
 }

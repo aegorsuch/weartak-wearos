@@ -1,0 +1,246 @@
+package com.aitech.weartak_civ.service
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import com.aitech.weartak_civ.WearTakApplication
+import com.aitech.weartak_civ.CAT_MANUAL_ALERT
+import com.aitech.weartak_civ.cot.CotTestDispatch
+import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.presentation.MainActivity
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
+import org.json.JSONObject
+
+class AdbTestControlReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        var requestId = UUID.randomUUID().toString()
+        if (sentFromUid != Process.SHELL_UID) {
+            Log.w(TAG, "request=$requestId rejected=caller")
+            return
+        }
+        if (!AdbTestControls.isEnabled(context)) {
+            Log.w(TAG, "request=$requestId rejected=disabled")
+            return
+        }
+        if (intent.action != ACTION) {
+            Log.w(TAG, "request=$requestId rejected=action")
+            return
+        }
+        val providedId = try {
+            intent.getStringExtra("request_id")
+        } catch (error: RuntimeException) {
+            null
+        }
+        val validId = try {
+            providedId != null && UUID.fromString(providedId).toString() == providedId
+        } catch (error: IllegalArgumentException) {
+            false
+        }
+        if (!validId) {
+            Log.w(TAG, "request=$requestId rejected=request_id")
+            return
+        }
+        requestId = requireNotNull(providedId)
+        val generation = try {
+            AdbTestControls.consumeRequest(context)
+        } catch (error: IllegalStateException) {
+            Log.e(TAG, "request=$requestId rejected=rate_store_failure")
+            return
+        }
+        if (generation == null) {
+            Log.w(TAG, "request=$requestId rejected=disabled_or_rate_limit")
+            return
+        }
+        val deadline = SystemClock.elapsedRealtime() + 8_000
+        val command = try {
+            AdbTestCommandParser.parse(intent)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "request=$requestId rejected=malformed")
+            return
+        }
+        if (command == null) {
+            Log.w(TAG, "request=$requestId rejected=arguments")
+            return
+        }
+        if (!isSupportedCommand(command.name)) {
+            Log.w(TAG, "request=$requestId rejected=unsupported")
+            return
+        }
+        val pending = goAsync()
+        scope.launch {
+            try {
+                withTimeout(8_000) { execute(context.applicationContext, requestId, generation, deadline, command) }
+            } catch (error: Exception) {
+                Log.e(TAG, "request=$requestId result=error type=${error.javaClass.simpleName}")
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private suspend fun execute(context: Context, id: String, generation: String, deadline: Long, command: AdbTestCommand) {
+        if (!AdbTestControls.isActive(context, generation)) {
+            Log.w(TAG, "request=$id rejected=disabled")
+            return
+        }
+        val repo = (context as WearTakApplication).repo
+        val name = command.name
+        if (name in setOf("pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove") &&
+            !CotDispatchService.isRunning.get()) {
+            Log.w(TAG, "request=$id rejected=service_unavailable")
+            return
+        }
+        if (name == "chat" && (ChatService.getInstance() == null || !repo.isAdbChatPipelineReady() ||
+                command.arguments.getValue("destination") == MainActivity.device_uid)) {
+            Log.w(TAG, "request=$id rejected=destination_or_service")
+            return
+        }
+        if (name in setOf("alert", "cancel-alert") && !repo.isAdbAlertPipelineReady(name == "cancel-alert")) {
+            Log.w(TAG, "request=$id rejected=service_unavailable")
+            return
+        }
+        if (name == "server-enroll" && !TAKConnectService.isRunning.get()) {
+            Log.w(TAG, "request=$id rejected=service_unavailable")
+            return
+        }
+        Log.i(TAG, "request=$id accepted=$name")
+        when (name) {
+            "status" -> Log.i(TAG, "request=$id result=status dispatch=${CotDispatchService.isRunning.get()} " +
+                "chat=${ChatService.isRunning.get()} endpoints=${repo.endpointConnected.value.map { it.name }.sorted()}")
+            "pli-status" -> Log.i(TAG, "request=$id result=pli_status fix=${repo.snapshotPliLocation() != null}")
+            "pli" -> if (!CotDispatchService.sendAdbTestPliIfRunning(CotTestDispatch(id, command.route, generation, deadline))) {
+                Log.w(TAG, "request=$id rejected=service_unavailable")
+            }
+            "chat" -> repo.requestAutomatedChatSend(command.arguments.getValue("destination"),
+                command.arguments.getValue("title"), command.arguments.getValue("message"),
+                System.currentTimeMillis(), CotTestDispatch(id, command.route, generation, deadline))
+            "alert" -> repo.addManualAlertRequest(DataRepository.AlertState.ALERT, CAT_MANUAL_ALERT,
+                command.arguments.getValue("description"), System.currentTimeMillis(),
+                CotTestDispatch(id, command.route, generation, deadline))
+            "cancel-alert" -> repo.clearManualAlertRequestUid(command.arguments.getValue("uid"),
+                testDispatch = CotTestDispatch(id, command.route, generation, deadline))
+            "point-drop" -> {
+                val accepted = repo.requestMarkerDrop(
+                    markerTypeRaw = command.arguments.getValue("type"),
+                    title = command.arguments.getValue("title"),
+                    remark = "",
+                    timeMillis = System.currentTimeMillis(),
+                    lat = command.arguments["latitude"]?.toDouble(),
+                    lon = command.arguments["longitude"]?.toDouble(),
+                    uid = id,
+                    testDispatch = CotTestDispatch(id, command.route, generation, deadline),
+                )
+                if (!accepted) Log.w(TAG, "request=$id rejected=point_not_admitted")
+            }
+            "point-remove" -> {
+                if (!repo.requestAdbClearSpecific(command.arguments.getValue("uid"),
+                        CotTestDispatch(id, command.route, generation, deadline))) {
+                    Log.w(TAG, "request=$id rejected=point_not_admitted")
+                }
+            }
+            "tak-endpoint-status" -> {
+                val setting = repo.getTakEndpointSettingSnapshot()
+                if (!AdbTestControls.isActive(context, generation)) {
+                    Log.w(TAG, "request=$id rejected=disabled")
+                    return
+                }
+                Log.i(TAG, JSONObject()
+                    .put("requestId", id)
+                    .put("command", name)
+                    .put("storedValue", setting.storedValue ?: JSONObject.NULL)
+                    .put("effectiveValue", setting.effectiveValue)
+                    .put("source", setting.source)
+                    .toString())
+            }
+            "server-status" -> {
+                val servers = repo.awaitTakServerList()
+                val connectedIds = repo.outboundReadyRoutes.value
+                    .filterValues { it.endpoint == DataRepository.Endpoint.TAK_SERVER }
+                    .keys.map { it.removePrefix("${DataRepository.Endpoint.TAK_SERVER.name}:") }.toSet()
+                val managed = repo.chatEnrollmentBlocked()
+                if (!AdbTestControls.isActive(context, generation)) {
+                    Log.w(TAG, "request=$id rejected=disabled")
+                    return
+                }
+                Log.i(TAG, serverStatusResult(id, servers, connectedIds, managed).toString())
+            }
+            "server-remove" -> {
+                val result = repo.removeAdbTestServer(
+                    command.arguments.getValue("name"), command.arguments.getValue("address"),
+                    command.arguments.getValue("port").toInt(),
+                ) { AdbTestControls.isActive(context, CotTestDispatch(id, null, generation, deadline)) }
+                if (result != DataRepository.AdbServerRemoveResult.REMOVED) {
+                    Log.w(TAG, "request=$id rejected=server_${result.name.lowercase()}")
+                    return
+                }
+                val refresh = withContext(NonCancellable) { repo.requestTakServerConfigurationRefresh() }
+                if (TAKConnectService.isRunning.get()) {
+                    try {
+                        refresh.result.await().getOrThrow()
+                    } catch (error: Exception) {
+                        Log.e(TAG, "request=$id result=error stage=runtime_refresh persisted=true")
+                        throw error
+                    }
+                }
+                Log.i(TAG, "request=$id result=removed")
+            }
+            "server-enroll" -> {
+                val test = CotTestDispatch(id, null, generation, deadline)
+                val eligible = { AdbTestControls.isActive(context, test) }
+                val saved = repo.saveAdbTestEnrollment(
+                    command.arguments.getValue("name"), command.arguments.getValue("address"),
+                    command.arguments.getValue("port").toInt(), command.arguments.getValue("username"),
+                    command.arguments.getValue("password"), eligible,
+                )
+                if (saved.status !in setOf(DataRepository.ChatEnrollmentStatus.ADDED, DataRepository.ChatEnrollmentStatus.UPDATED)) {
+                    Log.w(TAG, "request=$id rejected=server_${saved.status.name.lowercase()}")
+                    return
+                }
+                val serverId = requireNotNull(saved.serverId)
+                val ticket = TAKConnectService.serverRegistration.prepare(serverId)
+                try {
+                    check(eligible() && TAKConnectService.registerAdbServerIfRunning(serverId, eligible)) {
+                        "Server registration is no longer available"
+                    }
+                } catch (error: Exception) {
+                    TAKConnectService.serverRegistration.failPending(ticket)
+                    Log.e(TAG, "request=$id result=error stage=registration persisted=true")
+                    throw error
+                }
+                Log.i(TAG, "request=$id result=saved registration=requested")
+            }
+        }
+    }
+
+    companion object {
+        internal const val TAG = "WearTAK-AdbTest"
+        internal const val ACTION = "com.aitech.weartak_civ.action.ADB_TEST_CONTROL"
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        internal fun isSupportedCommand(name: String): Boolean =
+            name in setOf("status", "tak-endpoint-status", "server-status", "server-remove", "server-enroll",
+                "pli-status", "pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove")
+
+        internal fun serverStatusResult(
+            id: String,
+            servers: List<DataRepository.TakServerItem>,
+            connectedIds: Set<String>,
+            managed: Boolean,
+        ): JSONObject {
+            return JSONObject().put("requestId", id).put("command", "server-status")
+                .put("settingsLocked", managed).put("configuredCount", servers.size)
+                .put("enabledCount", servers.count { it.isEnabled })
+                .put("connectedCount", servers.count { it.isEnabled && it.serverId != null && it.serverId in connectedIds })
+        }
+    }
+}

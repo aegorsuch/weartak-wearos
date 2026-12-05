@@ -1,0 +1,128 @@
+# ADB Test Controls
+
+**Work in progress:** point, alert, and server management commands still require
+device verification.
+
+ADB Test Controls are included in release and Dev builds and are **off by default**.
+Enable them explicitly in WearTAK's Debug Menu. Turn them off when finished.
+The receiver checks the broadcast's original UID and rejects callers other than
+the ADB shell. Stock `am broadcast` does not share its sender identity, so use
+the restricted launcher below instead.
+
+The launcher uses Android's internal broadcast service API because the standard
+shell broadcast command does not offer identity sharing. It fails closed if that
+API is unavailable. Android 14 or newer is required. Commands require the app's
+normal services and configured connections; they do not enable or change them.
+
+These are real messages, alerts, and points, not simulations. Alert creation can
+notify TAK users and send SMS if alert SMS is configured. Use an authorized test
+network and coordinate with recipients before sending.
+
+## Commands
+
+Replace `SERIAL` with the device shown by `adb devices -l`. The examples use
+Dev (`com.weartak.wearos.dev`); for release replace both occurrences of
+that package with `com.weartak.wearos`. In PowerShell, paste each line as
+shown. Do not include sensitive content in command arguments: host shell history
+and process listings may expose them.
+
+```powershell
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev status'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-status'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-remove name=Ops address=tak.example.invalid port=8089'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=RECIPIENT_UID title=CALLSIGN message=TEST route=tak'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat "destination=All Chat Rooms" "title=All Chat Rooms" message=TEST route=multicast'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev pli-status'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev pli route=multicast'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev alert description=TEST route=multicast'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev cancel-alert uid=ALERT_REQUEST_ID route=multicast'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev point-drop type=friendly title=TEST latitude=41.0 longitude=-87.0 route=multicast'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev point-remove uid=POINT_REQUEST_ID route=multicast'
+adb -s SERIAL logcat -s WearTAK-AdbTest:I '*:S'
+```
+
+Group chat requires an existing group with known participants, except for
+`All Chat Rooms`.
+
+For `pli`, `chat`, `alert`, `cancel-alert`, `point-drop`, and `point-remove`,
+explicitly select `route=tak` or `route=multicast`.
+TAK uses configured server connections, not direct peer unicast. A route
+selects the test message's normal dispatch path; it does not suppress
+independent background traffic. Existing connection, license, companion handoff,
+and location policies still apply. PLI tests respect
+location permission and Companion handoff; they do not enable other endpoints.
+Test chat is not queued for retry when its selected route is unavailable.
+For cancellation, use the alert creation request ID and the same route.
+Cancellation only applies to an active test alert in the running process and
+does not send another emergency SMS. Alert creation requires a valid location;
+configured emergency SMS recipients can receive a real SMS. SMS submission
+counts do not confirm delivery.
+Point drop accepts a paired latitude and longitude, or uses the current fix
+when both are omitted. The created point's UID is its request ID. Point removal
+accepts only a locally owned point UID. Unsent test point effects are not
+replayed after controls are disabled or the app restarts.
+`server-status` returns configured, enabled, and connected server counts and
+whether server settings are locked or managed. It never outputs server names, addresses,
+credentials, or certificates. Connection state reflects current app readiness,
+not proof that a remote server received a message.
+`server-remove` requires the existing server's name, host, and port to match.
+It respects managed settings and removes that server's associated approved CA.
+Its success means the change was saved and any running TAK service refreshed.
+If refresh fails after saving, logcat reports `persisted=true`; inspect settings
+before retrying. Do not put credentials in these arguments.
+
+For server enrollment, enter credentials in the secure prompt and send them over
+standard input, not command arguments. This creates or updates an exact matching
+server and requests normal registration. Saved server settings and connection
+retries remain after ADB Test Controls are disabled.
+
+```powershell
+$credential = Get-Credential
+@{ username = $credential.UserName; password = $credential.GetNetworkCredential().Password } | ConvertTo-Json -Compress | adb -s SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-enroll name=Ops address=tak.example.invalid port=8089'
+```
+
+`result=saved registration=requested` confirms persistence and registration
+request, not successful enrollment or connection. If registration fails after
+saving, logcat reports `persisted=true`. Existing connection logs may expose
+server addresses and certificate details.
+
+Requests are limited to 10 per minute. Chat text is limited to 512 UTF-8 bytes,
+alert descriptions to 256, and other values to 128. Unknown commands, extra
+arguments, and unavailable services are rejected.
+
+Logcat reports a generated request ID, acceptance or rejection, and the result.
+Chat inbox diagnostics report aggregate counts without room or message details.
+`submitted` means the service request was handed off; `queued` means it is
+waiting. `route_offered` means the normal dispatcher invoked a route, **not**
+that a remote peer received it. Confirm end-to-end delivery on the recipient.
+`route=... write=succeeded` reports a local socket write, not receipt; a TAK
+request can report multiple writes, one per eligible server. No write result is
+guaranteed when no server reaches the write stage.
+The launcher waits for the matching result; an enqueue alone is not success.
+
+## Read TAK endpoint setting
+
+With ADB Test Controls enabled, this release command returns one JSON object
+on standard output. Replace `<SERIAL>` with the device serial:
+
+```powershell
+adb -s <SERIAL> shell 'CLASSPATH=$(pm path com.weartak.wearos | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos tak-endpoint-status'
+```
+
+For Dev, replace both `com.weartak.wearos` package references (in `pm path`
+and after the launcher class) with `com.weartak.wearos.dev`; do not change
+the launcher class name. Example output:
+
+```json
+{"requestId":"c79325e4-bbc5-49c7-af4a-22d1e8999d51","command":"tak-endpoint-status","storedValue":false,"effectiveValue":false,"source":"stored"}
+```
+
+When the key is absent, `storedValue` is `null`, `source` is `default`, and
+`effectiveValue` is the app's default (currently `true`). The launcher waits
+up to 10 seconds for the request-specific logcat result. `stored` indicates
+the key exists, not who set it: managed configuration or an existing app
+migration can also write it. The diagnostic reads the same DataStore snapshot
+as the endpoint service and does not change settings. Normal DataStore
+migrations may run on first access. It does not report server connectivity or
+license state. When controls are disabled or the request fails, no JSON result
+is emitted and the command exits nonzero.

@@ -17,45 +17,88 @@ import com.aitech.weartak_civ.presentation.MainActivity.Constants.dataRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SMSManager {
 
     companion object {
+        internal data class SubmissionResult(val submitted: Int, val failed: Int, val interrupted: Boolean)
+
         val TAG = "WearTAK-" + SMSManager::class.java.simpleName
         private val ioScope = CoroutineScope(Dispatchers.IO)
         val smsManager = SmsManager.getDefault()
 
-        fun sendSMSMessage(numbers: List<DataRepository.SmsNumber>, description: String) {
+        fun sendSMSMessage(
+            numbers: List<DataRepository.SmsNumber>,
+            description: String,
+            eligible: () -> Boolean = { true },
+            redactLogs: Boolean = false,
+        ) {
             ioScope.launch(Dispatchers.IO) {
-                val loc = dataRepository.latestLocation.value
-                var locMsg = "Location: Not Available"
-                var altMsg = "Altitude: Not Available"
+                sendNow(numbers, description, eligible, redactLogs)
+            }
+        }
 
-                if (null != loc) {
-                    locMsg = "Location: https://maps.google.com/?q=${loc.latitude},${loc.longitude}"
-                    altMsg = "Altitude: ${loc.altitude}"
+        internal suspend fun sendTestSMSMessage(
+            numbers: List<DataRepository.SmsNumber>,
+            description: String,
+            eligible: () -> Boolean,
+        ): SubmissionResult = withContext(Dispatchers.IO) {
+            sendNow(numbers, description, eligible, redactLogs = true)
+        }
+
+        private fun sendNow(
+            numbers: List<DataRepository.SmsNumber>,
+            description: String,
+            eligible: () -> Boolean,
+            redactLogs: Boolean,
+        ): SubmissionResult {
+            if (!eligible()) return SubmissionResult(0, 0, true)
+            val loc = dataRepository.latestLocation.value
+            val locMsg = if (loc == null) "Location: Not Available"
+                else "Location: https://maps.google.com/?q=${loc.latitude},${loc.longitude}"
+            val altMsg = if (loc == null) "Altitude: Not Available" else "Altitude: ${loc.altitude}"
+            val messageBody = buildString {
+                appendLine("Emergency Alert!")
+                appendLine("Description: $description")
+                appendLine("Callsign: $callsign")
+                appendLine(locMsg)
+                append(altMsg)
+            }
+            if (!redactLogs) Log.d(TAG, "Sending alert: $messageBody")
+            return submitToRecipients(numbers, eligible, send = { number ->
+                val messageParts = smsManager.divideMessage(messageBody)
+                Log.d(TAG, "messageParts.size: ${messageParts.size}")
+                if (!eligible()) false else {
+                    if (!redactLogs) Log.d(TAG, "Message sent to: $number")
+                    smsManager.sendMultipartTextMessage(number, null, messageParts, null, null)
+                    true
                 }
+            }, onFailure = { number, error ->
+                if (redactLogs) Log.e(TAG, "Failed to send test alert SMS: ${error.javaClass.simpleName}")
+                else Log.e(TAG, "ERROR: Failed to send message to: $number w/ error: ${error.message}", error)
+            })
+        }
 
-                val messageBody = buildString {
-                    appendLine("Emergency Alert!")
-                    appendLine("Description: $description")
-                    appendLine("Callsign: $callsign")
-                    appendLine("$locMsg")
-                    append("$altMsg")
-                }
-                Log.d(TAG, "Sending alert: $messageBody")
-
-                for (number in numbers.map { it.telephoneNumber.trim() }.filter { it.isNotEmpty() }) {
-                    try {
-                        Log.d(TAG, "Message sent to: $number")
-                        val messageParts = smsManager.divideMessage(messageBody)
-                        Log.d(TAG, "messageParts.size: ${messageParts.size}")
-                        smsManager.sendMultipartTextMessage(number, null, messageParts, null, null)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "ERROR: Failed to send message to: $number w/ error: ${e.message}", e)
-                    }
+        internal fun submitToRecipients(
+            numbers: List<DataRepository.SmsNumber>,
+            eligible: () -> Boolean,
+            send: (String) -> Boolean,
+            onFailure: (String, Exception) -> Unit,
+        ): SubmissionResult {
+            var submitted = 0
+            var failed = 0
+            for (number in numbers.map { it.telephoneNumber.trim() }.filter { it.isNotEmpty() }) {
+                if (!eligible()) return SubmissionResult(submitted, failed, true)
+                try {
+                    if (!send(number)) return SubmissionResult(submitted, failed, true)
+                    submitted++
+                } catch (error: Exception) {
+                    failed++
+                    onFailure(number, error)
                 }
             }
+            return SubmissionResult(submitted, failed, false)
         }
     }
 }

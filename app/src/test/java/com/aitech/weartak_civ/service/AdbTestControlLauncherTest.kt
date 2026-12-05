@@ -1,0 +1,91 @@
+package com.aitech.weartak_civ.service
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.StringReader
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AdbTestControlLauncherTest {
+    @Test fun mutationCommandsAreAvailable() {
+        assertTrue(AdbTestControlLauncher.isSupportedCommand("chat"))
+        assertTrue(AdbTestControlLauncher.isSupportedCommand("alert"))
+        assertTrue(AdbTestControlLauncher.isSupportedCommand("cancel-alert"))
+        assertTrue(AdbTestControlLauncher.isSupportedCommand("server-remove"))
+        assertTrue(AdbTestControlLauncher.isSupportedCommand("point-drop"))
+        assertTrue(AdbTestControlLauncher.isSupportedCommand("point-remove"))
+        assertTrue(AdbTestControlLauncher.isSupportedCommand("server-enroll"))
+    }
+
+    @Test fun launcherAndReceiverAgreeOnAvailableCommands() {
+        listOf("status", "tak-endpoint-status", "server-status", "server-remove", "pli-status",
+            "pli", "chat", "alert", "cancel-alert", "server-enroll", "point-drop", "point-remove",
+            "unknown").forEach { command ->
+            assertEquals(command, AdbTestControlReceiver.isSupportedCommand(command),
+                AdbTestControlLauncher.isSupportedCommand(command))
+        }
+    }
+
+    @Test fun enrollmentCredentialsReadFromBoundedInput() {
+        val credentials = AdbTestControlLauncher.readCredentials(
+            StringReader("""{"username":"operator","password":"example-secret"}""" + "\n"))
+        assertEquals("operator", credentials.getString("username"))
+        assertEquals("example-secret", credentials.getString("password"))
+        assertThrows(IllegalArgumentException::class.java) {
+            AdbTestControlLauncher.readCredentials(StringReader("""{"username":"operator"}"""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AdbTestControlLauncher.readCredentials(StringReader("x".repeat(1025)))
+        }
+    }
+
+    @Test fun waitsForMatchingExecutionResultRatherThanEnqueue() {
+        val requestId = "request-1"
+        assertNull(AdbTestControlLauncher.matchingResult(requestId, "status",
+            "request=$requestId result=broadcast_enqueued"))
+        assertNull(AdbTestControlLauncher.matchingResult(requestId, "status",
+            "request=other result=status"))
+        val result = "request=$requestId result=status dispatch=true"
+        assertEquals(result, AdbTestControlLauncher.matchingResult(requestId, "status", result))
+    }
+
+    @Test fun rejectsFailedRequestsAndMatchesDiagnosticIdentity() {
+        val requestId = "request-1"
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.matchingResult(requestId, "status",
+                "request=$requestId rejected=disabled")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.matchingResult(requestId, "status",
+                "request=$requestId result=error type=IllegalStateException")
+        }
+        val result = """{"requestId":"$requestId","command":"tak-endpoint-status","effectiveValue":true}"""
+        assertEquals(result, AdbTestControlLauncher.matchingResult(requestId, "tak-endpoint-status", result))
+        assertNull(AdbTestControlLauncher.matchingResult("other", "tak-endpoint-status", result))
+        val servers = """{"requestId":"$requestId","command":"server-status","configuredCount":0}"""
+        assertEquals(servers, AdbTestControlLauncher.matchingResult(requestId, "server-status", servers))
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.matchingResult(requestId, "pli", "request=$requestId result=no_valid_fix")
+        }
+        val offered = "request=$requestId result=route_offered delivery=unconfirmed"
+        assertEquals(offered, AdbTestControlLauncher.matchingResult(requestId, "pli", offered))
+        val removed = "request=$requestId result=removed"
+        assertEquals(removed, AdbTestControlLauncher.matchingResult(requestId, "server-remove", removed))
+        val saved = "request=$requestId result=saved registration=requested"
+        assertEquals(saved, AdbTestControlLauncher.matchingResult(requestId, "server-enroll", saved))
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.matchingResult(requestId, "server-enroll",
+                "request=$requestId result=error stage=registration persisted=true")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.matchingResult(requestId, "server-remove",
+                "request=$requestId result=error stage=runtime_refresh persisted=true")
+        }
+    }
+}

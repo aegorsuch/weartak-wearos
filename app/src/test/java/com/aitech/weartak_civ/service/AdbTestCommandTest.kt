@@ -1,0 +1,99 @@
+package com.aitech.weartak_civ.service
+
+import android.content.Intent
+import com.aitech.weartak_civ.cot.CotRoute
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AdbTestCommandTest {
+    private fun command(name: String, vararg fields: Pair<String, String>): Intent =
+        Intent().putExtra("command", name).apply {
+            fields.forEach { (key, value) -> putExtra(key, value) }
+        }
+
+    @Test fun acceptsValidChatAndTransport() {
+        val result = AdbTestCommandParser.parse(command("chat", "destination" to "UID",
+            "title" to "Callsign", "message" to "test", "route" to "multicast"))
+        assertNotNull(result)
+        assertEquals(CotRoute.MULTICAST, result?.route)
+        assertNull(AdbTestCommandParser.parse(command("chat", "destination" to "UID",
+            "title" to "Callsign", "message" to "test")))
+    }
+
+    @Test fun takEndpointDiagnosticAcceptsNoArguments() {
+        assertNotNull(AdbTestCommandParser.parse(command("tak-endpoint-status")))
+        assertNotNull(AdbTestCommandParser.parse(command("server-status")))
+        assertNull(AdbTestCommandParser.parse(command("server-status", "uid" to "other")))
+        assertNull(AdbTestCommandParser.parse(command("tak-endpoint-status", "uid" to "other")))
+        assertNull(AdbTestCommandParser.parse(command("tak-endpoint-status", "route" to "tak")))
+    }
+
+    @Test fun pliRequiresSupportedExplicitRoute() {
+        assertNotNull(AdbTestCommandParser.parse(command("pli", "route" to "tak")))
+        assertNotNull(AdbTestCommandParser.parse(command("pli", "route" to "multicast")))
+        assertNull(AdbTestCommandParser.parse(command("pli")))
+        assertNull(AdbTestCommandParser.parse(command("pli", "route" to "plugin")))
+    }
+
+    @Test fun rejectsUnknownMissingExtraAndOversizedInput() {
+        assertNull(AdbTestCommandParser.parse(command("unknown")))
+        assertNull(AdbTestCommandParser.parse(command("chat", "destination" to "UID")))
+        assertNull(AdbTestCommandParser.parse(command("status", "uid" to "unexpected")))
+        assertNull(AdbTestCommandParser.parse(command("alert", "description" to "x".repeat(257), "route" to "tak")))
+        assertNull(AdbTestCommandParser.parse(command("pli", "route" to "unknown")))
+    }
+
+    @Test fun alertCommandsRequireExplicitRouteAndValidArguments() {
+        assertNotNull(AdbTestCommandParser.parse(command("alert", "description" to "Test", "route" to "tak")))
+        assertNotNull(AdbTestCommandParser.parse(command("cancel-alert", "uid" to "alert-id", "route" to "multicast")))
+        assertNull(AdbTestCommandParser.parse(command("alert", "description" to "Test")))
+        assertNull(AdbTestCommandParser.parse(command("cancel-alert", "uid" to "alert-id", "route" to "plugin")))
+    }
+
+    @Test fun serverRemovalRequiresExactValidatedTarget() {
+        assertNotNull(AdbTestCommandParser.parse(command("server-remove", "name" to "Ops",
+            "address" to "host.example", "port" to "8089")))
+        assertNull(AdbTestCommandParser.parse(command("server-remove", "name" to "Ops",
+            "address" to "https://host.example", "port" to "8089")))
+        assertNull(AdbTestCommandParser.parse(command("server-remove", "name" to "Ops",
+            "address" to "host.example", "port" to "65536")))
+        assertNull(AdbTestCommandParser.parse(command("server-remove", "name" to "Ops",
+            "address" to "host.example", "port" to "8089", "password" to "secret")))
+    }
+
+    @Test fun serverEnrollmentRequiresBoundedCredentialsAndRedactsCommand() {
+        val result = AdbTestCommandParser.parse(command("server-enroll", "name" to "Ops",
+            "address" to "host.example", "port" to "8089", "username" to "operator",
+            "password" to "example-secret"))
+        assertNotNull(result)
+        assertFalse(result.toString().contains("example-secret"))
+        assertNull(AdbTestCommandParser.parse(command("server-enroll", "name" to "Ops",
+            "address" to "host.example", "port" to "8089", "username" to "operator")))
+        assertNull(AdbTestCommandParser.parse(command("server-enroll", "name" to "Ops",
+            "address" to "host.example", "port" to "8089", "username" to "operator",
+            "password" to "x".repeat(129))))
+    }
+
+    @Test fun pointRequiresValidPairedCoordinatesAndType() {
+        assertNotNull(AdbTestCommandParser.parse(command("point-drop", "type" to "friendly",
+            "title" to "Test", "latitude" to "10", "longitude" to "-20", "route" to "tak")))
+        assertNotNull(AdbTestCommandParser.parse(command("point-drop", "type" to "friendly",
+            "title" to "Test", "route" to "multicast")))
+        assertNull(AdbTestCommandParser.parse(command("point-drop", "type" to "friendly",
+            "title" to "Test", "latitude" to "10", "route" to "tak")))
+        assertNull(AdbTestCommandParser.parse(command("point-drop", "type" to "friendly",
+            "title" to "Test", "latitude" to "NaN", "longitude" to "0", "route" to "tak")))
+        assertNull(AdbTestCommandParser.parse(command("point-drop", "type" to "other", "title" to "Test", "route" to "tak")))
+        assertNotNull(AdbTestCommandParser.parse(command("point-remove", "uid" to "x", "route" to "tak")))
+        assertNull(AdbTestCommandParser.parse(command("point-remove", "uid" to "x")))
+        assertNull(AdbTestCommandParser.parse(command("point-remove", "uid" to "x", "route" to "plugin")))
+    }
+}
