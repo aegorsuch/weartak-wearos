@@ -178,15 +178,19 @@ class TAKConnectServiceLifecycleTest {
         verify(exactly = 0) { receiver.close() }
         verify(exactly = 1) { WifiCotTcpReceiver.open(any(), network) }
 
-        companionConnected.value = true
-        verify(timeout = 5_000, exactly = 1) { receiver.close() }
         wifiNetwork.value = null
+        verify(timeout = 5_000, exactly = 1) { receiver.close() }
+        companionConnected.value = true
         companionConnected.value = false
         kotlinx.coroutines.delay(200)
         verify(exactly = 1) { WifiCotTcpReceiver.open(any(), network) }
 
         wifiNetwork.value = network
         verify(timeout = 5_000, exactly = 2) { WifiCotTcpReceiver.open(any(), network) }
+        companionConnected.value = true
+        verify(timeout = 5_000, exactly = 2) { receiver.close() }
+        companionConnected.value = false
+        verify(timeout = 5_000, exactly = 3) { WifiCotTcpReceiver.open(any(), network) }
     }
 
     @Test

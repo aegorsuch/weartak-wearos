@@ -4,14 +4,18 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 PIN="$ROOT/ci/plugin-sdk.json"
 CHECKSUM_ONLY=0
+CACHE_CHECK=0
 case "${1:-}" in
     "")
         ;;
     --checksum-only)
         CHECKSUM_ONLY=1
         ;;
+    --cache-check)
+        CACHE_CHECK=1
+        ;;
     *)
-        echo "Usage: $0 [--checksum-only]" >&2
+        echo "Usage: $0 [--checksum-only|--cache-check]" >&2
         exit 2
         ;;
 esac
@@ -39,6 +43,10 @@ if [ "$CHECKSUM_ONLY" -eq 0 ] && [ -f "$AAR" ]; then
         printf 'Verified plugin SDK (cached) %s + overlay %s: %s\n' "$COMMIT" "$OVERLAY_SHA" "$SHA"
         exit 0
     fi
+fi
+if [ "$CACHE_CHECK" -eq 1 ]; then
+    echo "Verified plugin SDK cache miss" >&2
+    exit 1
 fi
 for name in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do
     case "$name" in
