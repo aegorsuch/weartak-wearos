@@ -1,5 +1,7 @@
 import base64
+import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import re
@@ -41,6 +43,59 @@ class PluginSdkAuthTests(unittest.TestCase):
     def setUp(self):
         self.git_home = tempfile.TemporaryDirectory()
         self.addCleanup(self.git_home.cleanup)
+
+    def test_cache_check_accepts_only_matching_pinned_artifact(self):
+        shell = shutil.which("sh")
+        if shell is None or shutil.which("jq") is None:
+            self.skipTest("Shell and jq are required")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "ci").mkdir()
+            shutil.copy(ROOT / "ci" / "build_plugin_sdk.sh", root / "ci")
+            artifact = b"fixture-sdk"
+            pin = {
+                "repository": "https://example.invalid/sdk.git",
+                "commit": "a" * 40,
+                "tree": "b" * 40,
+                "release_sha256": {"linux": hashlib.sha256(artifact).hexdigest()},
+                "overlay": {
+                    "archive": "overlay.zip",
+                    "archive_sha256": "c" * 64,
+                    "inventory": "inventory",
+                    "source_sha256": "d" * 64,
+                },
+            }
+            (root / "ci" / "plugin-sdk.json").write_text(json.dumps(pin))
+            executable_dir = root / "bin"
+            executable_dir.mkdir()
+            uname = executable_dir / "uname"
+            uname.write_text("#!/bin/sh\nprintf 'Linux\\n'\n", newline="\n")
+            uname.chmod(0o755)
+            path = root / ".gradle" / "sdk" / ("a" * 12 + "-" + "d" * 12) / "build" / "outputs" / "aar" / "weartak-plugin-sdk-release.aar"
+
+            def check():
+                return subprocess.run(
+                    [shell, "-c", 'PATH="$(dirname "$0")/../bin:$PATH"; export PATH; . "$0" "$@"',
+                     str(root / "ci" / "build_plugin_sdk.sh"), "--cache-check"],
+                    capture_output=True, text=True,
+                )
+
+            self.assertNotEqual(0, check().returncode)
+            path.parent.mkdir(parents=True)
+            path.write_bytes(artifact)
+            result = check()
+            self.assertEqual(0, result.returncode, result.stderr)
+            pin["release_sha256"]["linux"] = "0" * 64
+            (root / "ci" / "plugin-sdk.json").write_text(json.dumps(pin))
+            self.assertNotEqual(0, check().returncode)
+            pin["release_sha256"]["linux"] = hashlib.sha256(artifact).hexdigest()
+            pin["overlay"]["source_sha256"] = "e" * 64
+            (root / "ci" / "plugin-sdk.json").write_text(json.dumps(pin))
+            self.assertNotEqual(0, check().returncode)
+            pin["overlay"]["source_sha256"] = "d" * 64
+            (root / "ci" / "plugin-sdk.json").write_text(json.dumps(pin))
+            path.write_bytes(b"tampered")
+            self.assertNotEqual(0, check().returncode)
 
     def test_linux_builder_scopes_auth_to_sdk_and_clears_it_before_build(self):
         helper = (ROOT / "ci" / "build_plugin_sdk.sh").read_text()
