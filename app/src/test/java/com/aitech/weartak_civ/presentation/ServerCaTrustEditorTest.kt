@@ -47,8 +47,12 @@ class ServerCaTrustEditorTest {
     private var address by mutableStateOf("127.0.0.1")
     private val ca = TakServerCaTrustTest.certificate()
     private val staged get() = File(compose.activity.getExternalFilesDir(null), "trust/ca.crt")
+    private val privateStaged get() = File(compose.activity.filesDir, "trust/ca.crt")
 
-    @After fun cleanup() { staged.delete() }
+    @After fun cleanup() {
+        staged.delete()
+        TakServerCaTrust.clearStagedCandidate(compose.activity.filesDir)
+    }
 
     private fun show(
         valid: Boolean = true,
@@ -91,6 +95,35 @@ class ServerCaTrustEditorTest {
         compose.runOnIdle { assertEquals(TakServerCaTrust.encode(ca), selected) }
         compose.onNodeWithText("Remove approved CA on save").performScrollTo().performClick()
         compose.runOnIdle { assertNull(selected) }
+    }
+
+    @Test fun privateStageTakesPrecedenceAndStillRequiresApproval() {
+        show(valid = false)
+        val externalCa = TakServerCaTrustTest.certificate(issuerName = "CN=External CA")
+        staged.parentFile.mkdirs()
+        staged.writeBytes(TakServerCaTrustTest.pem(externalCa))
+        TakServerCaTrust.stageCandidate(compose.activity.filesDir, TakServerCaTrustTest.pem(ca))
+        review()
+        assertNull(selected)
+        compose.onNodeWithText(TakServerCaTrust.fingerprint(ca)).performScrollTo()
+        compose.onNodeWithText("Approve this CA").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(TakServerCaTrust.encode(ca), selected) }
+    }
+
+    @Test fun invalidPrivateStageDoesNotReplaceValidCandidateAndClearRestoresExternalFallback() {
+        val privateDir = compose.activity.filesDir
+        val externalDir = requireNotNull(compose.activity.getExternalFilesDir(null))
+        val externalCa = TakServerCaTrustTest.certificate(issuerName = "CN=External CA")
+        staged.parentFile.mkdirs()
+        staged.writeBytes(TakServerCaTrustTest.pem(externalCa))
+        TakServerCaTrust.stageCandidate(privateDir, ca.encoded)
+        assertThrows(Exception::class.java) {
+            TakServerCaTrust.stageCandidate(privateDir, "invalid".toByteArray())
+        }
+        assertArrayEquals(ca.encoded, TakServerCaTrust.readCandidate(privateDir, externalDir).encoded)
+        TakServerCaTrust.clearStagedCandidate(privateDir)
+        assertFalse(privateStaged.exists())
+        assertArrayEquals(externalCa.encoded, TakServerCaTrust.readCandidate(privateDir, externalDir).encoded)
     }
 
     @Test fun cancelAndEndpointChangeDiscardReviewWithoutApproving() {

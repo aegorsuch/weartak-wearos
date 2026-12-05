@@ -19,6 +19,8 @@ internal object AdbTestCommandParser {
         "server-status" to (emptySet<String>() to emptySet()),
         "server-remove" to (setOf("name", "address", "port") to emptySet()),
         "server-enroll" to (setOf("name", "address", "port", "username", "password") to emptySet()),
+        "ca-stage" to (setOf("certificate") to emptySet()),
+        "ca-stage-clear" to (emptySet<String>() to emptySet()),
         "pli-status" to (emptySet<String>() to emptySet()),
         "pli" to (emptySet<String>() to setOf("route")),
         "chat" to (setOf("destination", "title", "message") to setOf("route")),
@@ -41,7 +43,7 @@ internal object AdbTestCommandParser {
             extras.get(key) as? String ?: return null
         }
         if (arguments.any { (key, value) ->
-                val max = if (key == "message") 512 else if (key == "description") 256 else 128
+                val max = if (key == "certificate") 87384 else if (key == "message") 512 else if (key == "description") 256 else 128
                 value.isBlank() || value.toByteArray(Charsets.UTF_8).size > max ||
                     value.any { it.isISOControl() }
             }) return null

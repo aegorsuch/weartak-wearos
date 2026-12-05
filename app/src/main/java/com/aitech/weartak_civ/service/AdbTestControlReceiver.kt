@@ -10,8 +10,10 @@ import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.CAT_MANUAL_ALERT
 import com.aitech.weartak_civ.cot.CotTestDispatch
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.data.takserver.TakServerCaTrust
 import com.aitech.weartak_civ.presentation.MainActivity
 import java.util.UUID
+import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,6 +120,21 @@ class AdbTestControlReceiver : BroadcastReceiver() {
             "status" -> Log.i(TAG, "request=$id result=status dispatch=${CotDispatchService.isRunning.get()} " +
                 "chat=${ChatService.isRunning.get()} endpoints=${repo.endpointConnected.value.map { it.name }.sorted()}")
             "pli-status" -> Log.i(TAG, "request=$id result=pli_status fix=${repo.snapshotPliLocation() != null}")
+            "ca-stage", "ca-stage-clear" -> {
+                val bytes = if (name == "ca-stage") Base64.getDecoder().decode(command.arguments.getValue("certificate")) else null
+                if (bytes != null) TakServerCaTrust.parse(bytes)
+                val test = CotTestDispatch(id, null, generation, deadline)
+                val applied = AdbTestControls.whileActive(context, test) {
+                    if (bytes != null) TakServerCaTrust.stageCandidate(context.filesDir, bytes)
+                    else TakServerCaTrust.clearStagedCandidate(context.filesDir)
+                    true
+                } ?: false
+                if (!applied) {
+                    Log.w(TAG, "request=$id rejected=disabled_or_expired")
+                    return
+                }
+                Log.i(TAG, "request=$id result=${if (bytes != null) "staged" else "cleared"}")
+            }
             "pli" -> if (!CotDispatchService.sendAdbTestPliIfRunning(CotTestDispatch(id, command.route, generation, deadline))) {
                 Log.w(TAG, "request=$id rejected=service_unavailable")
             }
@@ -229,7 +246,8 @@ class AdbTestControlReceiver : BroadcastReceiver() {
 
         internal fun isSupportedCommand(name: String): Boolean =
             name in setOf("status", "tak-endpoint-status", "server-status", "server-remove", "server-enroll",
-                "pli-status", "pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove")
+                "pli-status", "pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove",
+                "ca-stage", "ca-stage-clear")
 
         internal fun serverStatusResult(
             id: String,

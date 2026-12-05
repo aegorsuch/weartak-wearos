@@ -7,9 +7,11 @@ import android.os.SystemClock;
 import android.util.Log;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.io.Reader;
 import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.Base64;
 import java.util.Set;
 import java.util.UUID;
 import org.json.JSONObject;
@@ -76,6 +78,8 @@ public final class AdbTestControlLauncher {
             JSONObject credentials = readCredentials(new InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8));
             intent.putExtra("username", credentials.getString("username"));
             intent.putExtra("password", credentials.getString("password"));
+        } else if (command.equals("ca-stage")) {
+            intent.putExtra("certificate", Base64.getEncoder().encodeToString(readCertificate(System.in)));
         }
         Object manager = Class.forName("android.app.ActivityManager")
                 .getMethod("getService").invoke(null);
@@ -99,7 +103,16 @@ public final class AdbTestControlLauncher {
 
     static boolean isSupportedCommand(String command) {
         return Set.of("status", "tak-endpoint-status", "server-status", "pli-status", "pli", "chat",
-                "alert", "cancel-alert", "server-remove", "server-enroll", "point-drop", "point-remove").contains(command);
+                "alert", "cancel-alert", "server-remove", "server-enroll", "point-drop", "point-remove",
+                "ca-stage", "ca-stage-clear").contains(command);
+    }
+
+    static byte[] readCertificate(InputStream input) throws Exception {
+        byte[] bytes = input.readNBytes(64 * 1024 + 1);
+        if (bytes.length == 0 || bytes.length > 64 * 1024) {
+            throw new IllegalArgumentException("Invalid certificate size");
+        }
+        return bytes;
     }
 
     static JSONObject readCredentials(Reader reader) throws Exception {
@@ -155,6 +168,12 @@ public final class AdbTestControlLauncher {
             }
             if (command.equals("server-enroll") && !line.contains("result=saved")) {
                 throw new IllegalStateException("Server was not saved");
+            }
+            if (command.equals("ca-stage") && !line.contains("result=staged")) {
+                throw new IllegalStateException("Certificate was not staged");
+            }
+            if (command.equals("ca-stage-clear") && !line.contains("result=cleared")) {
+                throw new IllegalStateException("Staged certificate was not cleared");
             }
             return line;
         }

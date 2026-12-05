@@ -9,6 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.StringReader
+import java.io.ByteArrayInputStream
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -25,10 +26,21 @@ class AdbTestControlLauncherTest {
 
     @Test fun launcherAndReceiverAgreeOnAvailableCommands() {
         listOf("status", "tak-endpoint-status", "server-status", "server-remove", "pli-status",
-            "pli", "chat", "alert", "cancel-alert", "server-enroll", "point-drop", "point-remove",
+            "pli", "chat", "alert", "cancel-alert", "server-enroll", "point-drop", "point-remove", "ca-stage", "ca-stage-clear",
             "unknown").forEach { command ->
             assertEquals(command, AdbTestControlReceiver.isSupportedCommand(command),
                 AdbTestControlLauncher.isSupportedCommand(command))
+        }
+    }
+
+    @Test fun certificateInputIsBoundedAndBinarySafe() {
+        val bytes = byteArrayOf(0, -1, 42)
+        org.junit.Assert.assertArrayEquals(bytes, AdbTestControlLauncher.readCertificate(ByteArrayInputStream(bytes)))
+        assertThrows(IllegalArgumentException::class.java) {
+            AdbTestControlLauncher.readCertificate(ByteArrayInputStream(byteArrayOf()))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AdbTestControlLauncher.readCertificate(ByteArrayInputStream(ByteArray(65537)))
         }
     }
 

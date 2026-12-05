@@ -110,18 +110,33 @@ does not import a client identity or private key.
    administrator, and its SHA-256 fingerprint over a separate trusted channel.
    Bundles, PKCS#12 truststores, private keys, expired certificates and non-CA
    certificates are not supported. Maximum size: 64 KiB.
-2. With authorized ADB access to the watch, stage the public certificate in the
-   app's external files directory. For regular WearTAK:
+2. With authorized ADB access and ADB Test Controls explicitly enabled, stage
+   the public PEM certificate in app-private storage, avoiding external-file
+   access restrictions on managed watches. For regular WearTAK:
+
+   ```powershell
+   Get-Content -Raw -Encoding UTF8 .\server-ca.pem | adb -s WATCH_SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos ca-stage'
+   ```
+
+   WearTAK Dev uses `com.weartak.wearos.dev` in both package positions. The
+   command stages the CA only; review and approval below remain mandatory.
+   To remove this private candidate without altering approved trust:
+
+   ```powershell
+   adb -s WATCH_SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos ca-stage-clear'
+   ```
+
+   Alternatively, stage the certificate in the app's external files directory:
 
    ```powershell
    adb -s WATCH_SERIAL shell mkdir -p /sdcard/Android/data/com.weartak.wearos/files/trust
    adb -s WATCH_SERIAL push .\server-ca.pem /sdcard/Android/data/com.weartak.wearos/files/trust/ca.crt
    ```
 
-   WearTAK Dev uses `com.weartak.wearos.dev` instead. ADB must already be
-   authorized; Knox policy may prohibit ADB or external app-file access. Such
-   devices need an administrator-approved staging mechanism. No file-picker,
-   Companion protocol change or automatic download/trust is required.
+   WearTAK Dev uses `com.weartak.wearos.dev` instead. A private candidate
+   takes precedence until cleared. ADB must already be authorized; policy may
+   prohibit ADB. No file-picker, Companion protocol change or automatic
+   download/trust is required.
 3. Open **New Server** or **Edit Server**, enter the actual server address and
    streaming port, then open **Advanced > Review staged CA**. Read the subject, expiration,
    endpoint and full SHA-256 fingerprint. Compare every fingerprint byte with
