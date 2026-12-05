@@ -29,9 +29,11 @@ and process listings may expose them.
 ```powershell
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev status'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-status'
+Get-Content -Raw -Encoding UTF8 .\server-ca.pem | adb -s SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev ca-stage'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev ca-stage-clear'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-remove name=Ops address=tak.example.invalid port=8089'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=RECIPIENT_UID title=CALLSIGN message=TEST route=tak'
-adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat "destination=All Chat Rooms" "title=All Chat Rooms" message=TEST route=multicast'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=All\ Chat\ Rooms title=All\ Chat\ Rooms message=TEST route=multicast'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev pli-status'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev pli route=multicast'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev alert description=TEST route=multicast'
@@ -65,6 +67,13 @@ replayed after controls are disabled or the app restarts.
 whether server settings are locked or managed. It never outputs server names, addresses,
 credentials, or certificates. Connection state reflects current app readiness,
 not proof that a remote server received a message.
+`ca-stage` reads one public PEM CA from standard input, validates it and stages
+it in app-private storage for the existing on-watch review. It does not approve
+or activate trust. Confirm the full fingerprint and approve it on the watch.
+App-private staging takes precedence over the external `trust/ca.crt` file;
+`ca-stage-clear` removes only the private candidate, restoring external-file
+review. Neither command changes an approved server CA. Both require enabled
+ADB Test Controls and an authenticated shell sender.
 `server-remove` requires the existing server's name, host, and port to match.
 It respects managed settings and removes that server's associated approved CA.
 Its success means the change was saved and any running TAK service refreshed.

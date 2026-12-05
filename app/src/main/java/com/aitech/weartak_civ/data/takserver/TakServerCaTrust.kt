@@ -9,6 +9,7 @@ import java.security.cert.CertificateFactory
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.Base64
+import android.util.AtomicFile
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManagerFactory
@@ -22,6 +23,38 @@ object TakServerCaTrust {
 
     /** Review was requested without a staged file; distinct from an invalid staged file. */
     class NoStagedCaException(cause: Throwable) : IllegalStateException("No CA file staged at trust/ca.crt", cause)
+
+    fun readCandidate(privateDirectory: File, externalDirectory: File?): X509Certificate {
+        val file = File(privateDirectory, "trust/ca.crt")
+        if (file.exists() || File(file.path + ".bak").exists()) {
+            return AtomicFile(file).openRead().use { parse(it.readNBytes(MAX_BYTES + 1)) }
+        }
+        return readCandidate(requireNotNull(externalDirectory) { "External files directory unavailable" })
+    }
+
+    fun stageCandidate(privateDirectory: File, bytes: ByteArray) {
+        parse(bytes)
+        val file = File(privateDirectory, "trust/ca.crt")
+        val parent = requireNotNull(file.parentFile)
+        check(parent.isDirectory || parent.mkdirs()) { "Cannot create CA staging directory" }
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            stream.write(bytes)
+            atomic.finishWrite(stream)
+        } catch (error: Exception) {
+            atomic.failWrite(stream)
+            throw error
+        }
+    }
+
+    fun clearStagedCandidate(privateDirectory: File) {
+        val file = File(privateDirectory, "trust/ca.crt")
+        AtomicFile(file).delete()
+        check(listOf(file, File(file.path + ".bak"), File(file.path + ".new")).none { it.exists() }) {
+            "Cannot clear staged CA"
+        }
+    }
 
     fun readCandidate(directory: File): X509Certificate {
         val file = File(directory, "trust/ca.crt")

@@ -104,11 +104,7 @@ internal fun ServerCaTrustEditor(
         scope.launch {
             try {
                 val read = withContext(Dispatchers.IO) {
-                    val directory = requireNotNull(context.getExternalFilesDir(null)) {
-                        "External files directory unavailable"
-                    }
-                    Log.i("ServerCaTrust", "CA import directory: ${StagedFileAccess.describeDirectory(directory)}, trust/ca.crt")
-                    TakServerCaTrust.readCandidate(directory)
+                    TakServerCaTrust.readCandidate(context.filesDir, context.getExternalFilesDir(null))
                 }
                 if (currentEndpoint.value === endpoint) candidate = read
             } catch (e: CancellationException) {

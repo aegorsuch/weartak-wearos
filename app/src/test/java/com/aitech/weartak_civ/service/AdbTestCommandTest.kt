@@ -51,6 +51,14 @@ class AdbTestCommandTest {
         assertNull(AdbTestCommandParser.parse(command("pli", "route" to "unknown")))
     }
 
+    @Test fun caStagingRequiresOnlyBoundedCertificate() {
+        assertNotNull(AdbTestCommandParser.parse(command("ca-stage", "certificate" to "YQ==")))
+        assertNull(AdbTestCommandParser.parse(command("ca-stage")))
+        assertNull(AdbTestCommandParser.parse(command("ca-stage", "certificate" to "x".repeat(87385))))
+        assertNull(AdbTestCommandParser.parse(command("ca-stage-clear", "certificate" to "YQ==")))
+        assertNotNull(AdbTestCommandParser.parse(command("ca-stage-clear")))
+    }
+
     @Test fun alertCommandsRequireExplicitRouteAndValidArguments() {
         assertNotNull(AdbTestCommandParser.parse(command("alert", "description" to "Test", "route" to "tak")))
         assertNotNull(AdbTestCommandParser.parse(command("cancel-alert", "uid" to "alert-id", "route" to "multicast")))
