@@ -405,17 +405,15 @@ class TAKConnectService: Service() {
             collectCotTcpReceivers(combine(
                 NetworkManager.getInstance().wifiNetwork,
                 NetworkManager.getInstance().wifiLinkProperties,
-                dataRepository.getEnableTakEndpoint,
                 dataRepository.watchTransportSuppressed
-            ) { network, links, enabled, suppressed ->
-                CotTcpConfig(network, enabled, suppressed, links)
+            ) { network, links, suppressed ->
+                CotTcpConfig(network, suppressed, links)
             })
         }
     }
 
     internal data class CotTcpConfig(
         val network: Network?,
-        val enabled: Boolean,
         val watchTransportSuppressed: Boolean,
         val linkProperties: android.net.LinkProperties? = null
     )
@@ -429,7 +427,7 @@ class TAKConnectService: Service() {
     ) {
         configurations.distinctUntilChanged().collectLatest { cfg ->
             val network = cfg.network
-            if (network == null || !cfg.enabled || cfg.watchTransportSuppressed) return@collectLatest
+            if (network == null || cfg.watchTransportSuppressed) return@collectLatest
             while (currentCoroutineContext().isActive) {
                 try {
                     withContext(Dispatchers.IO) {

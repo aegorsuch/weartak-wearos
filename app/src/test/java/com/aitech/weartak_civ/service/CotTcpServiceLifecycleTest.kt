@@ -37,13 +37,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Config(sdk = [34], application = Application::class)
 class CotTcpServiceLifecycleTest {
     @Test
-    fun receiverRunsOnlyOnEnabledUnsuppressedWifiAndClosesOnChangesAndShutdown() = runBlocking {
+    fun receiverRunsOnlyOnUnsuppressedWifiAndClosesOnChangesAndShutdown() = runBlocking {
         val service = TAKConnectService()
         val configs = Channel<TAKConnectService.CotTcpConfig>(Channel.UNLIMITED)
         val opened = Channel<Pair<Network, BlockingReceiver>>(Channel.UNLIMITED)
         val network = mockk<Network>(name = "wifi")
         val otherNetwork = mockk<Network>(name = "other-wifi")
-        val enabled = TAKConnectService.CotTcpConfig(network, true, false)
+        val enabled = TAKConnectService.CotTcpConfig(network, false)
         val collector = launch {
             service.collectCotTcpReceivers(configs.receiveAsFlow(), openReceiver = { selected ->
                 BlockingReceiver().also { opened.trySend(selected to it).getOrThrow() }
@@ -52,7 +52,6 @@ class CotTcpServiceLifecycleTest {
 
         try {
             configs.send(enabled.copy(network = null))
-            configs.send(enabled.copy(enabled = false))
             configs.send(enabled.copy(watchTransportSuppressed = true))
             yield()
             assertTrue(opened.tryReceive().isFailure)

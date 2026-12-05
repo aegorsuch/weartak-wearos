@@ -2,8 +2,10 @@ package com.aitech.weartak_civ.service
 
 import android.app.Application
 import android.net.Network
+import android.net.LinkProperties
 import android.os.Looper
 import org.robolectric.Shadows.shadowOf
+import com.aitech.weartak_civ.WifiCotTcpReceiver
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.data.model.TakChannelStatus
 import com.aitech.weartak_civ.data.takserver.TakConnectionFailure
@@ -74,6 +76,8 @@ class TAKConnectServiceLifecycleTest {
     private val companionConnected = MutableStateFlow(false)
     private val companionGraceActive = MutableStateFlow(false)
     private val takEnabled = MutableStateFlow(true)
+    private val wifiNetwork = MutableStateFlow<Network?>(null)
+    private val wifiLinkProperties = MutableStateFlow<LinkProperties?>(null)
     private val worn = MutableStateFlow<Boolean?>(null)
     private val charging = MutableStateFlow(false)
     private val dock = MutableStateFlow(BatteryPowerObserver.DockType.NONE)
@@ -119,7 +123,8 @@ class TAKConnectServiceLifecycleTest {
         every { repository.takChannels } returns MutableStateFlow(emptyList())
         every { repository.networkSettingsLocked } returns flowOf(false)
         val networkManager = mockk<NetworkManager>(relaxed = true)
-        every { networkManager.wifiNetwork } returns MutableStateFlow<Network?>(null)
+        every { networkManager.wifiNetwork } returns wifiNetwork
+        every { networkManager.wifiLinkProperties } returns wifiLinkProperties
         mockkObject(NetworkManager.Companion)
         every { NetworkManager.getInstance() } returns networkManager
         previousStopping = TAKConnectService.serviceStopping
@@ -140,6 +145,36 @@ class TAKConnectServiceLifecycleTest {
         TAKConnectService.isRunning.set(previousRunning)
         TAKConnectService.takEndpointEnabled = true
         unmockkAll()
+    }
+
+    @Test
+    fun tcpListenerIgnoresTakServerToggleButHonorsWifiAndCompanionSuppression() = runBlocking {
+        val network = mockk<Network>(name = "wifi")
+        val receiver = mockk<WifiCotTcpReceiver>(relaxed = true)
+        mockkObject(WifiCotTcpReceiver.Companion)
+        every { WifiCotTcpReceiver.open(any(), network) } returns receiver
+        coEvery { receiver.receive(any(), any()) } coAnswers { awaitCancellation() }
+        takEnabled.value = false
+        wifiNetwork.value = network
+        createService()
+        verify(timeout = 5_000, exactly = 1) { WifiCotTcpReceiver.open(any(), network) }
+
+        takEnabled.value = true
+        kotlinx.coroutines.delay(200)
+        takEnabled.value = false
+        kotlinx.coroutines.delay(200)
+        verify(exactly = 0) { receiver.close() }
+        verify(exactly = 1) { WifiCotTcpReceiver.open(any(), network) }
+
+        companionConnected.value = true
+        verify(timeout = 5_000, exactly = 1) { receiver.close() }
+        wifiNetwork.value = null
+        companionConnected.value = false
+        kotlinx.coroutines.delay(200)
+        verify(exactly = 1) { WifiCotTcpReceiver.open(any(), network) }
+
+        wifiNetwork.value = network
+        verify(timeout = 5_000, exactly = 2) { WifiCotTcpReceiver.open(any(), network) }
     }
 
     @Test

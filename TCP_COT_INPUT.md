@@ -5,18 +5,19 @@ ATAK's default TCP input port. Connect to the watch's selected Wi-Fi IPv4
 address and send UTF-8 XML events terminated by `</event>`. Events may span
 socket reads or arrive consecutively without newlines.
 
-The listener runs while TAK networking is enabled and local Wi-Fi is
-available. It binds the selected Wi-Fi IPv4 address, not a wildcard address,
-and accepts only remote IPv4 peers on that Wi-Fi link. It does not listen
-on cellular, VPN, or other local addresses. Wi-Fi network/link changes,
-TAK networking disablement, Companion handoff, and service shutdown close
-the existing listener and connections.
+The listener runs when local Wi-Fi is available and direct watch transports
+are not suppressed by Companion handoff, even if TAK Servers is disabled.
+It binds the selected Wi-Fi IPv4 address, not a wildcard address, and accepts
+only remote IPv4 peers on that Wi-Fi link. It does not listen on cellular,
+VPN, or other local addresses. Wi-Fi network/link changes, Companion handoff,
+and service shutdown close the existing listener and connections.
 
 ## Trust and command replies
 
-**TCP input is unauthenticated. When Commands is enabled, reachable peers
-can change watch settings using supported commands under the existing
-Commands policy. Use only trusted local networks.**
+**TCP input is unauthenticated, including when TAK Servers is disabled.
+When Commands is enabled, reachable peers can change watch settings using
+supported commands under the existing Commands policy. Use only trusted
+local networks.**
 
 Existing command enablement, managed-setting locks, message freshness, and
 replay protections remain in effect. Command replies are written only to
