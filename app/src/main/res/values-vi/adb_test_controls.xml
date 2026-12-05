@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adb_test_controls">Điều khiển kiểm thử ADB</string>
+    <string name="adb_test_controls_description">Cho phép lệnh kiểm thử ADB shell khi được bật</string>
+    <string name="adb_test_controls_failed">Không thể thay đổi điều khiển kiểm thử ADB</string>
+</resources>

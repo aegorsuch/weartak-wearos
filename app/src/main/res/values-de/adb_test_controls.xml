@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adb_test_controls">ADB-Teststeuerung</string>
+    <string name="adb_test_controls_description">ADB-Shell-Testbefehle zulassen, solange aktiviert</string>
+    <string name="adb_test_controls_failed">ADB-Teststeuerung konnte nicht geändert werden</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="adb_test_controls">عناصر تحكم اختبار ADB</string>
+    <string name="adb_test_controls_description">السماح بأوامر اختبار ADB shell عند التفعيل</string>
+    <string name="adb_test_controls_failed">تعذر تغيير عناصر تحكم اختبار ADB</string>
+</resources>
