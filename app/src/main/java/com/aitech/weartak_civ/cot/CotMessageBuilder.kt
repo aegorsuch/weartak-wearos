@@ -42,7 +42,9 @@ object CotMessageBuilder {
         val status = CotDetailBuilder.status(snapshot.systemData.batteryPercent, readiness = true)
 
         val point = listOf(
-            "lat" to "%.6f".format(lat), "lon" to "%.6f".format(lon), "hae" to "%.1f".format(hae),
+            "lat" to String.format(Locale.US, "%.6f", lat),
+            "lon" to String.format(Locale.US, "%.6f", lon),
+            "hae" to String.format(Locale.US, "%.1f", hae),
             "ce" to ce, "le" to le,
         )
         val detail =
@@ -271,7 +273,7 @@ object CotMessageBuilder {
     }
 
     private fun batdokDetail(physio: DataRepository.PhysioData, time: CotEventTime, heartRate: String, skinTemp: String): String {
-        val celsius = String.format("%.1f", convertFarenheitToCelsius(physio.skinTempF)).removeSuffix(".0")
+        val celsius = String.format(Locale.US, "%.1f", convertFarenheitToCelsius(physio.skinTempF)).removeSuffix(".0")
         return when {
             physio.heartRateBpm == -1 && physio.skinTempF == -1f -> ""
             physio.heartRateBpm == -1 -> "<_atmist_ age=\"${physio.ageYears}\" timeOfIncident=\"${time.startCot}\"><vitalSign index=\"0\" timestamp=\"${time.startCot}\">(Temp,$skinTemp (F) $celsius (C),${time.time})</vitalSign></_atmist_>"
@@ -284,7 +286,7 @@ object CotMessageBuilder {
 
     private fun rectifiedNumber(value: Number?, format: String, negIsInvalid: Boolean = true, zeroIsInvalid: Boolean = true): String {
         if (value == null || negIsInvalid && value.toDouble() < 0 || zeroIsInvalid && value.toDouble() == 0.0) return "N/A"
-        val formatted = String.format(format, value.toDouble())
+        val formatted = String.format(Locale.US, format, value.toDouble())
         return when {
             format.endsWith("1f") && formatted.endsWith(".0") -> formatted.removeSuffix(".0")
             format.endsWith("2f") && formatted.endsWith(".00") -> formatted.removeSuffix(".00")
