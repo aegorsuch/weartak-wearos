@@ -14,21 +14,32 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.wear.compose.material.Icon
 import com.aitech.weartak_civ.R
 
 private val settingsShortcutPages = setOf(
-    "environmental_alerts", "physiological_alerts", "reporting_strategy", "takwerx_market"
+    "environmental_alerts", "physiological_alerts", "reporting_strategy", "takwerx_market", "plugins"
 )
 
+private fun isHostedPluginMainUiRoute(route: String): Boolean {
+    val encodedPluginId = route.takeIf { it.startsWith("plugin_main_ui/") }
+        ?.removePrefix("plugin_main_ui/")
+        ?: return false
+    val pluginId = android.net.Uri.decode(encodedPluginId)
+    return encodedPluginId.isNotBlank() &&
+        '/' !in pluginId && '?' !in pluginId && '#' !in pluginId
+}
+
 internal fun settingsShortcutIntent(context: Context, route: String): Intent {
-    require(route in settingsShortcutPages)
+    require(route in settingsShortcutPages || isHostedPluginMainUiRoute(route))
     return Intent(context, WearTAKSettingsActivity::class.java)
         .putExtra(WearTAKSettingsActivity.EXTRA_OPEN_SETTINGS_PAGE, route)
 }
 
 internal fun settingsShortcutRoute(intent: Intent): String? =
-    intent.getStringExtra(WearTAKSettingsActivity.EXTRA_OPEN_SETTINGS_PAGE)?.takeIf { it in settingsShortcutPages }
+    intent.getStringExtra(WearTAKSettingsActivity.EXTRA_OPEN_SETTINGS_PAGE)
+        ?.takeIf { it in settingsShortcutPages || isHostedPluginMainUiRoute(it) }
 
 internal fun openMarketUpdates(context: Context, onReviewed: () -> Unit) {
     context.startActivity(settingsShortcutIntent(context, "takwerx_market"))
@@ -76,14 +87,19 @@ private fun localizedPreferenceEntries(context: Context, entries: List<Pair<Stri
 }
 
 @Composable
-internal fun ReportingRateLocationIcon(enabled: Boolean, modifier: Modifier = Modifier) {
+internal fun ReportingRateLocationIcon(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    targetSize: Dp = 48.dp,
+    iconSize: Dp = 20.dp,
+) {
     val context = LocalContext.current
     val label = stringResource(R.string.open_reporting_rate)
-    Box(modifier.size(48.dp).clickable(onClickLabel = label, role = Role.Button) {
+    Box(modifier.size(targetSize).clickable(onClickLabel = label, role = Role.Button) {
         context.startActivity(settingsShortcutIntent(context, "reporting_strategy"))
     }, contentAlignment = Alignment.Center) {
         Icon(painterResource(if (enabled) R.drawable.location_on else R.drawable.location_off),
-            contentDescription = label, modifier = Modifier.size(20.dp),
+            contentDescription = label, modifier = Modifier.size(iconSize),
             tint = if (enabled) Color.White else Color.DarkGray)
     }
 }

@@ -80,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -149,6 +150,7 @@ import com.aitech.weartak_civ.data.takserver.TakServerEndpointIdentity
 import com.aitech.weartak_civ.data.takserver.TakServerManagedReconciler
 import com.aitech.weartak_civ.events.MessageEvent
 import com.aitech.weartak_civ.events.MessageEvent.Companion.CALLSIGN_TEAM_ROLE_CHANGED
+import com.aitech.weartak_civ.integration.plugin.PluginViewModel
 import com.aitech.weartak_civ.events.MessageEvent.Companion.CUSTOM_DEVELOPER_CONFIG_JSON_CHANGED
 import com.aitech.weartak_civ.events.MessageEvent.Companion.HR_ALERT_THRESHOLDS_CHANGED
 import com.aitech.weartak_civ.events.MessageEvent.Companion.LOCALIZATION_BEACONS_CHANGED
@@ -2491,6 +2493,10 @@ fun MainScreen(
 
     // Get the repo for gunshots
     val context = LocalContext.current
+    val app = context.applicationContext as WearTakApplication
+    val installedPlugins by app.pluginRepository.plugins.collectAsStateWithLifecycle()
+    val pluginViewModel: PluginViewModel = viewModel()
+    val coroutineScope = rememberCoroutineScope()
     val gunshotDetectionRepo = remember(context.applicationContext) {
         try {
             (context.applicationContext as WearTakApplication).gunshotDetectionRepo
@@ -2527,6 +2533,7 @@ fun MainScreen(
     val physioEnabled by settingsVm.savedEnablePhysiologicalServices.collectAsStateWithLifecycle()
     val physioAlertsEnabled by settingsVm.savedEnablePhysiologicalAlerts.collectAsStateWithLifecycle()
     val physioAlerts by dataRepository.physioAndAutoGenAlertList.collectAsStateWithLifecycle()
+    val topMetricKey by settingsVm.savedSelectedPhysioMetric.collectAsState()
     val physioState = physioAlerts.alertChipState(physioEnabled && physioAlertsEnabled)
     val physioAlert = if (physioEnabled && physioAlertsEnabled &&
         physioAlerts.any { it.alertState == DataRepository.AlertState.ALERT }) alertText(physioAlerts) else null
@@ -2537,6 +2544,12 @@ fun MainScreen(
     }
     LaunchedEffect(activeItem, hasUnreadBloodhounds) {
         requestBloodhoundComplicationUpdate(context)
+    }
+    LaunchedEffect(hasUnreadMessages) {
+        requestChatComplicationUpdate(context)
+    }
+    LaunchedEffect(physioState, physioAlert, topMetricKey) {
+        requestPhysioStatusAndAlertingComplicationUpdate(context)
     }
 
     WearTAKCIVTheme {
@@ -2579,88 +2592,80 @@ fun MainScreen(
                     .padding(5.dp)
                     .unswipeable()
             ) {
-                OrientationAware()
-                val topMetricKey by settingsVm.savedSelectedPhysioMetric.collectAsState()
-                HomeDashboardColumn {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(if (com.aitech.weartak_civ.data.TopDisplayMetric.fromKey(topMetricKey).physiological) 1f else 1.5f)
-                            .padding(vertical = 0.dp)
-                    ) {
-                        requestPhysioStatusAndAlertingComplicationUpdate(context)
-                        HeartRate(context, settingsVm, physioState, physioAlert, warnings, onReviewWarnings)
-                    }
-//                    Spacer(
-//                        modifier = Modifier.height(10.dp)
-//                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-//                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        SOSButton(context, isAlerting)
-                        Spacer(
-                            modifier = Modifier.width(10.dp)
-                        )
-                        MarkerDropButton(dataRepository = dataRepository, context = context)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        requestChatComplicationUpdate(context)
-                        FilledIconButton(
-                            onClick = { context.startActivity(Intent(context, ChatActivity::class.java))
-                            },
-                            modifier = Modifier.size(45.dp),
-                            colors = IconButtonColors(
-                                containerColor = Color.DarkGray,
-                                contentColor = Color.Unspecified,
-                                disabledContentColor = Color.Gray,
-                                disabledContainerColor = Color.Black
-                            ),
+                val (homeLayout) = rememberHomeLayout()
+                if (homeLayout == HomeLayout.CLASSIC) {
+                    OrientationAware()
+                    HomeDashboardColumn {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .weight(if (com.aitech.weartak_civ.data.TopDisplayMetric.fromKey(topMetricKey).physiological) 1f else 1.5f)
+                                .padding(vertical = 0.dp)
                         ) {
-                            if (hasUnreadMessages) {
-                                requestChatComplicationUpdate(context)
+                            HeartRate(context, settingsVm, physioState, physioAlert, warnings, onReviewWarnings)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            SOSButton(context, isAlerting)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            MarkerDropButton(dataRepository = dataRepository, context = context)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 5.dp),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            FilledIconButton(
+                                onClick = { context.startActivity(Intent(context, ChatActivity::class.java)) },
+                                modifier = Modifier.size(45.dp),
+                                colors = IconButtonColors(
+                                    containerColor = Color.DarkGray,
+                                    contentColor = Color.Unspecified,
+                                    disabledContentColor = Color.Gray,
+                                    disabledContainerColor = Color.Black
+                                ),
+                            ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.chat_newmessage),
+                                    painter = painterResource(if (hasUnreadMessages) R.drawable.chat_newmessage else R.drawable.chat_nomessage),
                                     contentDescription = "Favorite icon",
                                     tint = Color.Unspecified,
                                     modifier = Modifier.size(25.dp),
                                 )
-                            } else {
-                                requestChatComplicationUpdate(context)
-                                Icon(
-                                    painter = painterResource(R.drawable.chat_nomessage),
-                                    contentDescription = "Favorite icon",
-                                    tint = Color.Unspecified,
-                                    modifier = Modifier.size(25.dp),
-                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Callsign(context, callsignState)
                         }
-                        }
-                        Spacer(
-                            modifier = Modifier.width(10.dp)
-                        )
-                        Callsign(context, callsignState)
+                        HomeNavigationRow(activeItem, northBearing, hasUnreadBloodhounds,
+                            onBloodhound = { context.startActivity(Intent(context, BloodhoundActivity::class.java)) },
+                            onMap = { context.startActivity(Intent(context, MapActivity::class.java)) },
+                            modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
-                    HomeNavigationRow(activeItem, northBearing, hasUnreadBloodhounds,
-                        onBloodhound = { context.startActivity(Intent(context, BloodhoundActivity::class.java)) },
-                        onMap = { context.startActivity(Intent(context, MapActivity::class.java)) },
-                        modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp))
-                    Spacer(modifier = Modifier.height(4.dp))
+                    TroubleshootingIcons(sitxVm, settingsVm)
+                    TimeWithSecondsAware(context)
+                } else {
+                    HomeShortcutGrid(
+                        warnings = warnings,
+                        onReviewWarnings = onReviewWarnings,
+                        metricTitle = selectedMetricTitleFromKey(topMetricKey),
+                        metricValue = selectedMetricValueFromKey(topMetricKey),
+                        metricIcon = selectedMetricIconFromKey(topMetricKey),
+                        onStatusClick = openPhysio,
+                        hasUnreadMessages = hasUnreadMessages,
+                        isAlerting = isAlerting == true,
+                        hasUnreadBloodhounds = hasUnreadBloodhounds,
+                        installedPlugins = installedPlugins,
+                        onOpenPlugin = { plugin ->
+                            coroutineScope.launch {
+                                openInstalledHomeShortcut(context, plugin, pluginViewModel)
+                            }
+                        },
+                        devStatusBar = { TroubleshootingIcons(sitxVm, settingsVm, compact = true) },
+                        callsign = callsignState,
+                        activeBloodhound = activeItem,
+                        northBearing = northBearing,
+                    )
                 }
-                TroubleshootingIcons(sitxVm, settingsVm)
-
-                TimeWithSecondsAware(context)
-
             }
         }
         }
@@ -2760,7 +2765,6 @@ fun displayServerDialogs(
     Log.d(TAG, "Exiting displayServerDialogs: isNetworkConnected=$isNetworkConnected, loadingDialog=$loadingDialog, shouldShowLoadingDialog=${shouldShowLoadingDialog.value}, shouldShowConfirmDialog=${shouldShowConfirmDialog.value}, isServerConnected=${isServerConnected.value}")
 }
 
-@Composable
 fun alertChipColors(state: Utils.AlertChipState): Color = when (state) {
     Utils.AlertChipState.Emergency ->
         Color.Red
@@ -3072,8 +3076,8 @@ fun chatComplicationString() {
 }
 
 @Composable
-fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewModel) {
-    val iconSizeSmall= 20.dp
+fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewModel, compact: Boolean = false) {
+    val iconSizeSmall = if (compact) 16.dp else 20.dp
     val context = LocalContext.current
     val openNetworkPreferences = {
         context.startActivity(
@@ -3088,7 +3092,7 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(70.dp),
+            .height(if (compact) 40.dp else 70.dp),
             contentAlignment = Alignment.TopCenter
     ) {
         val locationCheckedLive by settingsVm.savedEnableLocationService.collectAsState()
@@ -3154,12 +3158,12 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
         HomeConnectionIcon(
             status = selectedStatus,
             modifier = Modifier
-                .align(Alignment.CenterStart)
+                .align(if (compact) Alignment.Center else Alignment.CenterStart)
                 .offset(
-                    x = (40).dp, // Adjust this value based on the curve
-                    y = (-10).dp // Adjust this value based on the curve
+                    x = if (compact) (-10).dp else 40.dp,
+                    y = if (compact) 8.dp else (-10).dp
                 )
-                .size(25.dp) // Adjust icon size as needed
+                .size(if (compact) 16.dp else 25.dp)
                 .clickable(onClick = openNetworkPreferences)
         )
         //Log.d(TAG, "AnyTakServerConnected = $anyTakServerConnected; AnyTakServerConnecting = $anyTakServerConnecting")
@@ -3184,9 +3188,9 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
             painter = wirelessConnPainter,
             contentDescription = stringResource(R.string.network_preferences),
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = 15.dp, y = 10.dp)
-                .size(25.dp)
+                .align(if (compact) Alignment.Center else Alignment.CenterStart)
+                .offset(x = if (compact) (-30).dp else 15.dp, y = if (compact) 8.dp else 10.dp)
+                .size(if (compact) 16.dp else 25.dp)
                 .clickable(onClick = openNetworkPreferences),
             tint = if (isConnected == true) Color.White else Color.Unspecified
         )
@@ -3208,11 +3212,13 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
         // Icon on the top right curve
         ReportingRateLocationIcon(
             enabled = locationCheckedLive == true,
+            targetSize = if (compact) 20.dp else 48.dp,
+            iconSize = if (compact) 16.dp else 20.dp,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
+                .align(if (compact) Alignment.Center else Alignment.CenterEnd)
                 .offset(
-                    x = (-26).dp,
-                    y = (-10).dp
+                    x = if (compact) 10.dp else (-26).dp,
+                    y = if (compact) 8.dp else (-10).dp
                 ),
         )
 
@@ -3231,10 +3237,10 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
             contentDescription = "Bottom Right Icon",
             tint = if (battery!! <= 20) Color.Red else Color.White,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
+                .align(if (compact) Alignment.Center else Alignment.CenterEnd)
                 .offset(
-                    x = (-15).dp, // Adjust this value
-                    y = (10).dp // Adjust this value
+                    x = if (compact) 30.dp else (-15).dp,
+                    y = if (compact) 8.dp else 10.dp
                 )
                 .size(iconSizeSmall)
 
@@ -3385,7 +3391,9 @@ internal fun BloodhoundButton(
     northBearing: Double?,
     hasUnreadBloodhound: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    interactive: Boolean = true,
 ) {
     val properNorthBearing = Utils.normalize0to360(0.0 - (northBearing ?: 0.0))
     val needleOrientation = activeItem?.orientation ?: properNorthBearing
@@ -3394,26 +3402,28 @@ internal fun BloodhoundButton(
         activeItem?.distance, currentUnitPrefs(), separator = ""
     )
     val openDescription = stringResource(R.string.home_open_bloodhound)
+    if (compact) {
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            BloodhoundNeedle(activeItem != null, needleOrientation.toFloat(), hasUnreadBloodhound, 24.dp)
+            if (activeItem != null) {
+                Text(activeTarget, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(activeDistanceText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
     Row(
         modifier = modifier.heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = openDescription },
+            .then(if (interactive) Modifier.clickable(onClick = onClick)
+                .semantics { contentDescription = openDescription } else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.padding(start = 20.dp).size(32.dp)) {
-            Image(
-                painter = painterResource(if (activeItem != null) R.drawable.compass_1 else R.drawable.compass_needle),
-                contentDescription = stringResource(R.string.compass),
-                modifier = Modifier.align(Alignment.Center).size(28.dp)
-                    .graphicsLayer { rotationZ = needleOrientation.toFloat() }
-            )
-            if (hasUnreadBloodhound) {
-                Image(
-                    painter = painterResource(R.drawable.new_item_indicator),
-                    contentDescription = stringResource(R.string.home_unread_bloodhound),
-                    modifier = Modifier.align(Alignment.TopStart).size(8.dp)
-                )
-            }
+        Box(Modifier.padding(start = 20.dp).size(32.dp), contentAlignment = Alignment.Center) {
+            BloodhoundNeedle(activeItem != null, needleOrientation.toFloat(), hasUnreadBloodhound, 28.dp)
         }
         Column (
             modifier = Modifier.weight(1f).padding(start = 4.dp)
@@ -3451,6 +3461,25 @@ internal fun BloodhoundButton(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+        }
+
+    }
+}
+
+@Composable
+private fun BloodhoundNeedle(active: Boolean, orientation: Float, unread: Boolean, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Image(
+            painter = painterResource(if (active) R.drawable.compass_1 else R.drawable.compass_needle),
+            contentDescription = stringResource(R.string.compass),
+            modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = orientation },
+        )
+        if (unread) {
+            Image(
+                painter = painterResource(R.drawable.new_item_indicator),
+                contentDescription = stringResource(R.string.home_unread_bloodhound),
+                modifier = Modifier.align(Alignment.TopStart).size(8.dp),
+            )
         }
     }
 }
