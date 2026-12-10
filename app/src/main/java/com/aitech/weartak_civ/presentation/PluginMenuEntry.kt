@@ -41,7 +41,7 @@ internal fun BuiltInPluginToggleChip(
     kind: BuiltInPlugin,
     phoneManagedSettings: Boolean,
     title: String,
-    label: String,
+    label: String?,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     onClick: () -> Unit
@@ -51,7 +51,7 @@ internal fun BuiltInPluginToggleChip(
         modifier = Modifier.testTag("settings_plugin_${kind.name.lowercase(java.util.Locale.ROOT)}"),
         appIcon = { BuiltInPluginBrandIcon(kind) },
         title = title,
-        label = networkControlSubtitle(label, bonded),
+        label = if (bonded) stringResource(R.string.network_control_bonded) else label,
         checked = checked,
         onCheckedChange = onCheckedChange,
         onClick = onClick,

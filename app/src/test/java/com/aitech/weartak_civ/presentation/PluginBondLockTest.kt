@@ -40,6 +40,20 @@ class PluginBondLockTest {
         assertEquals(lockedKinds, BuiltInPlugin.entries.filter { it.locksDuringPhoneManagement }.toSet())
     }
 
+    @Test fun commandsWithoutSubtitleRemainToggleableAndOpenDetails() {
+        var checked by mutableStateOf(false)
+        var details = 0
+        compose.setContent {
+            WearTAKCIVTheme {
+                BuiltInPluginToggleChip(BuiltInPlugin.COMMANDS, false, "Commands", null, checked,
+                    { checked = it }, { details++ })
+            }
+        }
+        compose.onNodeWithText("Commands").assertIsDisplayed().performClick()
+        compose.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()
+        compose.runOnIdle { assertEquals(1, details) }
+    }
+
     @Test fun bondDisablesBothActionsReplacesAccessibleSubtitleAndReleaseRestoresIt() {
         var kind by mutableStateOf(BuiltInPlugin.DITTO)
         var bonded by mutableStateOf(false)
