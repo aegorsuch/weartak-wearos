@@ -320,11 +320,11 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
+    <string name="stationary_reporting_interval">静止時の間隔</string>
+    <string name="on_foot_reporting_interval">徒歩時の間隔</string>
+    <string name="vehicle_reporting_interval">車両移動時の間隔</string>
+    <string name="while_alerting_reporting_interval">警報間隔</string>
+    <string name="constant_reporting_interval">常時報告</string>
     <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
