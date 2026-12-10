@@ -1,0 +1,3 @@
+<resources>
+    <string name="reporting_interval_invalid">Nhập số nguyên từ 1 đến %1$d.</string>
+</resources>

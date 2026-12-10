@@ -1,0 +1,3 @@
+<resources>
+    <string name="reporting_interval_invalid">请输入 1 到 %1$d 之间的整数。</string>
+</resources>

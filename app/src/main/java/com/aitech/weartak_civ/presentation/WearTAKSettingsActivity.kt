@@ -1125,6 +1125,7 @@ fun WearTAKSettingsNav(
         }
 
         composable("reporting_strategy") {
+            val reportingLocale = LocalConfiguration.current.locales[0]
             WearTAKPageWithBackArrow(
                 stringResource(R.string.reporting_strategy),
                 columnContent = {
@@ -1152,7 +1153,7 @@ fun WearTAKSettingsNav(
                         item {
                             WearTAKLockedTitleChip(
                                 title = stringResource(R.string.reporting_strategy),
-                                lockedState = "${constantReportingInterval}s • ${stringResource(R.string.phone_managed)}",
+                                lockedState = "${formatReportingInterval(constantReportingInterval, reportingLocale)} • ${stringResource(R.string.phone_managed)}",
                                 onClick = showPhoneManagedNotice
                             )
                         }
@@ -1180,27 +1181,37 @@ fun WearTAKSettingsNav(
                                 route = "stationary_reporting_interval_screen",
                                 title = stringResource(R.string.stationary_reporting_interval),
                                 state = stationaryReportingInterval, navController = navController,
+                                secondaryMaxLines = 4,
+                                formatState = { formatReportingInterval(it ?: 0, reportingLocale) },
                             ) }
                             item { WearTAKTitleChipWithState(
                                 route = "on_foot_reporting_interval_screen",
                                 title = stringResource(R.string.on_foot_reporting_interval),
                                 state = onFootReportingInterval, navController = navController,
+                                secondaryMaxLines = 4,
+                                formatState = { formatReportingInterval(it ?: 0, reportingLocale) },
                             ) }
                             item { WearTAKTitleChipWithState(
                                 route = "vehicle_reporting_interval_screen",
                                 title = stringResource(R.string.vehicle_reporting_interval),
                                 state = vehicleReportingInterval, navController = navController,
+                                secondaryMaxLines = 4,
+                                formatState = { formatReportingInterval(it ?: 0, reportingLocale) },
                             ) }
                             item { WearTAKTitleChipWithState(
                                 route = "while_alerting_reporting_interval_screen",
                                 title = stringResource(R.string.while_alerting_reporting_interval),
                                 state = whileAlertingReportingInterval, navController = navController,
+                                secondaryMaxLines = 4,
+                                formatState = { formatReportingInterval(it ?: 0, reportingLocale) },
                             ) }
                         } else {
                             item { WearTAKTitleChipWithState(
                                 route = "constant_reporting_interval_screen",
                                 title = stringResource(R.string.constant_reporting_interval),
                                 state = constantReportingInterval, navController = navController,
+                                secondaryMaxLines = 4,
+                                formatState = { formatReportingInterval(it ?: 0, reportingLocale) },
                             ) }
                         }
                     }
@@ -1238,61 +1249,46 @@ fun WearTAKSettingsNav(
         }
         composable(
             "constant_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 constantReportingInterval,
                 stringResource(R.string.constant_reporting_interval),
-                1000000,
-                1,
-                context,
                 { settingsVm.storeConstantReportingInterval(it) }
             )
         }
         composable(
             "stationary_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 stationaryReportingInterval,
                 stringResource(R.string.stationary_reporting_interval),
-                1000000,
-                1,
-                context,
                 { settingsVm.storeStationaryReportingInterval(it) }
             )
         }
         composable(
             "on_foot_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 onFootReportingInterval,
                 stringResource(R.string.on_foot_reporting_interval),
-                1000000,
-                1,
-                context,
                 { settingsVm.storeOnFootReportingInterval(it) }
             )
         }
         composable(
             "vehicle_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 vehicleReportingInterval,
                 stringResource(R.string.vehicle_reporting_interval),
-                1000000,
-                1,
-                context,
                 { settingsVm.storeVehicleReportingInterval(it) }
             )
         }
         composable(
             "while_alerting_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 whileAlertingReportingInterval,
                 stringResource(R.string.while_alerting_reporting_interval),
-                1000000,
-                1,
-                context,
                 { settingsVm.storeWhileAlertingReportingInterval(it) }
             )
         }
@@ -3964,6 +3960,7 @@ fun <T> WearTAKTitleChipWithState(
     icon: @Composable () -> Unit = {}, //Optional icon
     onClick: () -> Unit = {}, // Optional additional behavior when clicked
     navController: NavController, //Navcontroller passed from navhost
+    secondaryMaxLines: Int = 1,
     formatState: @Composable (T?) -> String = { it?.toString() ?: "" } //Optional formatting of state text, necessary for non-string state values
 ) {
 
@@ -3976,7 +3973,7 @@ fun <T> WearTAKTitleChipWithState(
         secondaryLabel = {
             Text(
                 text = formatState(state),
-                maxLines = 1,
+                maxLines = secondaryMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
         },
