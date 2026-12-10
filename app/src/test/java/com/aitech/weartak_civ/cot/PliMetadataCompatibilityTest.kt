@@ -38,11 +38,13 @@ class PliMetadataCompatibilityTest {
             assertEquals(Build.VERSION.SDK_INT.toString(), takv.getAttribute("os"))
             assertEquals(BuildConfig.VERSION_NAME, takv.getAttribute("version"))
             assertEquals("72", child(detail, "status").getAttribute("battery"))
-            assertEquals(0, detail.getElementsByTagName("biometrics").length)
-            val device = child(child(detail, "physiology"), "device")
-            assertEquals("65", child(device, "hr").textContent)
-            assertEquals("97", child(device, "skt").textContent)
-            assertEquals("0.25", child(device, "exert").textContent)
+            for (tag in listOf("physiology", "biometrics")) {
+                assertEquals(1, detail.getElementsByTagName(tag).length)
+                val device = child(child(detail, tag), "device")
+                assertEquals("65", child(device, "hr").textContent)
+                assertEquals("97", child(device, "skt").textContent)
+                assertEquals("0.25", child(device, "exert").textContent)
+            }
             assertEquals("Medic", child(detail, "__group").getAttribute("role"))
             assertEquals("Blue", child(detail, "__group").getAttribute("name"))
         }
@@ -58,7 +60,9 @@ class PliMetadataCompatibilityTest {
             assertEquals(value, child(detail, "contact").getAttribute("callsign"))
             assertEquals(value, child(detail, "__group").getAttribute("role"))
             assertEquals(value, child(detail, "__group").getAttribute("name"))
-            assertEquals(value, child(child(child(detail, "physiology"), "device"), "uid").textContent)
+            for (tag in listOf("physiology", "biometrics")) {
+                assertEquals(value, child(child(child(detail, tag), "device"), "uid").textContent)
+            }
         }
         val ditto = child(parse(ditto(peer = value)), "ditto")
         assertEquals(value, ditto.getAttribute("a"))

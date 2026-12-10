@@ -177,11 +177,11 @@ class CotMessageBuilderTest {
         val actual = CotMessageBuilder.pli(pliSnapshot(), CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", false, "<hail/>"))
         val legacy = "<?xml version='1.0' encoding='UTF-8' standalone='yes'?><event version='2.0' uid='watch-1' type='a-f-G-U-C' time='$START' start='$START' stale='$STALE' how='m-g'><point lat='41.000000' lon='-87.000000' hae='100.0' ce='4' le='5'/><detail><status readiness='true' battery='80'/><remarks/><contact endpoint='*:-1:stcp' callsign='EAGLE'/><__group role='Team Member' name='Cyan'/><track course='45' speed='3'/><hail/></detail></event>"
         val expected = legacy.replace("<detail>", "<detail>${CotDetailBuilder.takv()}")
-            .replace("<remarks/>", "<remarks/>${CotDetailBuilder.physiology("watch-1", null, 80)}")
+            .replace("<remarks/>", "<remarks/>${CotDetailBuilder.physiology("watch-1", null, 80)}${CotDetailBuilder.biometrics("watch-1", null, 80)}")
         assertEquals(project(expected), project(actual))
     }
 
-    @Test fun pliPhysiologyIsIndependentOfBatdokAndGatesVitalsOnMonitoredPhysio() {
+    @Test fun pliTelemetryIsIndependentOfBatdokAndGatesVitalsOnMonitoredPhysio() {
         for (monitoring in listOf(false, true)) {
             for (batdok in listOf(false, true)) {
                 val snapshot = pliSnapshot().copy(monitoredPhysio = physio().data.takeIf { monitoring })
@@ -190,13 +190,14 @@ class CotMessageBuilderTest {
                 assertTrue(xml.contains(CotDetailBuilder.physiology("watch-1", snapshot.monitoredPhysio, 80)))
                 val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                     .parse(InputSource(StringReader(xml))).documentElement
-                assertEquals(0, root.getElementsByTagName("biometrics").length)
-                assertEquals(1, root.getElementsByTagName("physiology").length)
-                val physiology = root.getElementsByTagName("physiology").item(0) as Element
-                assertEquals("detail", physiology.parentNode.nodeName)
-                for ((tag, value) in listOf("hr" to "72", "skt" to "98.6", "exert" to "0.25")) {
-                    assertEquals(if (monitoring) 1 else 0, physiology.getElementsByTagName(tag).length)
-                    if (monitoring) assertEquals(value, physiology.getElementsByTagName(tag).item(0).textContent)
+                for (detailTag in listOf("physiology", "biometrics")) {
+                    assertEquals(1, root.getElementsByTagName(detailTag).length)
+                    val telemetry = root.getElementsByTagName(detailTag).item(0) as Element
+                    assertEquals("detail", telemetry.parentNode.nodeName)
+                    for ((tag, value) in listOf("hr" to "72", "skt" to "98.6", "exert" to "0.25")) {
+                        assertEquals(if (monitoring) 1 else 0, telemetry.getElementsByTagName(tag).length)
+                        if (monitoring) assertEquals(value, telemetry.getElementsByTagName(tag).item(0).textContent)
+                    }
                 }
                 assertEquals(if (batdok) 1 else 0, root.getElementsByTagName("_atmist_").length)
             }
