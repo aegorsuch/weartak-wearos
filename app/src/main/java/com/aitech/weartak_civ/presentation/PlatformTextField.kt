@@ -2,6 +2,8 @@ package com.aitech.weartak_civ.presentation
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -23,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,9 +33,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.annotation.IdRes
 import androidx.wear.compose.material.MaterialTheme.colors
+import com.aitech.weartak_civ.BuildConfig
+import kotlinx.coroutines.awaitCancellation
 
 internal const val WEARTAK_TEXT_FIELD_TAG = "weartak_platform_text_field"
 
@@ -70,6 +79,7 @@ internal fun PlatformTextField(
     val holder = remember { arrayOfNulls<EditText>(1) }
     var hadFocus by remember { mutableStateOf(false) }
     val primary = colors.primary
+    val showSoftKeyboard = !useEmulatorHardwareKeyboard(LocalConfiguration.current)
 
     LaunchedEffect(accessibilityError) {
         holder[0]?.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
@@ -94,6 +104,8 @@ internal fun PlatformTextField(
                     setSingleLine(true)
                     inputType = inputTypeFor(keyboardType)
                     imeOptions = EditorInfo.IME_ACTION_DONE
+                    // Wear Gboard's fullscreen editor can discard host keystrokes on Done.
+                    showSoftInputOnFocus = showSoftKeyboard
                     hint = label
                     setHintTextColor(primary.copy(alpha = 0.6f).toArgb())
                     setTextColor(primary.toArgb())
@@ -126,8 +138,10 @@ internal fun PlatformTextField(
                     if (autoFocus) {
                         post {
                             requestFocus()
-                            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                            imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                            if (showSoftInputOnFocus) {
+                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                            }
                         }
                     }
                 }
@@ -135,6 +149,7 @@ internal fun PlatformTextField(
             update = { field ->
                 field.id = fieldId
                 field.hint = label
+                field.showSoftInputOnFocus = showSoftKeyboard
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -149,6 +164,24 @@ internal fun PlatformTextField(
         )
     }
     return value
+}
+
+private fun useEmulatorHardwareKeyboard(configuration: Configuration): Boolean =
+    BuildConfig.DEBUG && (Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish") &&
+        configuration.keyboard == Configuration.KEYBOARD_QWERTY &&
+        configuration.hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+
+@Composable
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun PreviewHardwareKeyboardEditor(content: @Composable () -> Unit) {
+    if (useEmulatorHardwareKeyboard(LocalConfiguration.current)) {
+        // Keep physical key events in Compose instead of starting Wear Gboard's fullscreen editor.
+        InterceptPlatformTextInput(interceptor = { _, _ -> awaitCancellation() }) {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides null, content = content)
+        }
+    } else {
+        content()
+    }
 }
 
 private fun hideKeyboard(editText: EditText) {

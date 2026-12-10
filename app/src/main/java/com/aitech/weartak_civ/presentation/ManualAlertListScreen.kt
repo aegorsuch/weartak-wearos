@@ -329,27 +329,29 @@ fun ManualAlertListScreen(
                     )
                 }
                 item {
-                    TextField(
-                        value = draft,
-                        onValueChange = {
-                            draft = it
-                            showSaveError = false
-                        },
-                        placeholder = { Text(stringResource(R.string.manual_alert_add_hint), maxLines = 1) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
-                            .testTag("manual_alert_draft")
-                            .semantics {
-                                if (showSaveError) error(validationError)
+                    PreviewHardwareKeyboardEditor {
+                        TextField(
+                            value = draft,
+                            onValueChange = {
+                                draft = it
+                                showSaveError = false
                             },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions.Default,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.DarkGray,
-                            unfocusedContainerColor = Color.DarkGray,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                        ),
-                    )
+                            placeholder = { Text(stringResource(R.string.manual_alert_add_hint), maxLines = 1) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                                .testTag("manual_alert_draft")
+                                .semantics {
+                                    if (showSaveError) error(validationError)
+                                },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions.Default,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.DarkGray,
+                                unfocusedContainerColor = Color.DarkGray,
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                            ),
+                        )
+                    }
                 }
                 if (showSaveError) {
                     item {

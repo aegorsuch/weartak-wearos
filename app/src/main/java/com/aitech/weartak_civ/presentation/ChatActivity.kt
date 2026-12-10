@@ -810,47 +810,49 @@ fun TextSelectionScreen(
                     modifier = Modifier.padding(bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextField(
-                        value = replyTextFieldValue,
-                        onValueChange = {
-                            replyTextFieldValue = it
-                        },
-                        placeholder = { Text("") },
-                        modifier = if (replyTextFieldValue.text.isEmpty()) {
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(.8F)
-                                .height(30.dp)
-                        } else {
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(.8F)
-                                .defaultMinSize(minHeight = 30.dp)
-                                .wrapContentHeight()
-                        },
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.DarkGray,
-                            unfocusedContainerColor = Color.DarkGray,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            unfocusedTextColor = Color.White,
-                            focusedTextColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(50), // pill shape like Chip
-                        maxLines = 3,
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = if (onKeyboardSend != null) ImeAction.Send else ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                if (replyTextFieldValue.text.isBlank()) {
-                                    Toast.makeText(context, R.string.chat_empty_message, Toast.LENGTH_SHORT).show()
-                                } else {
-                                    onKeyboardSend?.invoke(replyTextFieldValue.text)
+                    PreviewHardwareKeyboardEditor {
+                        TextField(
+                            value = replyTextFieldValue,
+                            onValueChange = {
+                                replyTextFieldValue = it
+                            },
+                            placeholder = { Text("") },
+                            modifier = if (replyTextFieldValue.text.isEmpty()) {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(.8F)
+                                    .height(30.dp)
+                            } else {
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(.8F)
+                                    .defaultMinSize(minHeight = 30.dp)
+                                    .wrapContentHeight()
+                            },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.DarkGray,
+                                unfocusedContainerColor = Color.DarkGray,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                unfocusedTextColor = Color.White,
+                                focusedTextColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(50), // pill shape like Chip
+                            maxLines = 3,
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = if (onKeyboardSend != null) ImeAction.Send else ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    if (replyTextFieldValue.text.isBlank()) {
+                                        Toast.makeText(context, R.string.chat_empty_message, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        onKeyboardSend?.invoke(replyTextFieldValue.text)
+                                    }
                                 }
-                            }
+                            )
                         )
-                    )
+                    }
                     Spacer(modifier = Modifier.width(5.dp))
                     IconButton(
                         onClick = {
