@@ -12,6 +12,7 @@ import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.StringReader
 import java.time.Instant
+import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
 
@@ -410,6 +411,28 @@ class CotMessageBuilderTest {
         }
         val zeroFix = valid.copy(loc = valid.loc.copy(lat = 0.0, lon = 0.0))
         assertTrue(CotMessageBuilder.pli(zeroFix, options).contains("lat='0.000000'"))
+    }
+
+    @Test fun pliUsesDotDecimalsRegardlessOfDefaultLocale() {
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals("Test locale must use a decimal comma", "1,5", "%.1f".format(1.5))
+            val xml = CotMessageBuilder.pli(pliSnapshot(),
+                CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", true, ""))
+            val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(InputSource(StringReader(xml))).documentElement
+            val point = event.getElementsByTagName("point").item(0) as Element
+            assertEquals("41.000000", point.getAttribute("lat"))
+            assertEquals("-87.000000", point.getAttribute("lon"))
+            assertEquals("100.0", point.getAttribute("hae"))
+            val vitals = event.getElementsByTagName("vitalSign")
+            val temperature = (0 until vitals.length).map { vitals.item(it).textContent }
+                .single { it.startsWith("(Temp,") }
+            assertTrue(temperature, temperature.startsWith("(Temp,98.6 (F) 37 (C),"))
+        } finally {
+            Locale.setDefault(original)
+        }
     }
 
     private fun pliSnapshot() = DataRepository.PliSnapshot(location().copy(timeMillis = 1), time(), physio(), system())
