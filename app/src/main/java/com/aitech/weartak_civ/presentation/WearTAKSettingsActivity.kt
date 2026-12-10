@@ -3234,19 +3234,15 @@ fun WearTAKSettingsNav(
                                     )
                                 }
                                 BuiltInPlugin.COMMANDS -> {
-                                    Column {
-                                        BuiltInPluginToggleChip(
-                                            kind = entry.kind,
-                                            phoneManagedSettings = phoneManagedSettings,
-                                            title = entry.title,
-                                            label = stringResource(R.string.chat_commands_any_sender),
-                                            checked = enableChatCommands,
-                                            onCheckedChange = { settingsVm.storeEnableChatCommands(it) },
-                                            onClick = { navController.navigate("chat_commands") }
-                                        )
-                                        Text(stringResource(R.string.chat_commands_security_warning),
-                                            modifier = Modifier.padding(8.dp))
-                                    }
+                                    BuiltInPluginToggleChip(
+                                        kind = entry.kind,
+                                        phoneManagedSettings = phoneManagedSettings,
+                                        title = entry.title,
+                                        label = null,
+                                        checked = enableChatCommands,
+                                        onCheckedChange = { settingsVm.storeEnableChatCommands(it) },
+                                        onClick = { navController.navigate("chat_commands") }
+                                    )
                                 }
                                 BuiltInPlugin.DITTO -> Unit
                                 BuiltInPlugin.OPENVPN -> WearTAKTitleChip(

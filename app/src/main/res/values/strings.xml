@@ -243,7 +243,6 @@
     <string name="companion_location_diagnostics_disabled_hint">Off. Enable in Plugins > WearTAK Companion.</string>
     <string name="chat_commands" translatable="false">Commands</string>
     <string name="chat_commands_description" translatable="false">Allow chat commands</string>
-    <string name="chat_commands_any_sender" translatable="false">Any sender</string>
     <string name="chat_commands_security_warning" translatable="false">Anyone who can send chat to this watch can change settings.</string>
     <string name="chat_command_callsigns" translatable="false">Allowed Callsigns</string>
     <string name="add_callsign" translatable="false">Add</string>
