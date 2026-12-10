@@ -1,0 +1,3 @@
+<resources>
+    <string name="reporting_interval_invalid">أدخل عددًا صحيحًا بين 1 و%1$d.</string>
+</resources>

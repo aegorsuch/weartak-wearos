@@ -1,0 +1,3 @@
+<resources>
+    <string name="reporting_interval_invalid">1から%1$dまでの整数を入力してください。</string>
+</resources>

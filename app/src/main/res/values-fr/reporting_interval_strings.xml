@@ -1,0 +1,3 @@
+<resources>
+    <string name="reporting_interval_invalid">Saisissez un entier entre 1 et %1$d.</string>
+</resources>

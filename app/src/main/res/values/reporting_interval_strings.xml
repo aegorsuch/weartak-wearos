@@ -1,0 +1,3 @@
+<resources>
+    <string name="reporting_interval_invalid">Enter a whole number between 1 and %1$d.</string>
+</resources>
