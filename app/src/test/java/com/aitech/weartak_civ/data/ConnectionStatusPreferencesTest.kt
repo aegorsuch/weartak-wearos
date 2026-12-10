@@ -24,12 +24,18 @@ import java.io.File
 class ConnectionStatusPreferencesTest {
     @get:Rule val folder = TemporaryFolder()
 
-    @Test fun defaultsRetainLegacyStagesAndAppendNewRoutesDeterministically() {
-        assertEquals(listOf("companion", "tak", "sitx", "tak_connecting", "sitx_connecting",
+    @Test fun defaultsCombineStatesAndAppendNewRoutesDeterministically() {
+        assertEquals(listOf("companion", "tak", "sitx",
             "multicast", "ditto", "plugin:a:radio", "plugin:z:mesh"),
             connectionPriority(emptyList(), listOf("plugin:z:mesh", "plugin:a:radio")))
         assertEquals(listOf("tak") + defaultConnectionPriority.filterNot { it == "tak" },
             connectionPriority(listOf("bogus", "", "disconnected", "tak", "tak"), emptyList()))
+    }
+
+    @Test fun legacyStateEntriesKeepTheFirstSavedPriority() {
+        assertEquals(listOf("sitx", "plugin:atom:mesh", "tak", "companion", "multicast", "ditto"),
+            connectionPriority(listOf("sitx_connecting", "plugin:atom:mesh", "tak",
+                "sitx", "tak_connecting"), emptyList()))
     }
 
     @Test fun movingVisibleEntriesPreservesTemporarilyUnavailablePluginPosition() {

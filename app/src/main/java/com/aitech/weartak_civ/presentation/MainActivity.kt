@@ -3125,21 +3125,13 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
         val candidates = buildList {
             if (companionConnected) add(HomeConnectionStatus("companion", R.drawable.tak_companion_app_connected,
                 R.string.companion_app, R.string.phone_uplink_active))
-            if (anyTakServerConnected == true) {
-                val partial = takServerSettingList.size > 1 && anyTakServerDisconnected
-                add(HomeConnectionStatus("tak",
-                    if (partial) R.drawable.tak_server_some_connected else R.drawable.tak_server_connected,
-                    R.string.tak_servers, if (partial) R.string.some_servers_connected else R.string.server_connected))
-            }
-            if (sitxStatus == SitxServerStatus.CONNECTED) add(HomeConnectionStatus("sitx",
-                R.drawable.ic_connection_sitx_logo, R.string.sitx_tak, R.string.plugin_route_connected))
-            if (anyTakServerConnecting == true) add(HomeConnectionStatus("tak_connecting",
-                R.drawable.tak_server_connecting, R.string.tak_servers, R.string.plugin_route_connecting))
-            if (sitxEvent is SitxServiceEvent.NeedsUserAction || sitxEvent is SitxServiceEvent.Pending ||
-                sitxEvent is SitxServiceEvent.Authorized || sitxEvent is SitxServiceEvent.SocketStatus) {
-                add(HomeConnectionStatus("sitx_connecting", R.drawable.tak_server_connecting,
-                    R.string.sitx_tak, R.string.plugin_route_connecting))
-            }
+            takHomeStatus(anyTakServerConnected == true,
+                takServerSettingList.size > 1 && anyTakServerDisconnected,
+                anyTakServerConnecting == true)?.let(::add)
+            sitxHomeStatus(sitxStatus == SitxServerStatus.CONNECTED,
+                sitxEvent is SitxServiceEvent.NeedsUserAction || sitxEvent is SitxServiceEvent.Pending ||
+                    sitxEvent is SitxServiceEvent.Authorized || sitxEvent is SitxServiceEvent.SocketStatus
+            )?.let(::add)
             if (multicastConnected) add(HomeConnectionStatus("multicast", R.drawable.multicast_connected,
                 R.string.tak_sa_multicast, R.string.plugin_route_connected))
             plugins.filter { it.isLoaded && pluginToggles[it.packageName]?.enabled != false }.forEach { plugin ->

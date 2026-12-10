@@ -8,8 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.defaultConnectionPriority
@@ -46,7 +48,17 @@ class ConnectionStatusPriorityUiTest {
                     priority = moveConnectionPriority(priority, available, key, offset)
                 }, onReset = { priority = defaultConnectionPriority }, onBack = {})
         }
+        val layouts = mutableListOf<TextLayoutResult>()
+        val title = compose.onNodeWithText("Network Prefs List").fetchSemanticsNode()
+        assertTrue(title.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().hasVisualOverflow)
+        compose.onNodeWithContentDescription("Reset priority").assertExists().assertIsEnabled()
         val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToKey("tak")
+        compose.onNodeWithText("2. TAK Servers").assertExists()
+        list.performScrollToKey("sitx")
+        compose.onNodeWithText("3. Sit(x) TAK").assertExists()
         list.performScrollToKey("companion")
         compose.onNodeWithContentDescription("Move WearTAK Companion up").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Move WearTAK Companion down").assertIsEnabled().performClick()
@@ -61,8 +73,8 @@ class ConnectionStatusPriorityUiTest {
         compose.onNodeWithContentDescription("Move $pluginName down").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Move $pluginName up").performClick()
         compose.runOnIdle { assertTrue(priority.indexOf(pluginKey) < priority.indexOf("multicast")) }
-        list.performScrollToKey("reset")
-        compose.onNodeWithText("Reset priority").performClick()
+        list.performScrollToIndex(0)
+        compose.onNodeWithContentDescription("Reset priority").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(defaultConnectionPriority, priority) }
     }
 
