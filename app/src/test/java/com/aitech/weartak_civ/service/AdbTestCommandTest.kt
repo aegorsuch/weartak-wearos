@@ -36,6 +36,19 @@ class AdbTestCommandTest {
         assertNull(AdbTestCommandParser.parse(command("tak-endpoint-status", "route" to "tak")))
     }
 
+    @Test fun profileRequiresBoundedValidInputAndRedactsIt() {
+        val encoded = java.util.Base64.getEncoder().encodeToString("team=Red\n".toByteArray())
+        val result = AdbTestCommandParser.parse(command("profile-set", "profile" to encoded))
+        assertNotNull(result)
+        assertFalse(result.toString().contains(encoded))
+        assertNotNull(AdbTestCommandParser.parse(command("profile-check", "profile" to encoded)))
+        assertNull(AdbTestCommandParser.parse(command("profile-set")))
+        assertNull(AdbTestCommandParser.parse(command("profile-set", "profile" to "%%%")))
+        val duplicate = java.util.Base64.getEncoder().encodeToString("team=Red\nteam=Cyan".toByteArray())
+        assertNull(AdbTestCommandParser.parse(command("profile-check", "profile" to duplicate)))
+        assertNull(AdbTestCommandParser.parse(command("profile-set", "profile" to "x".repeat(2733))))
+    }
+
     @Test fun pliRequiresSupportedExplicitRoute() {
         assertNotNull(AdbTestCommandParser.parse(command("pli", "route" to "tak")))
         assertNotNull(AdbTestCommandParser.parse(command("pli", "route" to "multicast")))

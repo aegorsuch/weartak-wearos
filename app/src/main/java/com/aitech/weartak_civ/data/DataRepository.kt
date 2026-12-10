@@ -3904,6 +3904,96 @@ class DataRepository(
         if (changed) requestInteractionPliRefresh(PliRefreshReason.ROLE_CHANGED)
     }
 
+    internal enum class AdbProfileWriteResult { APPLIED, MANAGED, INACTIVE }
+
+    internal suspend fun applyAdbProfile(
+        values: com.aitech.weartak_civ.service.AdbProfileValues,
+        eligible: () -> Boolean
+    ): AdbProfileWriteResult {
+        var result = AdbProfileWriteResult.INACTIVE
+        var before: PhoneManagedSettingsValues? = null
+        var after: PhoneManagedSettingsValues? = null
+        val unit = values.userType?.let { label ->
+            ProfileUnit.entries.first { context.getString(it.labelRes) == label }.storageValue
+        }
+        context.dataStore.edit { prefs ->
+            synchronized(dittoPolicyPhoneLock) {
+                if (!eligible()) return@synchronized
+                if (values.includesIdentity && prefs[PHONE_MANAGED_SETTINGS_ENABLED] == true &&
+                    (phoneManagementSessionActive.value || prefs.phoneManagedSnapshotSaved())) {
+                    result = AdbProfileWriteResult.MANAGED
+                    return@synchronized
+                }
+                before = prefs.phoneManagedSettingsValues()
+                values.callsign?.let {
+                    prefs[CALLSIGN] = it
+                    prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_CALLSIGN, it, identity = true)
+                }
+                values.team?.let {
+                    prefs[TEAM] = it
+                    prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_TEAM, it, identity = true)
+                }
+                values.role?.let { (category, role) ->
+                    prefs[SELECTED_CATEGORY] = category
+                    prefs[SELECTED_ROLE] = role
+                    prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_ROLE_CATEGORY, category, identity = true)
+                    prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_ROLE, role, identity = true)
+                }
+                values.height?.let { (feet, inches) ->
+                    prefs[HEIGHT_FEET] = feet
+                    prefs[HEIGHT_INCHES] = inches
+                }
+                values.weight?.let { prefs[WEIGHT] = it }
+                values.birthYear?.let {
+                    prefs[YEAR_OF_BIRTH] = it
+                    prefs[BIRTH_YEAR_EXPLICITLY_SUPPLIED] = true
+                    prefs[AGE] = (Year.now().value - it).coerceAtLeast(0)
+                }
+                values.sex?.let { prefs[SEX] = it }
+                unit?.let { prefs[USER_TYPE] = it }
+                values.pants?.let { prefs[UNIFORM_PANTS_LENGTH] = it }
+                values.waist?.let { prefs[UNIFORM_WAIST_SIZE] = it }
+                after = prefs.phoneManagedSettingsValues()
+                result = AdbProfileWriteResult.APPLIED
+            }
+        }
+        if (result == AdbProfileWriteResult.APPLIED) {
+            val old = requireNotNull(before)
+            val new = requireNotNull(after)
+            if (old.callsign != new.callsign) requestInteractionPliRefresh(PliRefreshReason.CALLSIGN_CHANGED)
+            if (old.team != new.team) requestInteractionPliRefresh(PliRefreshReason.TEAM_CHANGED)
+            if (old.role != new.role) requestInteractionPliRefresh(PliRefreshReason.ROLE_CHANGED)
+        }
+        return result
+    }
+
+    internal suspend fun matchesAdbProfile(
+        values: com.aitech.weartak_civ.service.AdbProfileValues
+    ): Map<String, Boolean> {
+        val prefs = context.dataStore.data.first()
+        val unit = values.userType?.let { label ->
+            ProfileUnit.entries.first { context.getString(it.labelRes) == label }.storageValue
+        }
+        return buildMap {
+            values.callsign?.let { put("callsign", (prefs[CALLSIGN] ?: "") == it) }
+            values.team?.let { put("team", (prefs[TEAM] ?: DEFAULT_TEAM) == it) }
+            values.role?.let { (category, role) ->
+                put("role", (prefs[SELECTED_CATEGORY] ?: DEFAULT_ROLE_CATEGORY) == category &&
+                    (prefs[SELECTED_ROLE] ?: DEFAULT_ROLE) == role)
+            }
+            values.height?.let { (feet, inches) ->
+                put("height", (prefs[HEIGHT_FEET] ?: DEFAULT_HEIGHT_FEET) == feet &&
+                    (prefs[HEIGHT_INCHES] ?: DEFAULT_HEIGHT_INCHES) == inches)
+            }
+            values.weight?.let { put("weight", (prefs[WEIGHT] ?: DEFAULT_WEIGHT) == it) }
+            values.birthYear?.let { put("birthyear", (prefs[YEAR_OF_BIRTH] ?: DEFAULT_BIRTH_YEAR) == it) }
+            values.sex?.let { put("sex", (prefs[SEX] ?: DEFAULT_SEX) == it) }
+            unit?.let { put("usertype", ProfileUnit.normalizeStored(prefs[USER_TYPE] ?: DEFAULT_USER_TYPE) == it) }
+            values.pants?.let { put("pants", (prefs[UNIFORM_PANTS_LENGTH] ?: DEFAULT_UNIFORM_PANTS_LENGTH) == it) }
+            values.waist?.let { put("waist", (prefs[UNIFORM_WAIST_SIZE] ?: DEFAULT_UNIFORM_WAIST_SIZE) == it) }
+        }
+    }
+
     val getLicense: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[LICENSE] ?: "License"
     }

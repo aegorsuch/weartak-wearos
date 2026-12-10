@@ -80,6 +80,8 @@ public final class AdbTestControlLauncher {
             intent.putExtra("password", credentials.getString("password"));
         } else if (command.equals("ca-stage")) {
             intent.putExtra("certificate", Base64.getEncoder().encodeToString(readCertificate(System.in)));
+        } else if (command.equals("profile-set") || command.equals("profile-check")) {
+            intent.putExtra("profile", Base64.getEncoder().encodeToString(readProfile(System.in)));
         }
         Object manager = Class.forName("android.app.ActivityManager")
                 .getMethod("getService").invoke(null);
@@ -104,7 +106,15 @@ public final class AdbTestControlLauncher {
     static boolean isSupportedCommand(String command) {
         return Set.of("status", "tak-endpoint-status", "server-status", "pli-status", "pli", "chat",
                 "alert", "cancel-alert", "server-remove", "server-enroll", "point-drop", "point-remove",
-                "ca-stage", "ca-stage-clear").contains(command);
+                "ca-stage", "ca-stage-clear", "profile-set", "profile-check").contains(command);
+    }
+
+    static byte[] readProfile(InputStream input) throws Exception {
+        byte[] bytes = input.readNBytes(2049);
+        if (bytes.length == 0 || bytes.length > 2048) {
+            throw new IllegalArgumentException("Invalid profile size");
+        }
+        return bytes;
     }
 
     static byte[] readCertificate(InputStream input) throws Exception {
@@ -155,7 +165,7 @@ public final class AdbTestControlLauncher {
                 || line.startsWith("request=" + requestId + " result=error")) {
             throw new IllegalStateException("Request rejected or failed");
         }
-        boolean jsonDiagnostic = Set.of("tak-endpoint-status", "server-status").contains(command);
+        boolean jsonDiagnostic = Set.of("tak-endpoint-status", "server-status", "profile-check").contains(command);
         if (!jsonDiagnostic
                 && line.startsWith("request=" + requestId + " result=")
                 && !line.endsWith("result=broadcast_enqueued")) {
@@ -174,6 +184,9 @@ public final class AdbTestControlLauncher {
             }
             if (command.equals("ca-stage-clear") && !line.contains("result=cleared")) {
                 throw new IllegalStateException("Staged certificate was not cleared");
+            }
+            if (command.equals("profile-set") && !line.contains("result=applied")) {
+                throw new IllegalStateException("Profile was not applied");
             }
             return line;
         }
