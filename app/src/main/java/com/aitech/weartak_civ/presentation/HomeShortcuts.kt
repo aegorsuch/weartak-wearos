@@ -525,8 +525,7 @@ internal fun HomeShortcutGrid(
                                             } else Modifier)
                                             .background(Color.DarkGray, RoundedCornerShape(18.dp))
                                             .then(if (warning != null) {
-                                                Modifier.border(2.dp, alertChipColors(warning.chipState), RoundedCornerShape(18.dp))
-                                                    .semantics { stateDescription = warning.label }
+                                                Modifier.semantics { stateDescription = warning.label }
                                             } else Modifier)
                                             .combinedClickable(
                                                 role = Role.Button,
@@ -580,8 +579,19 @@ internal fun HomeShortcutGrid(
                                                         Icon(
                                                             painterResource(metricIcon),
                                                             contentDescription = null,
-                                                            modifier = Modifier.size(if (compactCells) 14.dp else 19.dp)
-                                                                .testTag("home-shortcut-metric-icon"),
+                                                            modifier = Modifier.size(
+                                                                if (warning != null) {
+                                                                    if (compactCells) 20.dp else 25.dp
+                                                                } else if (compactCells) 14.dp else 19.dp,
+                                                            )
+                                                                .testTag("home-shortcut-metric-icon")
+                                                                .then(if (warning != null) {
+                                                                    Modifier.border(
+                                                                        2.dp,
+                                                                        alertChipColors(warning.chipState),
+                                                                        RoundedCornerShape(3.dp),
+                                                                    ).padding(2.dp)
+                                                                } else Modifier),
                                                             tint = if (warning != null) alertChipColors(warning.chipState)
                                                                 else Color.White,
                                                         )
