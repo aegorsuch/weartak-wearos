@@ -184,28 +184,6 @@ class HomeShortcutGridTest {
     }
 
     @Test
-    fun warningsRemainVisibleWithoutStatusShortcut() {
-        val warnings = mutableStateOf(
-            listOf(HomeStatusWarning("warning", TopMetricAlertSource.CRM, "Caution", Utils.AlertChipState.Warning, {})),
-        )
-        var reviews = 0
-        compose.setContent {
-            WearTAKCIVTheme {
-                Box(Modifier.requiredSize(192.dp)) {
-                    HomeShortcutGrid(
-                        warnings.value, { reviews++ }, "Heart rate", "72 bpm", {}, false, false, false,
-                        devStatusBar = { Text("Status") },
-                    )
-                }
-            }
-        }
-        compose.onNodeWithTag("home-grid-warning").assertIsDisplayed().performClick()
-        assertTrue(reviews == 1)
-        compose.runOnIdle { warnings.value = emptyList() }
-        compose.onNodeWithTag("home-grid-warning").assertDoesNotExist()
-    }
-
-    @Test
     fun statusSlotShowsSelectedMetricAndWarningSeverity() {
         val prefs = HomeShortcutPreferences(
             ApplicationProvider.getApplicationContext<Context>()

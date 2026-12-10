@@ -16,7 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -486,26 +485,6 @@ internal fun HomeShortcutGrid(
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (devStatusBar != null) {
                 Box(Modifier.fillMaxWidth().height(40.dp).testTag("home-status-bar"), content = devStatusBar)
-            }
-            if (warnings.isNotEmpty()) {
-                val warning = warnings.firstOrNull { it.chipState == Utils.AlertChipState.Emergency }
-                    ?: warnings.first()
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = outerPadding)
-                        .height(32.dp)
-                        .background(alertChipColors(warning.chipState), RoundedCornerShape(16.dp))
-                        .clickable(role = Role.Button, onClick = onReviewWarnings)
-                        .testTag("home-grid-warning"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = warning.label,
-                        color = Color.Black,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val verticalPadding = outerPadding
