@@ -1,5 +1,5 @@
 <resources>
-    <string name="connection_status_priority">Bağlantı simgesi önceliği</string>
+    <string name="connection_status_priority">Ağ tercihleri listesi</string>
     <string name="connection_status_priority_help">İlk etkin giriş ana ekran simgesini belirler. Bağlı ve bağlanıyor girişleri ayrı ayrı taşınabilir. Etkin bağlantı yoksa bağlantı kesildi gösterilir.</string>
     <string name="connection_status_priority_position">%1$d. %2$s</string>
     <string name="connection_status_priority_connected">%1$s bağlı</string>

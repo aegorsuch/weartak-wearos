@@ -1,5 +1,5 @@
 <resources>
-    <string name="connection_status_priority">接続アイコンの優先順位</string>
+    <string name="connection_status_priority">ネットワーク設定一覧</string>
     <string name="connection_status_priority_help">最初の有効な項目がホームアイコンに表示されます。接続済みと接続中の項目は個別に移動できます。有効な接続がない場合は未接続が表示されます。</string>
     <string name="connection_status_priority_position">%1$d. %2$s</string>
     <string name="connection_status_priority_connected">%1$s 接続済み</string>

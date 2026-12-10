@@ -4548,6 +4548,7 @@ fun WearTakScreenDimensions(
     reserveBottomSpace: Boolean = true,
     titleActionAtEnd: Boolean = false,
     screenTag: String = "settings_page",
+    titleActionCompact: Boolean = false,
 ) {
     WearTAKCIVTheme {
         val listState = rememberScalingLazyListState()
@@ -4593,19 +4594,27 @@ fun WearTakScreenDimensions(
                                 horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .then(if (titleActionAtEnd) Modifier.fillMaxWidth() else Modifier)
-                                    .padding(horizontal = 10.dp)
+                                    .padding(horizontal = if (titleActionCompact) 0.dp else 10.dp)
                                     .padding(bottom = 8.dp)
                             ) {
-                                Text(
-                                    text = text,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = titleActionAtEnd)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                if (titleActionCompact) {
+                                    DeveloperMenuTitle(
+                                        text,
+                                        modifier = Modifier.weight(1f, fill = titleActionAtEnd),
+                                        textStyle = MaterialTheme.typography.body1.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                } else {
+                                    Text(
+                                        text = text,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = titleActionAtEnd)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(if (titleActionCompact) 2.dp else 8.dp))
                                 titleAction()
                             }
                         }

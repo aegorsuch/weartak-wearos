@@ -9,12 +9,24 @@ class HomeConnectionStatusTest {
     private fun candidate(key: String) = HomeConnectionStatus(key, R.drawable.tak_server_connected,
         R.string.network_preferences, R.string.plugin_route_connected)
 
-    @Test fun defaultsPreserveCompanionTakSitxConnectingMulticastOrder() {
-        val order = listOf("companion", "tak", "sitx", "tak_connecting", "sitx_connecting", "multicast", "ditto")
+    @Test fun defaultsPreserveCompanionTakSitxMulticastOrder() {
+        val order = listOf("companion", "tak", "sitx", "multicast", "ditto")
         order.indices.forEach { index ->
             assertEquals(order[index], resolveHomeConnectionStatus(emptyList(),
                 order.drop(index).reversed().map(::candidate)).key)
         }
+    }
+
+    @Test fun combinedRoutesPreferConnectedButStillShowConnecting() {
+        assertEquals(R.string.server_connected, takHomeStatus(true, false, true)?.status)
+        assertEquals(R.string.some_servers_connected, takHomeStatus(true, true, true)?.status)
+        assertEquals(R.string.plugin_route_connecting, takHomeStatus(false, false, true)?.status)
+        assertNull(takHomeStatus(false, false, false))
+        assertEquals(R.string.plugin_route_connected, sitxHomeStatus(true, true)?.status)
+        assertEquals(R.string.plugin_route_connecting, sitxHomeStatus(false, true)?.status)
+        assertNull(sitxHomeStatus(false, false))
+        assertEquals("tak", resolveHomeConnectionStatus(listOf("tak", "sitx"),
+            listOf(sitxHomeStatus(true, false)!!, takHomeStatus(false, false, true)!!)).key)
     }
 
     @Test fun pluginAndDittoCanOverrideCompanionAndUnavailableEntriesAreSkipped() {
