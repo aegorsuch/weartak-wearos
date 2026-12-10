@@ -67,6 +67,7 @@ internal fun PlatformTextField(
     @IdRes fieldId: Int = View.NO_ID,
     accessibilityError: String? = null,
     saveState: Boolean = true,
+    onTextChanged: (String) -> Unit = {},
 ): TextFieldValue {
     val state = if (saveState) rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(string, TextRange(string.length)))
@@ -76,6 +77,7 @@ internal fun PlatformTextField(
     var value by state
     val actions by rememberUpdatedState(keyboardActions)
     val currentError by rememberUpdatedState(accessibilityError)
+    val textChanged by rememberUpdatedState(onTextChanged)
     val holder = remember { arrayOfNulls<EditText>(1) }
     var hadFocus by remember { mutableStateOf(false) }
     val primary = colors.primary
@@ -120,6 +122,7 @@ internal fun PlatformTextField(
                         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                         override fun afterTextChanged(s: Editable?) {
                             value = TextFieldValue(s?.toString().orEmpty(), TextRange(selectionStart, selectionEnd))
+                            textChanged(value.text)
                         }
                     })
                     setOnEditorActionListener { view, actionId, event ->

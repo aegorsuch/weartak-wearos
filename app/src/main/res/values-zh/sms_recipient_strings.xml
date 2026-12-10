@@ -1,0 +1,8 @@
+<resources>
+    <string name="sms_add_number">添加号码</string>
+    <string name="sms_phone_number">电话号码</string>
+    <string name="sms_no_numbers">未配置号码</string>
+    <string name="sms_invalid_number">请输入有效的电话号码</string>
+    <string name="sms_number_changed">号码已更改。请返回并重试。</string>
+    <string name="sms_remove_number">移除 %1$s</string>
+</resources>

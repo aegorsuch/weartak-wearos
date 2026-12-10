@@ -325,7 +325,7 @@
     <string name="vehicle_reporting_interval">車両移動時の間隔</string>
     <string name="while_alerting_reporting_interval">警報間隔</string>
     <string name="constant_reporting_interval">常時報告</string>
-    <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
+    <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="sms_add_number">إضافة رقم</string>
+    <string name="sms_phone_number">رقم الهاتف</string>
+    <string name="sms_no_numbers">لا توجد أرقام مُعدّة</string>
+    <string name="sms_invalid_number">أدخل رقم هاتف صالحًا</string>
+    <string name="sms_number_changed">تغير الرقم. ارجع وحاول مجددًا.</string>
+    <string name="sms_remove_number">إزالة %1$s</string>
+</resources>

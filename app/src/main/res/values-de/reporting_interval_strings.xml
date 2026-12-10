@@ -1,0 +1,3 @@
+<resources>
+    <string name="reporting_interval_invalid">Ganze Zahl zwischen 1 und %1$d eingeben.</string>
+</resources>

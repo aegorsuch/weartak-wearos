@@ -1,0 +1,3 @@
+<resources>
+    <string name="reporting_interval_invalid">1 ile %1$d arasında bir tam sayı girin.</string>
+</resources>
