@@ -8,9 +8,11 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
+import android.os.IBinder
 import android.os.Looper
 import android.os.Process
 import android.os.PowerManager
+import android.os.RemoteException
 import androidx.test.core.app.ApplicationProvider
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.cep.plugin.PluginTrust
@@ -186,6 +188,85 @@ class PluginLifecycleIsolationTest {
             PluginLifecycleWork.finishCleanup(pkg, first)
             PluginLifecycleWork.finishCleanup(pkg, second)
             workers.forEach(::awaitPluginLifecycle)
+            awaitPluginLifecycle(pkg)
+        }
+    }
+
+    @Test fun uncertainCleanupReleasesOnlyAfterBinderDeath() {
+        val binder = mockk<IBinder>()
+        val recipient = slot<IBinder.DeathRecipient>()
+        var alive = true
+        var finished = 0
+        every { binder.isBinderAlive } answers { alive }
+        every { binder.linkToDeath(capture(recipient), 0) } answers { }
+        every { binder.unlinkToDeath(any(), 0) } returns true
+        val reservation = PluginLifecycleWork.reserveCleanup(pkg)
+        try {
+            PluginLifecycleWork.finishCleanupWhenBinderDies(pkg, reservation, binder) { finished++ }
+            recipient.captured.binderDied()
+            assertTrue(PluginLifecycleWork.isBusy(pkg))
+            assertEquals(0, finished)
+            alive = false
+            recipient.captured.binderDied()
+            recipient.captured.binderDied()
+            assertFalse(PluginLifecycleWork.isBusy(pkg))
+            assertEquals(1, finished)
+        } finally {
+            PluginLifecycleWork.finishCleanup(pkg, reservation)
+        }
+    }
+
+    @Test fun failedDeathWatchDoesNotReleaseLiveBinderFence() {
+        val binder = mockk<IBinder>()
+        every { binder.isBinderAlive } returns true
+        every { binder.linkToDeath(any(), 0) } throws RemoteException("registration failed")
+        every { binder.unlinkToDeath(any(), 0) } returns false
+        val reservation = PluginLifecycleWork.reserveCleanup(pkg)
+        try {
+            PluginLifecycleWork.finishCleanupWhenBinderDies(pkg, reservation, binder) {
+                fail("Live binder must remain fenced")
+            }
+            assertTrue(PluginLifecycleWork.isBusy(pkg))
+        } finally {
+            PluginLifecycleWork.finishCleanup(pkg, reservation)
+        }
+    }
+
+    @Test fun deadBinderDuringDeathWatchRegistrationReleasesFence() {
+        val binder = mockk<IBinder>()
+        every { binder.isBinderAlive } returns false
+        every { binder.linkToDeath(any(), 0) } throws RemoteException("binder died")
+        val reservation = PluginLifecycleWork.reserveCleanup(pkg)
+        var finished = 0
+        try {
+            PluginLifecycleWork.finishCleanupWhenBinderDies(pkg, reservation, binder) { finished++ }
+            assertFalse(PluginLifecycleWork.isBusy(pkg))
+            assertEquals(1, finished)
+        } finally {
+            PluginLifecycleWork.finishCleanup(pkg, reservation)
+        }
+    }
+
+    @Test fun cleanupAfterExhaustedRetriesAutomaticallyRebinds() {
+        val reservation = PluginLifecycleWork.reserveCleanup(pkg)
+        nextPlugin = FakeWearTakPlugin(pkg)
+        val manager = manager()
+        try {
+            manager.refreshBindings()
+            listOf(1L, 2L, 4L, 8L, 16L).forEach {
+                ShadowLooper.shadowMainLooper().idleFor(Duration.ofSeconds(it))
+            }
+            manager.refreshBindings()
+            assertTrue(captured.isEmpty())
+            assertTrue(PluginLifecycleWork.finishCleanup(pkg, reservation))
+            manager.onCleanupFenceReleased(pkg)
+            ShadowLooper.shadowMainLooper().idle()
+            ShadowLooper.shadowMainLooper().idleFor(Duration.ofSeconds(1))
+            awaitPluginLifecycle(pkg)
+            assertEquals(1, captured.size)
+        } finally {
+            manager.shutdownAll()
+            PluginLifecycleWork.finishCleanup(pkg, reservation)
             awaitPluginLifecycle(pkg)
         }
     }
@@ -432,11 +513,15 @@ class PluginLifecycleIsolationTest {
         dittoUnbindScenario(DittoStopOutcome.FAILS_ALIVE)
     }
 
+    @Test fun dittoBinderDeathDoesNotRestartDisabledNetwork() = runBlocking {
+        dittoUnbindScenario(DittoStopOutcome.FAILS_ALIVE, leaveNetworkDisabled = true)
+    }
+
     @Test fun dittoCleanupFailureOnDeadBinderReleasesReplacementFence() = runBlocking {
         dittoUnbindScenario(DittoStopOutcome.FAILS_DEAD)
     }
 
-    private suspend fun dittoUnbindScenario(outcome: DittoStopOutcome) {
+    private suspend fun dittoUnbindScenario(outcome: DittoStopOutcome, leaveNetworkDisabled: Boolean = false) {
         pkg = TrustedCommunityPlugin.PACKAGE
         discoveredService.serviceInfo.packageName = pkg
         val context = ApplicationProvider.getApplicationContext<Application>()
@@ -481,10 +566,26 @@ class PluginLifecycleIsolationTest {
             nextPlugin = replacement
             if (outcome == DittoStopOutcome.FAILS_ALIVE) {
                 assertTrue(PluginLifecycleWork.isBusy(pkg))
-                assertTrue(setDittoNetwork(manager, true))
-                ShadowLooper.shadowMainLooper().idleFor(Duration.ofSeconds(2))
+                awaitCondition("Cleanup death watch was not registered") { old.hasDeathWatch() }
+                if (!leaveNetworkDisabled) {
+                    assertTrue(setDittoNetwork(manager, true))
+                    listOf(1L, 2L, 4L, 8L, 16L).forEach {
+                        ShadowLooper.shadowMainLooper().idleFor(Duration.ofSeconds(it))
+                    }
+                }
                 assertTrue("Uncertain cleanup must keep replacement fenced", PluginLifecycleWork.isBusy(pkg))
                 assertEquals(1, captured.size)
+                old.die()
+                ShadowLooper.shadowMainLooper().idle()
+                ShadowLooper.shadowMainLooper().idleFor(Duration.ofSeconds(1))
+                if (leaveNetworkDisabled) {
+                    assertFalse(manager.dittoNetworkEnabled.value)
+                    assertEquals(1, captured.size)
+                } else {
+                    awaitCondition("Replacement did not start after old binder died") { replacement.started.count == 0L }
+                    awaitPluginLifecycle(pkg)
+                    assertEquals(2, captured.size)
+                }
             } else {
                 awaitPluginLifecycle(pkg)
                 assertTrue(setDittoNetwork(manager, true))
@@ -540,6 +641,7 @@ class PluginLifecycleIsolationTest {
     ) : FakeWearTakPlugin(dittoPkg, apiVersion = 2) {
         @Volatile var bindingClosed = false
         @Volatile private var dead = false
+        private val deathRecipients = java.util.concurrent.CopyOnWriteArrayList<IBinder.DeathRecipient>()
         val started = CountDownLatch(1)
 
         override fun getPluginInfo() = com.weartak.plugin.sdk.model.PluginInfoParcel(
@@ -550,6 +652,20 @@ class PluginLifecycleIsolationTest {
         )
 
         override fun isBinderAlive(): Boolean = !dead
+
+        override fun linkToDeath(recipient: IBinder.DeathRecipient, flags: Int) {
+            deathRecipients.add(recipient)
+        }
+
+        override fun unlinkToDeath(recipient: IBinder.DeathRecipient, flags: Int): Boolean =
+            deathRecipients.remove(recipient)
+
+        fun hasDeathWatch(): Boolean = deathRecipients.isNotEmpty()
+
+        fun die() {
+            dead = true
+            deathRecipients.toList().forEach { it.binderDied() }
+        }
 
         override fun startPlugin() {
             super.startPlugin()

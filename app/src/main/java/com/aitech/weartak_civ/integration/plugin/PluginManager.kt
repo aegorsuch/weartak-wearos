@@ -63,6 +63,7 @@ open class PluginManager(
     private val topologyListeners = CopyOnWriteArraySet<PluginTopologyListener>()
     private val reconnectTasks = mutableMapOf<String, Runnable>()
     private val reconnectAttempts = mutableMapOf<String, Int>()
+    private val cleanupFenceExhausted = mutableSetOf<String>()
     private val preferences = app.getSharedPreferences("plugin_loading", Context.MODE_PRIVATE)
     internal val dittoTrafficFence = DittoTrafficFence(initiallyEnabled = dittoNetworkPolicyRepository == null)
     private val dittoNetworkEnabledState = MutableStateFlow(dittoNetworkPolicyRepository == null)
@@ -147,6 +148,16 @@ open class PluginManager(
             connections.containsKey(packageName)) return
         val target = discoverPluginComponents().firstOrNull { it.packageName == packageName } ?: return
         bind(target)
+    }
+
+    internal fun onCleanupFenceReleased(packageName: String) {
+        mainHandler.post {
+            if (stopped || !isEnabled(packageName) || !networkBindingAllowed(packageName)) return@post
+            if (cleanupFenceExhausted.remove(packageName)) {
+                reconnectAttempts.remove(packageName)
+            }
+            if (!connections.containsKey(packageName)) scheduleReconnect(packageName)
+        }
     }
 
     fun bindPackage(packageName: String): Boolean {
@@ -304,6 +315,7 @@ open class PluginManager(
     private fun cancelReconnect(packageName: String) {
         reconnectTasks.remove(packageName)?.let(mainHandler::removeCallbacks)
         reconnectAttempts.remove(packageName)
+        cleanupFenceExhausted.remove(packageName)
     }
 
     private fun scheduleReconnect(packageName: String) {
@@ -357,6 +369,11 @@ open class PluginManager(
     private fun bind(cn: ComponentName) {
         if (stopped || !isEnabled(cn.packageName) || !networkBindingAllowed(cn.packageName)) return
         if (PluginLifecycleWork.isBusy(cn.packageName)) {
+            Log.w(TAG, "Plugin lifecycle busy; replacement remains fenced pkg=${cn.packageName}")
+            if ((reconnectAttempts[cn.packageName] ?: 0) >= 5 &&
+                !reconnectTasks.containsKey(cn.packageName)) {
+                cleanupFenceExhausted.add(cn.packageName)
+            }
             scheduleReconnect(cn.packageName)
             return
         }
