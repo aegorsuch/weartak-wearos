@@ -128,6 +128,11 @@ open class PluginManager(
         val targets = PluginServiceQuery.discoverPluginComponents(app.packageManager, app.packageName)
         PluginDiagnostics.markDiscovered(targets.map { it.packageName })
         val targetPkgs = targets.map { it.packageName }.toSet()
+        LacePluginPolicy.selectedPackage(app.packageName)?.let { lacePackage ->
+            if (lacePackage !in targetPkgs || !isEnabled(lacePackage)) {
+                LacePluginAvailability.setUsable(false)
+            }
+        }
         for (existing in connections.keys.toList()) {
             val networkPolicyOff = existing == TrustedCommunityPlugin.PACKAGE &&
                 isEnabled(existing) && !networkBindingAllowed(existing)
@@ -184,6 +189,9 @@ open class PluginManager(
             c.tearDownBinder(reason = "unbindPackage", shutdownRemotePlugin = shutdownRemotePlugin,
                 afterRemoteCleanup = { releaseBinding(c, packageName) })
         }
+        // Intentional detach (disable, uninstall, discovery loss) ends LACE contribution;
+        // transient disconnects go through onConnectionLost and keep it.
+        if (LacePluginPolicy.isSelected(app.packageName, packageName)) LacePluginAvailability.setUsable(false)
         PluginDiagnostics.markUnbound(packageName)
         notifyTopologyChanged()
     }

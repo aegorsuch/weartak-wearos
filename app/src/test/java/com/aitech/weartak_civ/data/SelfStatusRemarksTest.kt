@@ -79,4 +79,17 @@ class SelfStatusRemarksTest {
         )
         assertEquals("", SelfStatusSnapshot(null, old).remarksLine(now))
     }
+
+    @Test fun datedOlderPliVitalsCoexistWithLaceWithoutChangingFreshnessDefaults() {
+        val saved = SavedLaceStatus(
+            LaceReport(LaceLevel.GREEN, LaceLevel.YELLOW, LaceLevel.RED, LaceLevel.BLACK, 0, 0, 0, 0),
+            now,
+        )
+        val old = now - 121_000L
+        val snapshot = SelfStatusSnapshot(null, SelfStatusPhysio(hr = 79, measuredAt = old), saved)
+        assertEquals("LACE: L:GREEN A:YELLOW C:RED E:BLACK (WIA U:0 P:0 R:0 KIA:0)",
+            snapshot.remarksLine(now))
+        assertEquals("LACE: L:GREEN A:YELLOW C:RED E:BLACK (WIA U:0 P:0 R:0 KIA:0); HR: 79 bpm @ ${Instant.ofEpochMilli(old)}",
+            snapshot.remarksLine(now, allowOlderSamples = true))
+    }
 }

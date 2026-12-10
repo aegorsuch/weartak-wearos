@@ -85,6 +85,7 @@ class PluginConnection(
     @Volatile private var hostTransportV1: PluginTransportHostV1Impl? = null
     @Volatile private var hostPointEndpoint: HostPointEndpointV1? = null
     @Volatile private var hostMoppControl: HostMoppPpeControl? = null
+    @Volatile private var hostLaceControl: HostLaceControl? = null
     @Volatile private var hostRouteStatusControl: HostRouteStatusControl? = null
     @Volatile private var hostPpgV1: PpgHostV1Impl? = null
     @Volatile private var pluginOnlyPliProducer: PluginOnlyPliProducer? = null
@@ -248,6 +249,7 @@ class PluginConnection(
         hostRouteStatusControl?.close()
         hostPpgV1?.close()
         hostMoppControl?.close()
+        hostLaceControl?.close()
         closeHostPcmControlV3()
         sessionActive = false
         certificateImport?.close()
@@ -266,6 +268,7 @@ class PluginConnection(
         hostRouteStatusControl?.close()
         hostPpgV1?.close()
         hostMoppControl?.close()
+        hostLaceControl?.close()
         closeHostPcmControlV3()
         PluginDiagnostics.recordBinderDeath(pluginPackage)
         manager.onConnectionDied(this)
@@ -583,6 +586,30 @@ class PluginConnection(
                 }
             })
         } else null
+        val laceControl = if (LacePluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage)) {
+            HostLaceControl(app.repo.laceStatusStore, pluginUid, authorize = {
+                if (closed || pluginBinder?.isBinderAlive != true ||
+                    !LacePluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage)) {
+                    false
+                } else {
+                    try {
+                        runBlocking {
+                            pluginTrust.enforce(pluginPackage, pluginUid, ingress.packagesForUid(app, pluginUid))
+                        }
+                        true
+                    } catch (error: ParserException) {
+                        Log.w(TAG, "LACE trust rejected: ${error.reasonCode}")
+                        false
+                    } catch (error: android.content.pm.PackageManager.NameNotFoundException) {
+                        Log.w(TAG, "LACE package unavailable", error)
+                        false
+                    } catch (error: SecurityException) {
+                        Log.w(TAG, "LACE package access denied", error)
+                        false
+                    }
+                }
+            })
+        } else null
         val services = HostServicesV1Impl(app, pluginPackage, pluginUid)
         val openVpnServices = if (pluginPackage == OpenVpnHostContract.PLUGIN_PACKAGE) {
             HostOpenVpnServicesV1Impl(
@@ -654,6 +681,7 @@ class PluginConnection(
                 revokeCertificateSessions()
                 routeStatusControl.close()
                 moppControl?.close()
+                laceControl?.close()
                 controlV3?.close()
                 services.close()
                 openVpnServices?.close()
@@ -666,6 +694,7 @@ class PluginConnection(
             hostServicesV1 = services
             hostOpenVpnServicesV1 = openVpnServices
             hostMoppControl = moppControl
+            hostLaceControl = laceControl
             hostRouteStatusControl = routeStatusControl
             hostTransportV1 = transportV1
             hostPointEndpoint = pointEndpoint
@@ -708,6 +737,10 @@ class PluginConnection(
                 if (moppControl != null) {
                     putBoolean(MoppPpeContract.EXTRA_CAPABILITY, true)
                     putBinder(MoppPpeContract.EXTRA_CONTROL, moppControl)
+                }
+                if (laceControl != null) {
+                    putBoolean(com.weartak.plugin.sdk.lace.LaceContract.EXTRA_CAPABILITY, true)
+                    putBinder(com.weartak.plugin.sdk.lace.LaceContract.EXTRA_CONTROL, laceControl)
                 }
             },
         )
@@ -775,6 +808,8 @@ class PluginConnection(
                 PluginDiagnostics.markConnected(pluginPackage)
                 if (pluginPackage == TrustedCommunityPlugin.PACKAGE) manager.onConnectionInitialized(this)
                 moppControl?.ready()
+                // Trust was verified at handshake; restore saved LACE contribution without UI interaction.
+                laceControl?.ready()
                 routeStatusControl.ready()
                 if (pluginOnlyProfile) {
                     val producer = PluginOnlyPliProducer(
@@ -805,6 +840,7 @@ class PluginConnection(
         hostRouteStatusControl?.close()
         hostPpgV1?.close()
         hostMoppControl?.close()
+        hostLaceControl?.close()
         closeHostPcmControlV3()
         Log.w(TAG, "onServiceDisconnected pkg=$pluginPackage")
         manager.onConnectionLost(this@PluginConnection)
@@ -823,6 +859,7 @@ class PluginConnection(
         hostRouteStatusControl?.close()
         hostPpgV1?.close()
         hostMoppControl?.close()
+        hostLaceControl?.close()
         closeHostPcmControlV3()
         Log.w(TAG, "onBindingDied pkg=$pluginPackage")
         manager.onConnectionLost(this)
@@ -962,6 +999,8 @@ class PluginConnection(
             hostPpgV1 = null
             hostMoppControl?.close()
             hostMoppControl = null
+            hostLaceControl?.close()
+            hostLaceControl = null
             mainHandler.removeCallbacks(handshakeTimeout)
             mainHandler.removeCallbacks(audioHealthTimeout)
             hostServicesV1?.close()

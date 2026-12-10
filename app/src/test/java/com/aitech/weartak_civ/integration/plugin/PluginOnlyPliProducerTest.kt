@@ -56,6 +56,7 @@ class PluginOnlyPliProducerTest {
         every { pli.monitoredPhysio } returns null
         every { pli.remarks } returns "synthetic"
         every { pli.moppGeneration } returns null
+        every { pli.laceGeneration } returns null
         every { app.repo } returns repo
         every { app.pluginManager } returns manager
         every { app.getSystemService(PowerManager::class.java) } returns

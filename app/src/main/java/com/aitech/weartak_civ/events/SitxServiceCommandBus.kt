@@ -23,7 +23,8 @@ sealed class SitxServiceCommand {
         val groups: List<SitxTakService.TakServerItem>
     ) : SitxServiceCommand()
     data class SendCot(
-        val xml: String, val flowTag: String? = null, val onResult: ((Boolean) -> Unit)? = null
+        val xml: String, val flowTag: String? = null, val onResult: ((Boolean) -> Unit)? = null,
+        val eligible: (() -> Boolean)? = null,
     ): SitxServiceCommand()
     object Stop: SitxServiceCommand()
 }

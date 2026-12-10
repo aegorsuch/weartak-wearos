@@ -59,6 +59,7 @@ class CotDispatchServicePointDeletionTest {
             MainActivity.Constants.bhRepo = bloodhounds
             val host = mockk<WearTakApplication>(relaxed = true)
             every { host.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } answers { pluginAvailable }
+            every { host.pluginManager.settingsCoordinator.outboundCotAvailable } answers { MutableStateFlow(pluginAvailable) }
             service = spyk(Robolectric.buildService(CotDispatchService::class.java).get())
             every { service.applicationContext } returns host
             field("dataRepository").set(service, repo)
@@ -184,8 +185,8 @@ class CotDispatchServicePointDeletionTest {
                 CompanionPointRevisions.Revision("known-revision", System.currentTimeMillis(), true, 7))
             call(f.service, "handleClearMarkerUid", "gateway-owned")
             val queued = f.companion.gatewayCotEvents.tryReceive().getOrThrow()
-            assertEquals("current-session", queued.first)
-            assertEquals("gateway-owned", CotMessageParser.parseDeletionOrNull(queued.second)!!.uid)
+            assertEquals("current-session", queued.token)
+            assertEquals("gateway-owned", CotMessageParser.parseDeletionOrNull(queued.xml)!!.uid)
             assertTrue(f.companion.gatewayCotEvents.tryReceive().isFailure)
             assertTrue(f.calls.isEmpty())
             assertNull(f.bloodhounds.activeUid.value)

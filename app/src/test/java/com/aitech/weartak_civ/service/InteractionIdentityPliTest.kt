@@ -51,6 +51,11 @@ class InteractionIdentityPliTest {
         every { activity.applicationContext } returns app
         MainActivity.mainActivity = activity
         val realRepo = DataRepository(app)
+        com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.beginMutation()
+        com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.finishMutation(
+            realRepo.laceStatusStore.read().revision
+        )
+        com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.setUsable(false)
         realRepo.storeCallsign("Current")
         realRepo.storeTeam("Blue")
         realRepo.storeRole("Medic")
@@ -94,6 +99,7 @@ class InteractionIdentityPliTest {
         }
         val hostApp = mockk<WearTakApplication>(relaxed = true)
         every { hostApp.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } returns false
+        every { hostApp.pluginManager.settingsCoordinator.outboundCotAvailable } returns MutableStateFlow(false)
         val service = spyk(CotDispatchService())
         every { service.applicationContext } returns hostApp
         fun inject(name: String, value: Any) {
@@ -141,7 +147,7 @@ class InteractionIdentityPliTest {
         every { companion.companionAppReady } returns MutableStateFlow(true)
         companionConnected.value = true
         val gatewaySent = mutableListOf<String>()
-        every { companion.offerGatewayCot(any()) } answers { gatewaySent += firstArg<String>(); true }
+        every { companion.offerGatewayCot(any(), any()) } answers { gatewaySent += firstArg<String>(); true }
         coEvery { repo.snapshotPli() } returns snapshot.copy(loc = null)
         service.buildAndSendPhysioLocationCotMsg()
         assertTrue(gatewaySent.isEmpty())

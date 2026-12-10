@@ -253,44 +253,6 @@ compute_combined_plugin_sdk_checksum:
       when: manual
       allow_failure: false
 
-qualify_weartak_410_plugin_sdk_linux_candidate:
-  extends: .artifactory_credentials
-  stage: test
-  needs: []
-  cache: []
-  image:
-    name: ${TAK_REGISTRY_HOST}/devsecops/gradle-build-launcher:17-${GRADLE_BUILD_LAUNCHER_TAG}
-    entrypoint: [""]
-  variables:
-    GIT_STRATEGY: clone
-  script:
-    - |
-      set -eu
-      SDK_COMMIT=ed442aeb33ed51e9b3a5a89f218a2d92ab796b87
-      SDK_TREE=3739c338fe58cf9eb1dd3f21788ba9c35b05bbe8
-      OVERLAY_ARCHIVE_SHA=75e0e44550b46c08deb52705635fb36a74596c9b805779d66c53dd64695f4e1b
-      OVERLAY_INVENTORY_SHA=f8820814b9c889d7190f072c50f028689fd18c10a0cfd65154adbd8d4de0bfa6
-      PIN_BACKUP=$(mktemp)
-      cp ci/plugin-sdk.json "$PIN_BACKUP"
-      trap 'cp "$PIN_BACKUP" ci/plugin-sdk.json; rm -f "$PIN_BACKUP"' EXIT
-      jq --arg commit "$SDK_COMMIT" --arg tree "$SDK_TREE" \
-        --arg archive "$OVERLAY_ARCHIVE_SHA" --arg inventory "$OVERLAY_INVENTORY_SHA" \
-        '.commit = $commit | .tree = $tree | .overlay.archive_sha256 = $archive | .overlay.source_sha256 = $inventory' \
-        "$PIN_BACKUP" > ci/plugin-sdk.json
-      printf 'Candidate only; no release artifacts or publication\n'
-      printf 'Core commit: %s\nCore tree: %s\n' "$CI_COMMIT_SHA" "$(git rev-parse 'HEAD^{tree}')"
-      printf 'SDK commit: %s\nSDK tree: %s\n' "$SDK_COMMIT" "$SDK_TREE"
-      printf 'Pipeline: %s\nJob: %s\nRunner: %s\nPlatform: %s/%s\n' \
-        "$CI_PIPELINE_ID" "$CI_JOB_ID" "$CI_RUNNER_ID" "$(uname -s)" "$(uname -m)"
-      sha256sum .gitlab-ci.yml ci/build_plugin_sdk.sh ci/NormalizeSdkAarModes.java \
-        ci/plugin-sdk-transport/transport-v1-overlay.zip ci/plugin-sdk-transport/overlay-source.sha256
-      sh ci/build_plugin_sdk.sh --checksum-only
-  rules:
-    - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_ID == "6739" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-WEARTAK-410-self-remarks" && $CI_PIPELINE_SOURCE == "push"'
-      when: manual
-      allow_failure: true
-    - when: never
-
 qualify_weartak_373_plugin_sdk_checksum:
   extends: .artifactory_credentials
   stage: test

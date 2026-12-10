@@ -15,6 +15,7 @@ import com.aitech.weartak_civ.data.takserver.TakEnrollmentStage
 import com.aitech.weartak_civ.data.takserver.TakFailureCategory
 import com.aitech.weartak_civ.data.takserver.TakServerRegistration
 import com.aitech.weartak_civ.manager.NetworkManager
+import com.aitech.weartak_civ.integration.plugin.LacePluginAvailability
 import com.aitech.weartak_civ.presentation.MainActivity
 import io.mockk.coEvery
 import io.mockk.mockkConstructor
@@ -64,6 +65,8 @@ import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import javax.net.ssl.SSLSocket
 import com.aitech.weartak_civ.manager.TakNetworkPreference
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE, application = Application::class)
@@ -248,6 +251,29 @@ class TAKConnectServiceLifecycleTest {
         assertTrue(TAKConnectService.sendData(detail, "<test-event/>", true, 0,
             onWriteResult = { guardedResult.complete(it) }, eligible = { false }))
         assertFalse(withTimeout(5_000) { guardedResult.await() })
+        assertEquals("<event/>", output.toString("UTF-8"))
+        LacePluginAvailability.beginMutation()
+        LacePluginAvailability.finishMutation(0)
+        LacePluginAvailability.setUsable(true)
+        val laceToken = LacePluginAvailability.capture(0, true)
+        val staleResult = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val checking = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        try {
+            assertTrue(TAKConnectService.sendData(detail, "<stale-lace/>", false, 0,
+                onWriteResult = { staleResult.complete(it) }, eligible = {
+                    checking.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                    LacePluginAvailability.isCurrent(laceToken)
+                }))
+            assertTrue(checking.await(5, TimeUnit.SECONDS))
+            LacePluginAvailability.setUsable(false)
+            release.countDown()
+            assertFalse(withTimeout(5_000) { staleResult.await() })
+        } finally {
+            release.countDown()
+            LacePluginAvailability.setUsable(false)
+        }
         assertEquals("<event/>", output.toString("UTF-8"))
         stayConnectedOffWrist.value = false
         shadowOf(Looper.getMainLooper()).idle()

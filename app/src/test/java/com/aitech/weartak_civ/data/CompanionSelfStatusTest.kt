@@ -18,6 +18,61 @@ class CompanionSelfStatusTest {
         PhysioSample(72, now - 1000), PhysioSample(93.4f, now - 2000)
     )
 
+    @Test fun laceSnapshotIncludesFullReportAndRemovalSendsImmediately() {
+        val sender = CompanionSelfStatus().apply { negotiate(1) }
+        val report = LaceReport(LaceLevel.YELLOW, LaceLevel.GREEN, LaceLevel.RED, LaceLevel.BLACK,
+            1, 2, 3, 4, "water; <needed>", "ammo", "equipment")
+        val withLace = input.copy(policy = input.policy.copy(lace = SavedLaceStatus(report, now)))
+        val sent = mutableListOf<JSONObject>()
+        fun send(value: SelfStatusInputs, elapsed: Long) =
+            sender.sendIfDue(1, "watch", value, now, elapsed) {
+                sent += JSONObject(it).getJSONObject("payload"); true
+            }
+        assertEquals(true, send(withLace, 0))
+        val lace = sent.last().getJSONObject("lace")
+        assertEquals("YELLOW", lace.getString("liquid"))
+        assertEquals("GREEN", lace.getString("ammo"))
+        assertEquals("RED", lace.getString("casualty"))
+        assertEquals("BLACK", lace.getString("equipment"))
+        assertEquals(listOf(1, 2, 3, 4), listOf("urgentWia", "priorityWia", "routineWia", "kia").map(lace::getInt))
+        assertEquals("water; <needed>", lace.getString("liquidNeeds"))
+        assertEquals("ammo", lace.getString("ammoDetails"))
+        assertEquals("equipment", lace.getString("equipmentNotes"))
+        assertEquals(Instant.ofEpochMilli(now).toString(), lace.getString("savedAt"))
+        assertEquals(true, send(input, 1))
+        assertTrue(sent.last().isNull("lace"))
+        assertEquals("MOPP 2", sent.last().getJSONObject("ppe").getString("level"))
+        assertNotNull(sent.last().getJSONObject("physio"))
+    }
+
+    @Test fun lacePayloadDistinguishesEmptyNotesFromAbsentNotes() {
+        val sender = CompanionSelfStatus().apply { negotiate(1) }
+        val report = LaceReport(LaceLevel.GREEN, LaceLevel.GREEN, LaceLevel.GREEN, LaceLevel.GREEN,
+            0, 0, 0, 0, liquidNeeds = "", ammoDetails = null, equipmentNotes = " ")
+        var lace = JSONObject()
+        sender.sendIfDue(1, "watch", input.copy(policy = input.policy.copy(
+            lace = SavedLaceStatus(report, now))), now, 0) {
+            lace = JSONObject(it).getJSONObject("payload").getJSONObject("lace"); true
+        }
+        assertEquals("", lace.getString("liquidNeeds"))
+        assertFalse(lace.has("ammoDetails"))
+        assertEquals(" ", lace.getString("equipmentNotes"))
+    }
+
+    @Test fun invalidatedQueuedSnapshotRetriesImmediatelyWithoutResettingSequence() {
+        val sender = CompanionSelfStatus().apply { negotiate(1) }
+        val sent = mutableListOf<JSONObject>()
+        fun send(elapsed: Long) = sender.sendIfDue(1, "watch", input, now, elapsed) {
+            sent += JSONObject(it).getJSONObject("payload"); true
+        }
+        assertEquals(true, send(0))
+        assertNull(send(1))
+        sender.invalidateSentSnapshot()
+        assertEquals(true, send(2))
+        assertEquals(1L, sent.last().getLong("seq"))
+        assertEquals(sent.first().getString("session"), sent.last().getString("session"))
+    }
+
     @Test fun noCapabilityMeansNoContributionAndReconnectRequiresNewCapability() {
         val sender = CompanionSelfStatus()
         val sent = mutableListOf<JSONObject>()
