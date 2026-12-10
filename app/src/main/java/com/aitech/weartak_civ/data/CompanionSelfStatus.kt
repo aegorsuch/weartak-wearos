@@ -33,16 +33,17 @@ internal data class SelfStatusPhysio(
 
 internal data class SelfStatusSnapshot(val ppe: SavedMoppStatus?, val physio: SelfStatusPhysio?)
 
-internal fun selfStatusSnapshot(input: SelfStatusInputs, now: Long): SelfStatusSnapshot {
-    fun fresh(time: Long) = time > 0 && time >= now - 120_000L && time <= now + 30_000L
+internal fun selfStatusSnapshot(input: SelfStatusInputs, now: Long, allowOlderSamples: Boolean = false): SelfStatusSnapshot {
+    fun eligible(time: Long) = time > 0 && time <= now + 30_000L &&
+        (allowOlderSamples || time >= now - 120_000L)
     val policy = input.policy
     val mayMeasure = policy.monitoring && policy.worn
     val hr = input.heartRate?.takeIf {
-        mayMeasure && policy.heartRateEnabled && it.value in 20..250 && fresh(it.measuredAtMillis)
+        mayMeasure && policy.heartRateEnabled && it.value in 20..250 && eligible(it.measuredAtMillis)
     }
     val skin = input.skinTemperature?.takeIf {
         mayMeasure && policy.skinTemperatureEnabled && it.value.isFinite() &&
-            it.value in 59f..113f && fresh(it.measuredAtMillis)
+            it.value in 59f..113f && eligible(it.measuredAtMillis)
     }
     val exertion = hr?.let {
         Utils.PhysioUtils.calculateExertion(it.value, policy.age, policy.restingHeartRate)

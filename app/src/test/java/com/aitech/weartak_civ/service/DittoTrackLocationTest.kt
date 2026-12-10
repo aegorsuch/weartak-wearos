@@ -261,11 +261,26 @@ class DittoTrackLocationTest {
             }
         }
         assertLegacy(snapshot, true)
-        for (invalidTime in listOf(now - 120_001, now + 31_000)) {
+        for (invalidTime in listOf(now - 120_001, now + 60_000)) {
             repo.storeLatestHeartRate(79, invalidTime)
             repo.storeLatestSkinTemp(91.1f, invalidTime)
             snapshot = repo.snapshotPli()
             assertLegacy(snapshot, false)
+            if (invalidTime < now) {
+                assertTrue(snapshot.remarks.contains("HR: 79 bpm @ ${java.time.Instant.ofEpochMilli(invalidTime)}"))
+                assertTrue(snapshot.remarks.contains("Skin: 91.1F @ ${java.time.Instant.ofEpochMilli(invalidTime)}"))
+                val direct = CotMessageBuilder.pli(snapshot,
+                    CotMessageBuilder.PliOptions("WATCH", "Team Member", "Blue", false, ""))
+                assertTrue(direct.contains("<remarks>${snapshot.remarks}</remarks>"))
+                assertFalse(direct.contains("<hr>79</hr>"))
+                val ditto = requireNotNull(DittoTrackSnapshot.capture(repo, null, "test-watch") { null })
+                    .detail(null)
+                assertTrue(ditto.contains("<remarks>${snapshot.remarks}</remarks>"))
+                assertFalse(ditto.contains("<hr>79</hr>"))
+            } else {
+                assertFalse(snapshot.remarks.contains("HR:"))
+                assertFalse(snapshot.remarks.contains("Skin:"))
+            }
         }
         repo.storeLatestHeartRate(79, now)
         repo.storeLatestSkinTemp(91.1f, now)

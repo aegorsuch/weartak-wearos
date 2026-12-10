@@ -2037,7 +2037,9 @@ class DataRepository(
             time = timeSnap,
             physioData = physio,
             systemData = snapshotSystem(),
-            remarks = selfStatus.remarksLine(now),
+            // Older readings are dated in remarks; structured metrics remain fresh-only.
+            remarks = selfStatusSnapshot(input, now, allowOlderSamples = true)
+                .remarksLine(now, allowOlderSamples = true),
             moppGeneration = moppGeneration,
             monitoredPhysio = physio.data.takeIf { policy.monitoring && policy.worn }?.let {
                 it.copy(
