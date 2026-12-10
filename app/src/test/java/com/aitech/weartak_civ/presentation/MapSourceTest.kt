@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
@@ -238,7 +239,7 @@ class MapSourceTest {
                 onRoleToggle = { standard = it }, onLeoRoleToggle = { leo = it },
                 onTeamToggle = {},
                 availableTeams = setOf("White"), availableUserRoles = setOf("Medic"),
-                availableUserRolesLEO = setOf("TOC"), onDismiss = { dismissals++ }
+                availableUserRolesLEO = setOf("TOC"), onClearMap = {}, onDismiss = { dismissals++ }
             )
         }
         compose.onNodeWithText("Overlay Manager").assertIsDisplayed()
@@ -255,6 +256,33 @@ class MapSourceTest {
         compose.onNodeWithTag("overlay-manager-top-back").performScrollTo().performClick()
         compose.onNodeWithTag("overlay-manager-bottom-back").assertDoesNotExist()
         compose.runOnIdle { assertEquals(1, dismissals) }
+    }
+
+    @Test fun clearMapAtBottomRequiresConfirmation() {
+        var clears = 0
+        compose.setContent {
+            OverlayManagerPopup(
+                mapSource = MapSource.DEFAULT, onMapSourceSelected = {},
+                mapError = null, onRetryMap = {},
+                topoLayers = emptyList(), hiddenLayers = emptySet(), onToggle = {},
+                hideControls = false, onHideControlsToggle = {},
+                visibleUserTeams = emptySet(), visibleUserRoles = emptySet(), visibleUserRolesLEO = emptySet(),
+                myRole = "", roleCounts = emptyMap(), teamColorCount = emptyMap(),
+                onRoleToggle = {}, onLeoRoleToggle = {}, onTeamToggle = {},
+                availableTeams = emptySet(), availableUserRoles = emptySet(), availableUserRolesLEO = emptySet(),
+                onClearMap = { clears++ }, onDismiss = {}
+            )
+        }
+        val clear = compose.onNodeWithText("Clear Map").performScrollTo().assertIsDisplayed()
+        val credits = compose.onNodeWithTag("map-credits").fetchSemanticsNode().boundsInRoot
+        assertTrue(clear.fetchSemanticsNode().boundsInRoot.top >= credits.bottom)
+        clear.performClick()
+        compose.onNodeWithText("Clear Map?").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals(0, clears) }
+        compose.onNodeWithText("Clear Map").performClick()
+        compose.onAllNodesWithText("Clear Map")[1].performClick()
+        compose.runOnIdle { assertEquals(1, clears) }
     }
 
     @Test fun retiredGlobalOffPreferencesCannotHideMapFeaturesOrReappearAsControls() {
@@ -293,7 +321,7 @@ class MapSourceTest {
                 onLeoRoleToggle = {},
                 onTeamToggle = { teams.value = if (teams.value.isEmpty()) setOf(it) else emptySet() },
                 availableTeams = setOf("White"), availableUserRoles = setOf("Medic"),
-                availableUserRolesLEO = emptySet(), onDismiss = {}
+                availableUserRolesLEO = emptySet(), onClearMap = {}, onDismiss = {}
             )
         }
         fun assertNoGlobalControls() {
@@ -545,7 +573,7 @@ class MapSourceTest {
                     onRoleToggle = {}, onLeoRoleToggle = {}, onTeamToggle = {},
                     availableTeams = emptySet(),
                     availableUserRoles = emptySet(), availableUserRolesLEO = emptySet(),
-                    onDismiss = {}
+                    onClearMap = {}, onDismiss = {}
                 )
             }
             compose.onNodeWithText("Contours").performScrollTo().assertIsNotEnabled().performClick()
@@ -576,7 +604,7 @@ class MapSourceTest {
                 onRoleToggle = { roleToggles++ }, onLeoRoleToggle = {},
                 onTeamToggle = { teamToggles++ },
                 availableTeams = setOf("White"), availableUserRoles = setOf("Medic"),
-                availableUserRolesLEO = emptySet(), onDismiss = {}
+                availableUserRolesLEO = emptySet(), onClearMap = {}, onDismiss = {}
             )
         }
         for ((category, child) in listOf(
