@@ -170,6 +170,10 @@ object NetworkUtils {
             send(cotXml, allowCompanionHandoffExpiry = false)
 
         @Synchronized
+        fun sendWithResult(cotXml: String): Boolean =
+            send(cotXml, allowCompanionHandoffExpiry = false)
+
+        @Synchronized
         fun sendTestWithResult(cotXml: String, eligible: () -> Boolean): Boolean =
             send(cotXml, allowCompanionHandoffExpiry = false, eligible = eligible)
 
