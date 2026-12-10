@@ -1,19 +1,35 @@
 package com.aitech.weartak_civ.presentation
 
 import android.app.Application
+import android.os.Build
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.ui.text.input.TextFieldValue
+import com.aitech.weartak_civ.BuildConfig
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34], qualifiers = "w192dp-h192dp-round")
@@ -107,6 +124,65 @@ class SettingsImeInputConnectionTest {
         compose.pressPlatformImeDone()
         assertEquals(1, doneCount)
         assertEquals("5", compose.platformText())
+    }
+
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-round-keysexposed-qwerty")
+    fun devEmulatorWithHostKeyboardDoesNotOpenSoftKeyboard() {
+        val originalHardware = Build.HARDWARE
+        ReflectionHelpers.setStaticField(Build::class.java, "HARDWARE", "ranchu")
+        try {
+            showField()
+            val field = compose.platformField()
+            compose.runOnIdle {
+                assertEquals(!BuildConfig.DEBUG, field.showSoftInputOnFocus)
+            }
+        } finally {
+            ReflectionHelpers.setStaticField(Build::class.java, "HARDWARE", originalHardware)
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+    @Config(qualifiers = "w192dp-h192dp-round-keysexposed-qwerty")
+    fun previewComposeEditorReceivesHardwareKeysWithoutStartingPlatformInput() {
+        val originalHardware = Build.HARDWARE
+        val draft = mutableStateOf("")
+        val usePreview = mutableStateOf(true)
+        var platformRequests = 0
+        try {
+            ReflectionHelpers.setStaticField(Build::class.java, "HARDWARE", "ranchu")
+            compose.setContent {
+                InterceptPlatformTextInput(interceptor = { _, _ ->
+                    platformRequests++
+                    awaitCancellation()
+                }) {
+                    if (usePreview.value) {
+                        PreviewHardwareKeyboardEditor {
+                            BasicTextField(draft.value, { draft.value = it }, Modifier.testTag("draft"))
+                        }
+                    } else {
+                        PreviewHardwareKeyboardEditor {
+                            BasicTextField(draft.value, { draft.value = it }, Modifier.testTag("watch_draft"))
+                        }
+                    }
+                }
+            }
+            val editor = compose.onNodeWithTag("draft")
+            editor.performTouchInput { click() }
+            editor.performKeyInput { pressKey(Key.A) }
+            editor.assertTextEquals("a")
+            compose.runOnIdle {
+                assertEquals(if (BuildConfig.DEBUG) 0 else 1, platformRequests)
+                platformRequests = 0
+                ReflectionHelpers.setStaticField(Build::class.java, "HARDWARE", "watch")
+                usePreview.value = false
+            }
+            compose.onNodeWithTag("watch_draft").performTouchInput { click() }
+            compose.runOnIdle { assertEquals(1, platformRequests) }
+        } finally {
+            ReflectionHelpers.setStaticField(Build::class.java, "HARDWARE", originalHardware)
+        }
     }
 
     @Test fun transientReviewPasswordIsMaskedAndNotRestored() {
