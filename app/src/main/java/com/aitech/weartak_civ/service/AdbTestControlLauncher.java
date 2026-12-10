@@ -49,6 +49,7 @@ public final class AdbTestControlLauncher {
         intent.putExtra("request_id", requestId);
         Set<String> expected = command.equals("pli") ? Set.of("route")
                 : command.equals("chat") ? Set.of("destination", "title", "message", "route")
+                : command.equals("chat-received") ? Set.of("id")
                 : command.equals("alert") ? Set.of("description", "route")
                 : command.equals("cancel-alert") ? Set.of("uid", "route")
                 : command.equals("point-drop") ? Set.of("type", "title", "latitude", "longitude", "route")
@@ -104,7 +105,7 @@ public final class AdbTestControlLauncher {
     static boolean isSupportedCommand(String command) {
         return Set.of("status", "tak-endpoint-status", "server-status", "pli-status", "pli", "chat",
                 "alert", "cancel-alert", "server-remove", "server-enroll", "point-drop", "point-remove",
-                "ca-stage", "ca-stage-clear").contains(command);
+                "ca-stage", "ca-stage-clear", "chat-received").contains(command);
     }
 
     static byte[] readCertificate(InputStream input) throws Exception {
@@ -155,7 +156,7 @@ public final class AdbTestControlLauncher {
                 || line.startsWith("request=" + requestId + " result=error")) {
             throw new IllegalStateException("Request rejected or failed");
         }
-        boolean jsonDiagnostic = Set.of("tak-endpoint-status", "server-status").contains(command);
+        boolean jsonDiagnostic = Set.of("tak-endpoint-status", "server-status", "chat-received").contains(command);
         if (!jsonDiagnostic
                 && line.startsWith("request=" + requestId + " result=")
                 && !line.endsWith("result=broadcast_enqueued")) {

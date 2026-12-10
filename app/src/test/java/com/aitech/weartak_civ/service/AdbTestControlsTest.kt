@@ -87,6 +87,23 @@ class AdbTestControlsTest {
         assertFalse(AdbTestControls.isActive(context, test))
     }
 
+    @Test fun chatReceiptRejectsDisabledAndNonShellCallers() {
+        val receiver = spyk(AdbTestControlReceiver())
+        val intent = Intent(AdbTestControlReceiver.ACTION)
+            .putExtra("request_id", java.util.UUID.randomUUID().toString())
+            .putExtra("command", "chat-received")
+            .putExtra("id", java.util.UUID.randomUUID().toString())
+        every { receiver.sentFromUid } returns Process.SHELL_UID
+        receiver.onReceive(context, intent)
+        AdbTestControls.setEnabled(context, true)
+        every { receiver.sentFromUid } returns 10001
+        receiver.onReceive(context, intent)
+        val logs = ShadowLog.getLogsForTag(AdbTestControlReceiver.TAG)
+        assertTrue(logs.any { it.msg.contains("rejected=disabled") })
+        assertTrue(logs.any { it.msg.contains("rejected=caller") })
+        assertFalse(logs.any { it.msg.contains("\"received\"") })
+    }
+
     @Test fun serverStatusExposesOnlyIdentityAndReadiness() {
         val id = "b9e016c2-9fd9-49d5-9541-37bef9c0eb40"
         val server = com.aitech.weartak_civ.data.DataRepository.TakServerItem(

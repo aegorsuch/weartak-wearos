@@ -1210,7 +1210,8 @@ class CotDispatchService : Service() {
             isGroup = chatMsg.isGroup, participantUids = chatMsg.participantUids
         )
         val chatCotXml = try {
-            CotMessageBuilder.chat(chatSnap, callsign, MainActivity.device_uid)
+            CotMessageBuilder.chat(chatSnap, callsign, MainActivity.device_uid,
+                messageId = test?.requestId ?: UUID.randomUUID().toString())
         } catch (error: IllegalArgumentException) {
             if (test == null) Log.w(TAG, "Cannot route chat to ${chatSnap.roomUid}: ${error.message}")
             else Log.w("WearTAK-AdbTest", "request=${test.requestId} result=invalid_destination")

@@ -22,6 +22,7 @@ internal object AdbTestCommandParser {
         "ca-stage" to (setOf("certificate") to emptySet()),
         "ca-stage-clear" to (emptySet<String>() to emptySet()),
         "pli-status" to (emptySet<String>() to emptySet()),
+        "chat-received" to (setOf("id") to emptySet()),
         "pli" to (emptySet<String>() to setOf("route")),
         "chat" to (setOf("destination", "title", "message") to setOf("route")),
         "alert" to (setOf("description") to setOf("route")),
@@ -47,6 +48,14 @@ internal object AdbTestCommandParser {
                 value.isBlank() || value.toByteArray(Charsets.UTF_8).size > max ||
                     value.any { it.isISOControl() }
             }) return null
+        if (name == "chat-received") {
+            val id = arguments.getValue("id")
+            try {
+                if (java.util.UUID.fromString(id).toString() != id) return null
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+        }
         val route = when (arguments["route"] ?: "all") {
             "all" -> null
             "tak" -> CotRoute.TAK

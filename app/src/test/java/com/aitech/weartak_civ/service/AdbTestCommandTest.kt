@@ -36,6 +36,15 @@ class AdbTestCommandTest {
         assertNull(AdbTestCommandParser.parse(command("tak-endpoint-status", "route" to "tak")))
     }
 
+    @Test fun chatReceiptRequiresCanonicalUuidAndNoExtraFields() {
+        val id = "2805a41a-232b-4777-9d6f-d02395e6307f"
+        assertNotNull(AdbTestCommandParser.parse(command("chat-received", "id" to id)))
+        assertNull(AdbTestCommandParser.parse(command("chat-received")))
+        assertNull(AdbTestCommandParser.parse(command("chat-received", "id" to "1-1-1-1-1")))
+        assertNull(AdbTestCommandParser.parse(command("chat-received", "id" to id.uppercase())))
+        assertNull(AdbTestCommandParser.parse(command("chat-received", "id" to id, "route" to "tak")))
+    }
+
     @Test fun pliRequiresSupportedExplicitRoute() {
         assertNotNull(AdbTestCommandParser.parse(command("pli", "route" to "tak")))
         assertNotNull(AdbTestCommandParser.parse(command("pli", "route" to "multicast")))

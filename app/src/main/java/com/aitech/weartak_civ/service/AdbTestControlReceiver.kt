@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.CAT_MANUAL_ALERT
@@ -120,6 +121,21 @@ class AdbTestControlReceiver : BroadcastReceiver() {
             "status" -> Log.i(TAG, "request=$id result=status dispatch=${CotDispatchService.isRunning.get()} " +
                 "chat=${ChatService.isRunning.get()} endpoints=${repo.endpointConnected.value.map { it.name }.sorted()}")
             "pli-status" -> Log.i(TAG, "request=$id result=pli_status fix=${repo.snapshotPliLocation() != null}")
+            "chat-received" -> {
+                val chat = ChatService.getInstance()
+                val androidId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+                if (chat == null || !ChatService.isRunning.get() || androidId.isNullOrBlank()) {
+                    Log.w(TAG, "request=$id rejected=service_unavailable")
+                    return
+                }
+                val test = CotTestDispatch(id, null, generation, deadline)
+                val reported = AdbTestControls.whileActive(context, test) {
+                    val received = chat.hasReceivedMessage(command.arguments.getValue("id"), "WEAROS_$androidId")
+                    Log.i(TAG, JSONObject().put("requestId", id).put("command", name).put("received", received).toString())
+                    true
+                } ?: false
+                if (!reported) Log.w(TAG, "request=$id rejected=disabled_or_expired")
+            }
             "ca-stage", "ca-stage-clear" -> {
                 val bytes = if (name == "ca-stage") Base64.getDecoder().decode(command.arguments.getValue("certificate")) else null
                 if (bytes != null) TakServerCaTrust.parse(bytes)
@@ -247,7 +263,7 @@ class AdbTestControlReceiver : BroadcastReceiver() {
         internal fun isSupportedCommand(name: String): Boolean =
             name in setOf("status", "tak-endpoint-status", "server-status", "server-remove", "server-enroll",
                 "pli-status", "pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove",
-                "ca-stage", "ca-stage-clear")
+                "ca-stage", "ca-stage-clear", "chat-received")
 
         internal fun serverStatusResult(
             id: String,

@@ -347,6 +347,12 @@ class ChatService : Service() {
         ChatRoomOrdering.byLatestActivity(chatRoomMap.values)
     }
 
+    internal fun hasReceivedMessage(id: String, ownUid: String): Boolean = synchronized(chatRoomMap) {
+        chatRoomMap.values.any { room ->
+            room.messageList.any { it.messageId == id && it.uid.isNotBlank() && it.uid != ownUid }
+        }
+    }
+
     /**
      * Returns the total number of unread chat messages across all rooms.
      * A message is “unread” if its timeReceived is later than the room’s timeLastClosed.
