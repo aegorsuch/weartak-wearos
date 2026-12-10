@@ -1320,6 +1320,29 @@ fun displaySitxGroupDialog(
         }
     }
 
+    fun replaceSmsNumbersIfUnchanged(
+        expected: List<SmsNumber>,
+        replacement: List<SmsNumber>,
+        onError: (Int) -> Unit,
+    ) {
+        viewModelScope.launch {
+            try {
+                if (dataRepository.replaceSmsNumbersIfUnchanged(expected, replacement)) {
+                    smsNumbersList = replacement
+                } else {
+                    Log.w(TAG, "SMS recipient update rejected: list changed")
+                    onError(R.string.sms_number_changed)
+                }
+            } catch (error: java.io.IOException) {
+                Log.e(TAG, "Could not save SMS recipients")
+                onError(R.string.error)
+            } catch (error: com.google.gson.JsonParseException) {
+                Log.e(TAG, "Could not read SMS recipients")
+                onError(R.string.error)
+            }
+        }
+    }
+
     fun convertSmsNumbersListToStringWithSeparator(smsNumbersList: List<SmsNumber>, separatorStr: String): String {
         var result = ""
         if (smsNumbersList.isNotEmpty()) {

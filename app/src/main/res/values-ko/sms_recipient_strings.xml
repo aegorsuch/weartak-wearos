@@ -1,0 +1,8 @@
+<resources>
+    <string name="sms_add_number">번호 추가</string>
+    <string name="sms_phone_number">전화번호</string>
+    <string name="sms_no_numbers">설정된 번호 없음</string>
+    <string name="sms_invalid_number">올바른 전화번호를 입력하세요</string>
+    <string name="sms_number_changed">번호가 변경되었습니다. 돌아가서 다시 시도하세요.</string>
+    <string name="sms_remove_number">%1$s 삭제</string>
+</resources>

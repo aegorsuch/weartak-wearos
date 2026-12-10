@@ -1,0 +1,8 @@
+<resources>
+    <string name="sms_add_number">番号を追加</string>
+    <string name="sms_phone_number">電話番号</string>
+    <string name="sms_no_numbers">番号が設定されていません</string>
+    <string name="sms_invalid_number">有効な電話番号を入力してください</string>
+    <string name="sms_number_changed">番号が変更されました。戻ってやり直してください。</string>
+    <string name="sms_remove_number">%1$sを削除</string>
+</resources>
