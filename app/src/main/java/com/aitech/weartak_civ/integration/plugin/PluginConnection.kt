@@ -1020,8 +1020,17 @@ class PluginConnection(
                 if (cleanupReservation != null) {
                     if (cleanupSucceeded || binderProvenDead) {
                         if (!cleanupSucceeded) Log.w(TAG, "Ditto cleanup incomplete but binder dead; releasing fence")
-                        PluginLifecycleWork.finishCleanup(pluginPackage, cleanupReservation)
-                    } else Log.e(TAG, "Ditto cleanup uncertain; replacement binding remains fenced")
+                        if (PluginLifecycleWork.finishCleanup(pluginPackage, cleanupReservation)) {
+                            manager.onCleanupFenceReleased(pluginPackage)
+                        }
+                    } else {
+                        Log.e(TAG, "Ditto cleanup uncertain; replacement binding remains fenced")
+                        if (binder != null) {
+                            PluginLifecycleWork.finishCleanupWhenBinderDies(
+                                pluginPackage, cleanupReservation, binder,
+                            ) { manager.onCleanupFenceReleased(pluginPackage) }
+                        }
+                    }
                 }
             })
             if (initializing || dittoLifecycleInProgress) {
