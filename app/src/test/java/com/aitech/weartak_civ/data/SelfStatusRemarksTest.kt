@@ -70,4 +70,13 @@ class SelfStatusRemarksTest {
         assertEquals("HR: 79 bpm @ 03:17:49Z",
             remarks(physio = sample.copy(measuredAt = now + 30_000, sktF = null, exert = null)))
     }
+
+    @Test fun olderPliSamplesIncludeFullMeasurementDate() {
+        val old = sample.copy(measuredAt = now - 86_400_000, sktF = null, exert = null)
+        assertEquals(
+            "HR: 79 bpm @ 2026-10-26T03:17:19Z",
+            SelfStatusSnapshot(null, old).remarksLine(now, allowOlderSamples = true),
+        )
+        assertEquals("", SelfStatusSnapshot(null, old).remarksLine(now))
+    }
 }

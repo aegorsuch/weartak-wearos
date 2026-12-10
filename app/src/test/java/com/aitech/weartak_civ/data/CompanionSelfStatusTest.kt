@@ -73,11 +73,29 @@ class CompanionSelfStatusTest {
             input.policy.copy(heartRateEnabled = false, skinTemperatureEnabled = false))) {
             assertNull(selfStatusSnapshot(input.copy(policy = policy), now).physio)
         }
+
         assertNull(selfStatusSnapshot(input.copy(policy = input.policy.copy(heartRateEnabled = false)), now).physio!!.hr)
         assertNotNull(selfStatusSnapshot(input.copy(policy = input.policy.copy(heartRateEnabled = false)), now).physio!!.sktF)
         assertNull(selfStatusSnapshot(input.copy(policy = input.policy.copy(skinTemperatureEnabled = false)), now).physio!!.sktF)
         assertNull(selfStatusSnapshot(input.copy(policy = input.policy.copy(moppEnabled = false)), now).ppe)
         assertNull(selfStatusSnapshot(input.copy(policy = input.policy.copy(savedMopp = null)), now).ppe)
+    }
+
+    @Test fun olderPliRemarksRespectMonitoringAndSensorPolicy() {
+        val old = input.copy(
+            heartRate = PhysioSample(72, now - 86_400_000),
+            skinTemperature = PhysioSample(93.4f, now - 86_400_000),
+        )
+        val snapshot = selfStatusSnapshot(old, now, allowOlderSamples = true).physio!!
+        assertEquals(72, snapshot.hr)
+        assertEquals(now - 86_400_000, snapshot.measuredAt)
+        assertEquals(93.4f, snapshot.sktF)
+        assertNull(selfStatusSnapshot(old, now).physio)
+        assertNull(selfStatusSnapshot(old.copy(policy = old.policy.copy(worn = false)), now, true).physio)
+        assertNull(selfStatusSnapshot(old.copy(policy = old.policy.copy(monitoring = false)), now, true).physio)
+        assertNull(selfStatusSnapshot(old.copy(policy = old.policy.copy(heartRateEnabled = false)), now, true).physio!!.hr)
+        assertNull(selfStatusSnapshot(old.copy(policy = old.policy.copy(skinTemperatureEnabled = false)), now, true).physio!!.sktF)
+        assertNull(selfStatusSnapshot(old.copy(heartRate = PhysioSample(72, now + 30_001)), now, true).physio!!.hr)
     }
 
     @Test fun boundsFutureAndStaleSamplesAreRejectedIndividually() {
