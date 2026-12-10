@@ -1597,22 +1597,12 @@ fun WearTAKSettingsNav(
                         )
                     }
                     item {
-                    WearTAKToggleChip(
-                    testTag = "settings_sms_alerts",
-                    checkedLive = enableSmsAlerts,
-                    onCheckedChange = { settingsVm.storeEnableSmsForAlerts(it) },
-                    title = stringResource(R.string.send_sms_over_alerts),
-                    description = stringResource(R.string.on_off)
-                    )
-                        }
-                    if (enableSmsAlerts){
-                        item {
-                            WearTAKTitleChip(
-                                route = "sms_number_list",
-                                title = stringResource(R.string.sms_recipients),
-                                navController = navController
-                            )
-                        }
+                        SmsAlertControl(
+                            enabled = enableSmsAlerts,
+                            numbers = smsNumberList,
+                            onToggle = settingsVm::storeEnableSmsForAlerts,
+                            onClick = { navController.navigate("sms_number_list") }
+                        )
                     }
                 },
                 navController,
@@ -2436,38 +2426,61 @@ fun WearTAKSettingsNav(
             )
         }
 
-        composable("sms_number_list"){
-            val focusManager = LocalFocusManager.current
-            var textfield = ""
+        composable("sms_number_list") {
+            SmsRecipientsPage(
+                numbers = smsNumberList,
+                navController = navController,
+                onRemove = { index ->
+                    settingsVm.replaceSmsNumbersIfUnchanged(
+                        smsNumberList,
+                        smsNumberList.toMutableList().apply { removeAt(index) },
+                    ) { error -> Toast.makeText(context, error, Toast.LENGTH_LONG).show() }
+                },
+                onEdit = { index -> navController.navigate("edit_sms_number/$index") },
+                onAdd = { navController.navigate("new_sms_number") { launchSingleTop = true } },
+            )
+        }
+        composable("new_sms_number") {
+            val invalidNumber = stringResource(R.string.sms_invalid_number)
             WearTAKStringEntryPage(
                 navController = navController,
-                item = settingsVm.convertSmsNumbersListToStringWithSeparator(smsNumberList, ","),
-                label =  stringResource(R.string.sms_recipients),
+                item = "",
+                label = stringResource(R.string.sms_phone_number),
+                keyboardType = KeyboardType.Phone,
+                validate = { if (isValidSmsNumber(it)) null else invalidNumber },
                 confirmFunction = {
-                    textfield = it
-                    if (it != settingsVm.convertSmsNumbersListToStringWithSeparator(smsNumberList, ",")) {
-                        val smsNumbersListConversion: List<DataRepository.SmsNumber> =
-                            it.split(",")
-                                .map { it.trim() } // Trim whitespace from each SSID
-                                .filter { it.isNotEmpty() } // Remove any empty values
-                                .map { DataRepository.SmsNumber(it) }
-                        Log.d(TAG, "Storing smsNumbersList ${smsNumbersListConversion}")
-                        settingsVm.storeSmsNumbersList(smsNumbersListConversion)
+                    settingsVm.replaceSmsNumbersIfUnchanged(
+                        smsNumberList, smsNumberList + DataRepository.SmsNumber(it.trim())
+                    ) { error -> Toast.makeText(context, error, Toast.LENGTH_LONG).show() }
+                }
+            )
+        }
+        composable(
+            "edit_sms_number/{index}",
+            arguments = listOf(navArgument("index") { type = NavType.IntType })
+        ) { entry ->
+            val index = entry.arguments?.getInt("index") ?: -1
+            val number = remember(entry) { smsNumberList.getOrNull(index) }
+            val numberChanged = stringResource(R.string.sms_number_changed)
+            val invalidNumber = stringResource(R.string.sms_invalid_number)
+            WearTAKStringEntryPage(
+                navController = navController,
+                item = number?.telephoneNumber.orEmpty(),
+                label = stringResource(R.string.sms_phone_number),
+                keyboardType = KeyboardType.Phone,
+                validate = {
+                    when {
+                        number == null || smsNumberList.getOrNull(index) != number -> numberChanged
+                        !isValidSmsNumber(it) -> invalidNumber
+                        else -> null
                     }
                 },
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (textfield.contains("[A-Za-z!\"#$%&'()*./:;\\\\<=>?@^_`{|}~]".toRegex())) {
-                            Toast.makeText(
-                                mainActivity,
-                                getString(context, R.string.invalid_characters),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else {
-                            focusManager.clearFocus()
-                        }
-                    }
-                )
+                confirmFunction = { value ->
+                    settingsVm.replaceSmsNumbersIfUnchanged(
+                        smsNumberList,
+                        smsNumberList.toMutableList().apply { this[index] = DataRepository.SmsNumber(value.trim()) }
+                    ) { error -> Toast.makeText(context, error, Toast.LENGTH_LONG).show() }
+                }
             )
         }
         composable("tablet_command"){
@@ -4092,11 +4105,12 @@ fun WearTAKSplitToggleChip(
     onClick: () -> Unit, //What happens when selectable side of chip is clicked
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    singleLineTitle: Boolean = false,
     ){
     SplitToggleChip(
         label = {
             appIcon()
-            Text(title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier
+            Text(title, fontSize = 14.sp, maxLines = if (singleLineTitle) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier
                 .align(Alignment.CenterVertically))
         },
         secondaryLabel = label?.let { label -> @Composable {
@@ -4316,7 +4330,8 @@ fun WearTAKStringEntryPage(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     validate: (String) -> String? = { null },
     confirmOnImeDone: Boolean = false,
-    autoFocus: Boolean = false
+    autoFocus: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Unspecified,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -4344,6 +4359,7 @@ fun WearTAKStringEntryPage(
         textField = WearTAKOutlinedTextField(
             item,
             label,
+            keyboardType = keyboardType,
             keyboardActions = if (confirmOnImeDone) KeyboardActions(onDone = { confirm() }) else keyboardActions,
             autoFocus = autoFocus
         )

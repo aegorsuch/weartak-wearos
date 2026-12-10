@@ -6282,18 +6282,28 @@ class DataRepository(
     }
 
     data class SmsNumber(val telephoneNumber: String)
+    private fun parseSmsNumbers(jsonString: String?): List<SmsNumber> {
+        if (jsonString.isNullOrEmpty()) return emptyList()
+        val typeToken = object : TypeToken<List<SmsNumber>>() {}
+        val type = typeToken.type
+        return gson.fromJson<List<SmsNumber>>(jsonString, type)
+    }
+
     val getSmsNumbersList: Flow<List<SmsNumber>> = context.dataStore.data
         .map { preferences ->
-            val jsonString = preferences[SMS_NUMBERS_LIST]
-            if (jsonString.isNullOrEmpty()) {
-                emptyList()
-            } else {
-                // Split into typeToken and type for minifyEnabled true. Do not combine into one line
-                val typeToken = object : TypeToken<List<SmsNumber>>() {}
-                val type = typeToken.type
-                gson.fromJson<List<SmsNumber>>(jsonString, type)
+            parseSmsNumbers(preferences[SMS_NUMBERS_LIST])
+        }
+
+    suspend fun replaceSmsNumbersIfUnchanged(expected: List<SmsNumber>, replacement: List<SmsNumber>): Boolean {
+        var replaced = false
+        context.dataStore.edit { preferences ->
+            if (parseSmsNumbers(preferences[SMS_NUMBERS_LIST]) == expected) {
+                preferences[SMS_NUMBERS_LIST] = gson.toJson(replacement)
+                replaced = true
             }
         }
+        return replaced
+    }
 
     suspend fun storeSmsNumbersList(newList: List<SmsNumber>) {
         context.dataStore.edit { preferences ->
