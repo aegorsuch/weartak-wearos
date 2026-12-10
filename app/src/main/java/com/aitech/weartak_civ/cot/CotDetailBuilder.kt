@@ -27,10 +27,16 @@ object CotDetailBuilder {
     })
 
     // Keep device identity even without vitals: CoT consumers use it to identify WearTAK.
-    fun physiology(uid: String, physio: DataRepository.PhysioData?, battery: Int?): String {
+    fun physiology(uid: String, physio: DataRepository.PhysioData?, battery: Int?): String =
+        deviceTelemetry("physiology", uid, physio, battery)
+
+    fun biometrics(uid: String, physio: DataRepository.PhysioData?, battery: Int?): String =
+        deviceTelemetry("biometrics", uid, physio, battery)
+
+    private fun deviceTelemetry(tag: String, uid: String, physio: DataRepository.PhysioData?, battery: Int?): String {
         fun number(value: Number, format: String) =
             String.format(Locale.US, format, value.toDouble()).trimEnd('0').trimEnd('.')
-        return "<physiology><device><model>WEAROS</model><uid>${CotXml.escape(uid)}</uid>" +
+        return "<$tag><device><model>WEAROS</model><uid>${CotXml.escape(uid)}</uid>" +
             buildString {
                 physio?.heartRateBpm?.takeIf { it in 20..250 }?.let { append("<hr>$it</hr>") }
                 physio?.skinTempF?.takeIf { it.isFinite() && it in 59f..113f }?.let {
@@ -40,7 +46,7 @@ object CotDetailBuilder {
                     append("<exert>${number(it, "%.2f")}</exert>")
                 }
                 battery?.takeIf { it in 0..100 }?.let { append("<bat>$it</bat>") }
-            } + "</device></physiology>"
+            } + "</device></$tag>"
     }
 
     fun dittoTrack(
@@ -74,6 +80,7 @@ object CotDetailBuilder {
             status(battery) +
             "<remarks>${CotXml.escape(remarks)}</remarks>" +
             physiology(uid, monitoredPhysio, battery) +
+            biometrics(uid, monitoredPhysio, battery) +
             CotXml.element("track", listOf("course" to course, "speed" to speed)) +
             (if (dittoA != null && dittoDeviceName != null && dittoVersion != null)
                 ditto(DittoMetadata(dittoA, dittoDeviceName, dittoVersion), dittoIp) else ""),

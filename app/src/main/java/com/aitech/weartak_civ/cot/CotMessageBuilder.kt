@@ -38,6 +38,7 @@ object CotMessageBuilder {
         val skinTemp = rectifiedNumber(physio.skinTempF, "%.1f", negIsInvalid = false, zeroIsInvalid = false)
         val batdok = if (options.includeBatdok) batdokDetail(physio, time, heartRate, skinTemp) else ""
         val physiology = CotDetailBuilder.physiology(uid, snapshot.monitoredPhysio, snapshot.systemData.batteryPercent)
+        val biometrics = CotDetailBuilder.biometrics(uid, snapshot.monitoredPhysio, snapshot.systemData.batteryPercent)
 
         val status = CotDetailBuilder.status(snapshot.systemData.batteryPercent, readiness = true)
 
@@ -57,7 +58,7 @@ object CotMessageBuilder {
                     (location.takeIf { time.time - it.timeMillis > 3_000L }?.let {
                         CotXml.element("weartak_location", listOf("timeMillis" to it.timeMillis))
                     } ?: "") +
-                    "<remarks>${CotXml.escape(snapshot.remarks)}</remarks>$batdok$physiology" +
+                    "<remarks>${CotXml.escape(snapshot.remarks)}</remarks>$batdok$physiology$biometrics" +
                     CotXml.element(
                         "contact",
                         listOf(
