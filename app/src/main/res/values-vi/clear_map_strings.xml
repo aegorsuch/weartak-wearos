@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">Xóa bản đồ</string>
+    <string name="debug_clear_map_confirm">Xóa bản đồ?</string>
+    <string name="debug_clear_map_failed">Không thể xóa bản đồ</string>
+</resources>
