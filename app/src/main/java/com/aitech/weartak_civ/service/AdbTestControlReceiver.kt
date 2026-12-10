@@ -207,6 +207,34 @@ class AdbTestControlReceiver : BroadcastReceiver() {
                 }
                 Log.i(TAG, serverStatusResult(id, servers, connectedIds, managed).toString())
             }
+            "profile-set", "profile-check" -> {
+                val bytes = Base64.getDecoder().decode(command.arguments.getValue("profile"))
+                val fields = requireNotNull(AdbProfile.parse(bytes))
+                val values = AdbProfile.validate(fields, AdbProfile.options(context, repo))
+                if (values == null) {
+                    Log.w(TAG, "request=$id rejected=profile_values")
+                    return
+                }
+                val test = CotTestDispatch(id, null, generation, deadline)
+                if (name == "profile-set") {
+                    val result = AdbTestControls.whileProfileActive(context, test) {
+                        repo.applyAdbProfile(values) { AdbTestControls.isActive(context, test) }
+                    }
+                    when (result) {
+                        DataRepository.AdbProfileWriteResult.APPLIED -> Log.i(TAG, "request=$id result=applied")
+                        DataRepository.AdbProfileWriteResult.MANAGED -> Log.w(TAG, "request=$id rejected=managed")
+                        else -> Log.w(TAG, "request=$id rejected=disabled_or_expired")
+                    }
+                } else {
+                    val matches = repo.matchesAdbProfile(values)
+                    val reported = AdbTestControls.whileActive(context, test) {
+                        Log.i(TAG, JSONObject().put("requestId", id).put("command", name)
+                            .put("matches", JSONObject(matches)).toString())
+                        true
+                    } ?: false
+                    if (!reported) Log.w(TAG, "request=$id rejected=disabled_or_expired")
+                }
+            }
             "server-remove" -> {
                 val result = repo.removeAdbTestServer(
                     command.arguments.getValue("name"), command.arguments.getValue("address"),
@@ -263,7 +291,7 @@ class AdbTestControlReceiver : BroadcastReceiver() {
         internal fun isSupportedCommand(name: String): Boolean =
             name in setOf("status", "tak-endpoint-status", "server-status", "server-remove", "server-enroll",
                 "pli-status", "pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove",
-                "ca-stage", "ca-stage-clear", "chat-received")
+                "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check")
 
         internal fun serverStatusResult(
             id: String,

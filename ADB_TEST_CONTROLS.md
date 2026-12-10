@@ -81,6 +81,38 @@ Its success means the change was saved and any running TAK service refreshed.
 If refresh fails after saving, logcat reports `persisted=true`; inspect settings
 before retrying. Do not put credentials in these arguments.
 
+### Profile comparison and updates
+
+`profile-check` compares one or more requested fields and returns only a
+per-field Boolean, never the stored or requested values. `profile-set` validates
+all fields before writing them together. Identity changes respect active
+phone-managed settings; an active session or pending managed snapshot rejects
+the entire identity update. This conservative guard also covers session
+transitions. Existing watch-owned snapshots and identity-triggered PLI refreshes
+are preserved.
+
+Both commands take UTF-8 `key=value` lines from standard input, not command
+arguments. Allowed keys are `callsign`, `team`, `role`, `height`, `weight`,
+`birthyear`, `sex`, `usertype`, `pants`, and `waist`. Use the same values offered
+in the app's settings. Height uses feet-inches, for example `6-1`. Input is
+limited to 2,048 bytes, with at most one line per key and 128 bytes per value.
+Do not put personal profile values into shell history or shared files.
+
+For example, enter non-sensitive test values in a local prompt:
+
+```powershell
+$profile = Read-Host 'Enter one field as key=value'
+$profile | adb -s SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev profile-check'
+$profile | adb -s SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev profile-set'
+Remove-Variable profile
+```
+
+Pipe multiple lines for a single atomic update. For release replace both Dev
+package names with `com.weartak.wearos`. Disabling controls immediately rejects
+new requests and disables the receiver; the toggle finishes disabling after an
+already admitted profile write finishes. A timed-out request may have committed:
+compare the profile before retrying.
+
 For server enrollment, enter credentials in the secure prompt and send them over
 standard input, not command arguments. This creates or updates an exact matching
 server and requests normal registration. Saved server settings and connection

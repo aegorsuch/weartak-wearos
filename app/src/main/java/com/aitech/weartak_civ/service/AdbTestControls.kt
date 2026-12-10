@@ -5,15 +5,21 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
 import java.util.UUID
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 internal object AdbTestControls {
     private const val PREFERENCES = "adb_test_controls"
     private const val ENABLED = "enabled"
     private const val GENERATION = "generation"
     private val lock = Any()
+    private val profileWrite = Mutex()
+    @Volatile private var revoking = false
 
     fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
+        !revoking && context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
 
     fun isAvailable(context: Context): Boolean =
         isEnabled(context) && context.packageManager.getComponentEnabledSetting(
@@ -22,7 +28,7 @@ internal object AdbTestControls {
 
     fun isActive(context: Context, generation: String): Boolean {
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        return preferences.getBoolean(ENABLED, false) &&
+        return !revoking && preferences.getBoolean(ENABLED, false) &&
             preferences.getString(GENERATION, null) == generation
     }
 
@@ -35,7 +41,7 @@ internal object AdbTestControls {
 
     fun consumeRequest(context: Context): String? = synchronized(lock) {
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        if (!preferences.getBoolean(ENABLED, false)) return@synchronized null
+        if (revoking || !preferences.getBoolean(ENABLED, false)) return@synchronized null
         val now = SystemClock.elapsedRealtime()
         val start = preferences.getLong("rate_start", -1)
         val reset = start < 0 || now < start || now - start >= 60_000
@@ -49,24 +55,57 @@ internal object AdbTestControls {
         generation
     }
 
-    fun setEnabled(context: Context, enabled: Boolean) = synchronized(lock) {
-        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        check(preferences.edit().putBoolean(ENABLED, enabled)
-            .putString(GENERATION, UUID.randomUUID().toString()).commit()) {
-            "Unable to save ADB Test Controls setting"
-        }
-        try {
+    suspend fun <T> whileProfileActive(
+        context: Context,
+        test: com.aitech.weartak_civ.cot.CotTestDispatch,
+        action: suspend () -> T
+    ): T? = profileWrite.withLock {
+        if (!isActive(context, test)) null else withContext(NonCancellable) { action() }
+    }
+
+    suspend fun setEnabled(context: Context, enabled: Boolean) = withContext(NonCancellable) {
+        if (!enabled) synchronized(lock) {
+            revoking = true
+            check(context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+                .putBoolean(ENABLED, false).putString(GENERATION, UUID.randomUUID().toString()).commit()) {
+                "Unable to revoke ADB Test Controls"
+            }
             context.packageManager.setComponentEnabledSetting(
                 ComponentName(context, AdbTestControlReceiver::class.java),
-                if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 PackageManager.DONT_KILL_APP
             )
-        } catch (error: RuntimeException) {
-            if (enabled) {
-                check(preferences.edit().putBoolean(ENABLED, false).commit()) {
-                    "Unable to roll back ADB Test Controls setting"
+        }
+        try {
+            profileWrite.withLock {
+                synchronized(lock) {
+                    val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                    check(preferences.edit().putBoolean(ENABLED, enabled)
+                        .putString(GENERATION, UUID.randomUUID().toString()).commit()) {
+                        "Unable to save ADB Test Controls setting"
+                    }
+                    try {
+                        context.packageManager.setComponentEnabledSetting(
+                            ComponentName(context, AdbTestControlReceiver::class.java),
+                            if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                            PackageManager.DONT_KILL_APP
+                        )
+                    } catch (error: RuntimeException) {
+                        if (enabled) {
+                            check(preferences.edit().putBoolean(ENABLED, false).commit()) {
+                                "Unable to roll back ADB Test Controls setting"
+                            }
+                        }
+                        throw error
+                    }
+                    revoking = false
                 }
+            }
+        } catch (error: RuntimeException) {
+            if (!enabled) synchronized(lock) {
+                val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                if (!preferences.getBoolean(ENABLED, false)) revoking = false
             }
             throw error
         }

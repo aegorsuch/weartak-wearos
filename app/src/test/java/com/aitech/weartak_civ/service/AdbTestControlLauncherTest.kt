@@ -27,7 +27,7 @@ class AdbTestControlLauncherTest {
     @Test fun launcherAndReceiverAgreeOnAvailableCommands() {
         listOf("status", "tak-endpoint-status", "server-status", "server-remove", "pli-status",
             "pli", "chat", "alert", "cancel-alert", "server-enroll", "point-drop", "point-remove", "ca-stage", "ca-stage-clear",
-            "chat-received", "unknown").forEach { command ->
+            "chat-received", "profile-set", "profile-check", "unknown").forEach { command ->
             assertEquals(command, AdbTestControlReceiver.isSupportedCommand(command),
                 AdbTestControlLauncher.isSupportedCommand(command))
         }
@@ -38,6 +38,20 @@ class AdbTestControlLauncherTest {
         assertEquals(result, AdbTestControlLauncher.matchingResult("request-1", "chat-received", result))
         assertNull(AdbTestControlLauncher.matchingResult("other", "chat-received", result))
         assertNull(AdbTestControlLauncher.matchingResult("request-1", "server-status", result))
+    }
+
+    @Test fun profileInputIsBoundedAndResultIsRequestScoped() {
+        val data = "team=Red\n".toByteArray()
+        org.junit.Assert.assertArrayEquals(data, AdbTestControlLauncher.readProfile(ByteArrayInputStream(data)))
+        assertThrows(IllegalArgumentException::class.java) {
+            AdbTestControlLauncher.readProfile(ByteArrayInputStream(ByteArray(2049)))
+        }
+        val result = """{"requestId":"request-1","command":"profile-check","matches":{"team":true}}"""
+        assertEquals(result, AdbTestControlLauncher.matchingResult("request-1", "profile-check", result))
+        assertNull(AdbTestControlLauncher.matchingResult("other", "profile-check", result))
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.matchingResult("request-1", "profile-set", "request=request-1 result=other")
+        }
     }
 
     @Test fun certificateInputIsBoundedAndBinarySafe() {

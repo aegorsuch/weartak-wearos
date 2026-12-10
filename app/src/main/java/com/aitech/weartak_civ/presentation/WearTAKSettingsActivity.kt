@@ -995,7 +995,6 @@ fun WearTAKSettingsNav(
             )
         }
         composable("sex") {
-            Log.d(TAG, "sex = $savedSex")
             val sexList = sexOptionsList.map { stringResource(id = it) }
 
             WearTAKSelectionPage(
