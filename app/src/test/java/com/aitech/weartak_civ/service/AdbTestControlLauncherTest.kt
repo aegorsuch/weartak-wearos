@@ -27,10 +27,17 @@ class AdbTestControlLauncherTest {
     @Test fun launcherAndReceiverAgreeOnAvailableCommands() {
         listOf("status", "tak-endpoint-status", "server-status", "server-remove", "pli-status",
             "pli", "chat", "alert", "cancel-alert", "server-enroll", "point-drop", "point-remove", "ca-stage", "ca-stage-clear",
-            "profile-set", "profile-check", "unknown").forEach { command ->
+            "chat-received", "profile-set", "profile-check", "unknown").forEach { command ->
             assertEquals(command, AdbTestControlReceiver.isSupportedCommand(command),
                 AdbTestControlLauncher.isSupportedCommand(command))
         }
+    }
+
+    @Test fun chatReceiptResultMatchesRequestAndCommand() {
+        val result = """{"requestId":"request-1","command":"chat-received","received":true}"""
+        assertEquals(result, AdbTestControlLauncher.matchingResult("request-1", "chat-received", result))
+        assertNull(AdbTestControlLauncher.matchingResult("other", "chat-received", result))
+        assertNull(AdbTestControlLauncher.matchingResult("request-1", "server-status", result))
     }
 
     @Test fun profileInputIsBoundedAndResultIsRequestScoped() {

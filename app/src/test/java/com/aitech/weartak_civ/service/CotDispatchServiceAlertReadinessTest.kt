@@ -23,6 +23,7 @@ import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import io.mockk.verify
 import io.mockk.just
 import io.mockk.Runs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -354,6 +355,27 @@ class CotDispatchServiceAlertReadinessTest {
             assertEquals(1, fixture.pluginWithoutDittoDispatches.size)
         } finally {
             unmockkObject(PluginOnlyDittoHost, CotMessageBuilder)
+        }
+    }
+
+    @Test
+    fun adbChatUsesRequestIdAsWireMessageId() = runTest {
+        mockkObject(AdbTestControls, CotMessageBuilder)
+        try {
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            every { CotMessageBuilder.chat(any(), any(), any(), any(), any()) } returns "<event/>"
+            MainActivity.device_uid = "watch"
+            val fixture = Fixture(this)
+            fixture.multicast.value = true
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "2805a41a-232b-4777-9d6f-d02395e6307f",
+                com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            fixture.sendAdbChat(test)
+            verify(exactly = 1) {
+                CotMessageBuilder.chat(any(), any(), any(), test.requestId, any())
+            }
+        } finally {
+            unmockkObject(AdbTestControls, CotMessageBuilder)
         }
     }
 
@@ -1270,6 +1292,9 @@ class CotDispatchServiceAlertReadinessTest {
         }
         suspend fun sendChat() {
             call("sendAllChatMessages", DataRepository.SendChatRequest("room", "Room", "hello", 0))
+        }
+        suspend fun sendAdbChat(test: com.aitech.weartak_civ.cot.CotTestDispatch) {
+            call("sendChatMessage", DataRepository.SendChatRequest("room", "Room", "hello", 0, testDispatch = test))
         }
         suspend fun drain(automatic: Boolean) { call(sendMethod(automatic), null) }
         suspend fun clear(automatic: Boolean, uid: String) {

@@ -93,6 +93,23 @@ class AdbTestControlsTest {
         assertFalse(AdbTestControls.isActive(context, test))
     }
 
+    @Test fun chatReceiptRejectsDisabledAndNonShellCallers() {
+        val receiver = spyk(AdbTestControlReceiver())
+        val intent = Intent(AdbTestControlReceiver.ACTION)
+            .putExtra("request_id", java.util.UUID.randomUUID().toString())
+            .putExtra("command", "chat-received")
+            .putExtra("id", java.util.UUID.randomUUID().toString())
+        every { receiver.sentFromUid } returns Process.SHELL_UID
+        receiver.onReceive(context, intent)
+        setEnabled(true)
+        every { receiver.sentFromUid } returns 10001
+        receiver.onReceive(context, intent)
+        val logs = ShadowLog.getLogsForTag(AdbTestControlReceiver.TAG)
+        assertTrue(logs.any { it.msg.contains("rejected=disabled") })
+        assertTrue(logs.any { it.msg.contains("rejected=caller") })
+        assertFalse(logs.any { it.msg.contains("\"received\"") })
+    }
+
     @Test fun disablingRejectsImmediatelyAndWaitsForAnAdmittedWrite() = runBlocking {
         AdbTestControls.setEnabled(context, true)
         val generation = requireNotNull(AdbTestControls.consumeRequest(context))

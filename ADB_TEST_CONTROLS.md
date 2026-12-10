@@ -34,6 +34,7 @@ adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) a
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-remove name=Ops address=tak.example.invalid port=8089'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=RECIPIENT_UID title=CALLSIGN message=TEST route=tak'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=All\ Chat\ Rooms title=All\ Chat\ Rooms message=TEST route=multicast'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat-received id=CHAT_REQUEST_ID'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev pli-status'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev pli route=multicast'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev alert description=TEST route=multicast'
@@ -139,6 +140,12 @@ Chat inbox diagnostics report aggregate counts without room or message details.
 `submitted` means the service request was handed off; `queued` means it is
 waiting. `route_offered` means the normal dispatcher invoked a route, **not**
 that a remote peer received it. Confirm end-to-end delivery on the recipient.
+For ADB test chat, the sender's request ID is also the wire message ID. With
+ADB Test Controls enabled on the receiving watch, `chat-received id=CHAT_REQUEST_ID`
+returns JSON `received=true` only when a non-self message with that ID is in its
+current inbox. `false` does not prove delivery failed: the message may be delayed,
+removed, or not yet restored. It does not report message content or prove the user
+read it. This lookup uses the same ADB toggle and caller checks as other commands.
 `route=... write=succeeded` reports a local socket write, not receipt; a TAK
 request can report multiple writes, one per eligible server. No write result is
 guaranteed when no server reaches the write stage.

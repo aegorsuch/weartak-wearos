@@ -154,6 +154,25 @@ class ChatPickerFlowTest {
         assertEquals(listOf("alice", "team"), repo.chatRoomsFlow.value.map { it.uid })
     }
 
+    @Test fun receivedMessageLookupExcludesLocalEchoAndMatchesOnlyInboxIds() {
+        MainActivity.device_uid = "watch"
+        MainActivity.versionNumber = "test"
+        val repo = DataRepository(RuntimeEnvironment.getApplication())
+        val service = Robolectric.buildService(ChatService::class.java).get()
+        ChatService::class.java.getDeclaredField("dataRepository").apply { isAccessible = true }.set(service, repo)
+        val messages = listOf(
+            ChatMessage("local", "watch", "Watch", 100, messageId = "own-id"),
+            ChatMessage("incoming", "alice", "Alice", 101, messageId = "received-id"),
+            ChatMessage("unknown", "", "", 102, messageId = "unknown-id"),
+        )
+        val room = ChatRoom("room", "Room", messages, false, 0, 0)
+        service.onTakChat(TakChatEvent("", parsedRooms = listOf(room)))
+        assertTrue(service.hasReceivedMessage("received-id", "watch"))
+        assertFalse(service.hasReceivedMessage("own-id", "watch"))
+        assertFalse(service.hasReceivedMessage("unknown-id", "watch"))
+        assertFalse(service.hasReceivedMessage("missing-id", "watch"))
+    }
+
     @Test fun markingRoomReadDoesNotMutatePreviouslyPublishedRoom() = runBlocking {
         MainActivity.device_uid = "watch"
         MainActivity.versionNumber = "test"
