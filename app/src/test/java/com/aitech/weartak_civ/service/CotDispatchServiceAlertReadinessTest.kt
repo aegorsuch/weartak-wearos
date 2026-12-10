@@ -1,6 +1,7 @@
 package com.aitech.weartak_civ.service
 
 import android.app.Application
+import com.aitech.weartak_civ.NetworkUtils
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.integration.plugin.PluginSettingsCoordinator
 import com.aitech.weartak_civ.integration.plugin.PluginConnection
@@ -52,6 +53,133 @@ import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class CotDispatchServiceAlertReadinessTest {
+    @Test
+    fun queuedCancellationRemainsFencedAfterReplacementAlsoClears() = runTest {
+        mockkObject(NetworkUtils.MulticastPublisher)
+        try {
+            val writes = mutableListOf<String>()
+            every { NetworkUtils.MulticastPublisher.sendWithResult(any()) } answers {
+                writes += firstArg<String>()
+                true
+            }
+            val fixture = Fixture(this, retryCancellations = true)
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            val previous = fixture.alert("shared-uid")
+            fixture.activeAlerts(true)[previous.uuid] = previous
+            fixture.clear(true, previous.uuid)
+            fixture.startAutomaticAlertCollector()
+            runCurrent()
+            fixture.automaticAlerts.emit(DataRepository.PhysioAndAutoGenAlertRequest(
+                previous.uuid, DataRepository.AlertState.ALERT, "Alert", "Help", 1, false, 0,
+            ))
+            runCurrent()
+            fixture.clear(true, previous.uuid)
+            assertEquals(2, fixture.queue(true).size)
+            fixture.multicast.value = true
+            fixture.drain(true)
+            assertEquals(2, fixture.sent.size)
+            advanceTimeBy(3_001)
+            runCurrent()
+            assertEquals(2, writes.size)
+        } finally {
+            unmockkObject(NetworkUtils.MulticastPublisher)
+        }
+    }
+
+    @Test
+    fun queuedOldCancellationDoesNotRetryAfterReplacementActivation() = runTest {
+        mockkObject(NetworkUtils.MulticastPublisher)
+        try {
+            val writes = mutableListOf<String>()
+            every { NetworkUtils.MulticastPublisher.sendWithResult(any()) } answers {
+                writes += firstArg<String>()
+                true
+            }
+            val fixture = Fixture(this, retryCancellations = true)
+            fixture.multicast.value = true
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            val previous = fixture.alert("shared-uid")
+            val replacement = fixture.alert("shared-uid")
+            assertTrue(previous.activationId != replacement.activationId)
+            fixture.activeAlerts(true)[replacement.uuid] = replacement
+            fixture.send(true, previous.copy(alertState = DataRepository.AlertState.CANCEL))
+            assertTrue(fixture.sent.single().contains("type='b-a-o-can'"))
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertTrue(writes.isEmpty())
+        } finally {
+            unmockkObject(NetworkUtils.MulticastPublisher)
+        }
+    }
+
+    @Test
+    fun ordinaryCancellationRetriesWhenMulticastReturnsWithoutResendingSms() = runTest {
+        mockkObject(NetworkUtils.MulticastPublisher, SMSManager.Companion)
+        try {
+            val writes = mutableListOf<String>()
+            every { NetworkUtils.MulticastPublisher.sendWithResult(any()) } answers {
+                writes += firstArg<String>()
+                true
+            }
+            val fixture = Fixture(this, retryCancellations = true)
+            fixture.multicast.value = true
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            val alert = fixture.alert("ordinary")
+            fixture.activeAlerts(false)[alert.uuid] = alert
+            MainActivity.enableSmsForAlerts = true
+            fixture.clear(false, alert.uuid)
+            assertEquals(1, fixture.sent.size)
+            assertTrue(fixture.sent.single().contains("type='b-a-o-can'"))
+            fixture.multicast.value = false
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertTrue(writes.isEmpty())
+            fixture.multicast.value = true
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals(listOf(fixture.sent.single()), writes)
+            coVerify(exactly = 0) { SMSManager.sendSMSMessage(any(), any()) }
+        } finally {
+            MainActivity.enableSmsForAlerts = false
+            unmockkObject(NetworkUtils.MulticastPublisher, SMSManager.Companion)
+        }
+    }
+
+    @Test
+    fun cancellationRetriesUseGuardedMulticastAndStopAfterAdbOptOut() = runTest {
+        mockkObject(AdbTestControls, NetworkUtils.MulticastPublisher)
+        try {
+            var active = true
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } answers { active }
+            val writes = mutableListOf<String>()
+            every { NetworkUtils.MulticastPublisher.sendTestWithResult(any(), any()) } answers {
+                if (secondArg<() -> Boolean>()()) {
+                    writes += firstArg<String>()
+                    true
+                } else false
+            }
+            val fixture = Fixture(this, retryCancellations = true)
+            fixture.multicast.value = true
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "alert-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            fixture.sendAdbAlert(test)
+            fixture.cancelAdbAlert("alert-id", test.copy(requestId = "cancel-id"))
+            assertEquals(2, writes.size)
+            assertTrue(writes[1].contains("type='b-a-o-can'"))
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(3, writes.size)
+            assertEquals(writes[1], writes[2])
+            active = false
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals(3, writes.size)
+        } finally {
+            unmockkObject(AdbTestControls, NetworkUtils.MulticastPublisher)
+        }
+    }
+
     @Test
     fun adbAlertRetainsActiveStateOnlyWhenSmsWasSubmittedOrRouteOffered() = runTest {
         mockkObject(AdbTestControls, SMSManager.Companion)
@@ -924,7 +1052,7 @@ class CotDispatchServiceAlertReadinessTest {
         }
     }
 
-    private class Fixture(private val scope: TestScope) {
+    private class Fixture(private val scope: TestScope, retryCancellations: Boolean = false) {
         val endpoints = MutableStateFlow<Set<DataRepository.Endpoint>>(emptySet())
         val multicast = MutableStateFlow(false)
         val companionReady = MutableStateFlow(false)
@@ -1007,6 +1135,10 @@ class CotDispatchServiceAlertReadinessTest {
             field("trackedPluginAlert\$delegate").set(service, lazyOf(TrackedPluginAlert(preferences)))
             field("dataRepository").set(service, repo)
             field("serviceScope").set(service, collectorScope)
+            val retries = MulticastCancellationRetries(
+                collectorScope, field("alertDispatchMutex").get(service) as kotlinx.coroutines.sync.Mutex,
+            ) { call("retryMulticastCancellation", it) as Boolean }
+            if (retryCancellations) field("multicastCancellationRetries\$delegate").set(service, lazyOf(retries))
             field("pendingDittoChat\$delegate").set(service, lazyOf(
                 PendingDittoChat(collectorScope, offer = { message ->
                     call("offerPendingDittoChat", message) as Submission
@@ -1018,7 +1150,14 @@ class CotDispatchServiceAlertReadinessTest {
                 sendSitx = { error("Unexpected SitX route") },
                 sendDitto = { _, _ -> error("Unexpected Ditto route") },
                 sendMulticast = { sent += it },
-                sendTrackedMulticastTest = { sent += it.xml; true },
+                sendTrackedMulticastTest = {
+                    if (retryCancellations) NetworkUtils.MulticastPublisher.sendTestWithResult(it.xml) {
+                        AdbTestControls.isActive(service.applicationContext, requireNotNull(it.testDispatch))
+                    } else { sent += it.xml; true }
+                },
+                onMulticastCancellation = {
+                    if (retryCancellations) service.scheduleMulticastCancellation(it)
+                },
                 sendPliMulticast = { error("Unexpected PLI route") },
                 sendCompanion = {
                     when (it) {

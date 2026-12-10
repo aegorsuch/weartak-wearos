@@ -98,6 +98,10 @@ class CotDispatchService : Service() {
     private var cotDispatchThread: HandlerThread? = null
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val alertDispatchMutex = Mutex()
+    private val multicastCancellationRetries by lazy {
+        MulticastCancellationRetries(serviceScope, alertDispatchMutex, ::retryMulticastCancellation)
+    }
+    private val supersededQueuedCancellations = mutableSetOf<Pair<String, String>>()
     private val trackedPluginAlert by lazy {
         TrackedPluginAlert(getSharedPreferences("plugin_alert_submission", Context.MODE_PRIVATE))
     }
@@ -226,6 +230,7 @@ class CotDispatchService : Service() {
                 }
                 written
             },
+            onMulticastCancellation = ::scheduleMulticastCancellation,
             sendTrackedSitxPli = { message ->
                 val snapshot = (message.companionPayload as? CotCompanionPayload.Pli)?.snapshot
                 val location = snapshot?.loc
@@ -753,6 +758,7 @@ class CotDispatchService : Service() {
                 val manualAlert = DataRepository.CustomEmergencyAlert(uuid = UUID.randomUUID().toString(), alertState = DataRepository.AlertState.ALERT, category = req.category, description = req.description, priority = 1, sendSms = true, timeMillis = req.timeMillis, enqueuedToBeSent = false)
                 val manualAlertWithState = CustomEmergencyAlertWithAddedState(smsSent = false, alert = manualAlert)
                 alertDispatchMutex.withLock {
+                    fenceMulticastCancellations(manualAlert.uuid)
                     if (com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled()) {
                         trackedPluginAlert.activate(manualAlert.uuid, manualAlert.activationId)
                     }
@@ -801,6 +807,7 @@ class CotDispatchService : Service() {
             Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
             return@withLock
         }
+        fenceMulticastCancellations(alert.uuid)
         manualAlertMap[alert.uuid] = alert
         dataRepository.appendManualAlert(alert)
         val state = CustomEmergencyAlertWithAddedState(smsSent = false, alert = alert)
@@ -845,6 +852,7 @@ class CotDispatchService : Service() {
             val sent = sendEmergencyAlert(alertWithAddedState)
             pendingManualAlertQueue.removeFirst()
             if (sent) {
+                supersededQueuedCancellations.remove(alertWithAddedState.alert.uuid to alertWithAddedState.alert.activationId)
                 if (alertWithAddedState.alert.alertState == DataRepository.AlertState.ALERT) {
                     dataRepository.changeManualAlertEnqueueStatusUid(alertWithAddedState.alert.uuid, false)
                 } else {
@@ -1006,6 +1014,7 @@ class CotDispatchService : Service() {
                 val physioAndAutoGenAlert = DataRepository.CustomEmergencyAlert(uuid = req.uuid, alertState = DataRepository.AlertState.ALERT, category = req.category, description = req.description, priority = req.priority, sendSms = req.sendSms, timeMillis = req.timeMillis, enqueuedToBeSent = false)
                 val physioAndAutoGenAlertAlertWithState = CustomEmergencyAlertWithAddedState(smsSent = false, alert = physioAndAutoGenAlert)
                 alertDispatchMutex.withLock {
+                    fenceMulticastCancellations(physioAndAutoGenAlert.uuid)
                     if (com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled()) {
                         trackedPluginAlert.activate(physioAndAutoGenAlert.uuid, physioAndAutoGenAlert.activationId)
                     }
@@ -1031,6 +1040,7 @@ class CotDispatchService : Service() {
             val sent = sendEmergencyAlert(alertWithAddedState)
             pendingPhysioAndAutoGenAlertQueue.removeFirst()
             if (sent) {
+                supersededQueuedCancellations.remove(alertWithAddedState.alert.uuid to alertWithAddedState.alert.activationId)
                 if (alertWithAddedState.alert.alertState == DataRepository.AlertState.ALERT) {
                     dataRepository.changePhysioAndAutoGenAlertEnqueueStatusUid(alertWithAddedState.alert.uuid, false)
                 } else {
@@ -1989,6 +1999,51 @@ class CotDispatchService : Service() {
             Log.i(TAG, "Trying to multicast data to the wifi network! ")
             NetworkUtils.MulticastPublisher.send(cotXml)
         }
+    }
+
+    private fun fenceMulticastCancellations(uid: String) {
+        multicastCancellationRetries.invalidate(uid)
+        (pendingManualAlertQueue.asSequence() + pendingPhysioAndAutoGenAlertQueue.asSequence())
+            .map { it.alert }
+            .filter { it.uuid == uid && it.alertState == DataRepository.AlertState.CANCEL }
+            .forEach { supersededQueuedCancellations.add(it.uuid to it.activationId) }
+    }
+
+    internal fun scheduleMulticastCancellation(message: CotOutboundMessage) {
+        val snapshot = (message.companionPayload as CotCompanionPayload.Emergency).snapshot
+        val activationId = requireNotNull(message.alertActivationId)
+        val active = listOfNotNull(manualAlertMap[snapshot.uid], physioAndAutoGenAlertMap[snapshot.uid])
+        if ((snapshot.uid to activationId) in supersededQueuedCancellations ||
+            active.any { it.activationId != activationId }) {
+            Log.i(TAG, "Skipping multicast cancellation retries for superseded alert activation")
+            return
+        }
+        multicastCancellationRetries.schedule(snapshot.uid, activationId, message)
+    }
+
+    private suspend fun retryMulticastCancellation(message: CotOutboundMessage): Boolean {
+        val test = message.testDispatch
+        if (test != null && !AdbTestControls.isActive(applicationContext, test)) return false
+        val available = endpointAvailability()
+        if (!available.multicast || available.companion ||
+            (capRepo.gateway.session != null && companionAppAvailable()) || !isLicenseValid()) {
+            return true
+        }
+        val written = if (test == null) {
+            NetworkUtils.MulticastPublisher.sendWithResult(message.xml)
+        } else {
+            AdbTestControls.whileActive(applicationContext, test) {
+                NetworkUtils.MulticastPublisher.sendTestWithResult(message.xml) {
+                    AdbTestControls.isActive(applicationContext, test)
+                }
+            } ?: return false
+        }
+        if (test == null) {
+            Log.i(TAG, "Multicast cancellation retry write=${if (written) "succeeded" else "failed"} delivery=unconfirmed")
+        } else {
+            Log.i("WearTAK-AdbTest", "request=${test.requestId} route=multicast retry_write=${if (written) "succeeded" else "failed"} delivery=unconfirmed")
+        }
+        return true
     }
 
     private suspend fun sendEmergencyAlert(alertWithSmsSentState: CustomEmergencyAlertWithAddedState): Boolean {

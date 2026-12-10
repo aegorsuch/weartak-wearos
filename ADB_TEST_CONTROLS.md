@@ -56,7 +56,10 @@ location permission and Companion handoff; they do not enable other endpoints.
 Test chat is not queued for retry when its selected route is unavailable.
 For cancellation, use the alert creation request ID and the same route.
 Cancellation only applies to an active test alert in the running process and
-does not send another emergency SMS. Alert creation requires a valid location;
+does not send another emergency SMS. A multicast cancellation gets up to two
+additional guarded sends while the service and test authorization remain active.
+These are best effort; socket writes do not confirm remote cancellation.
+Alert creation requires a valid location;
 configured emergency SMS recipients can receive a real SMS. SMS submission
 counts do not confirm delivery.
 Point drop accepts a paired latitude and longitude, or uses the current fix

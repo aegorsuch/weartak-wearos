@@ -88,6 +88,35 @@ class EmergencyDeliveryTest {
         assertEquals(2, attempts)
     }
 
+    @Test fun onlySuccessfulMulticastPositionalCancellationSchedulesRetries() = runTest {
+        val scheduled = mutableListOf<CotOutboundMessage>()
+        var testWriteSucceeds = false
+        val dispatcher = CotEndpointDispatcher(
+            sendTak = { _, _ -> }, sendSitx = {}, sendDitto = { _, _ -> },
+            sendMulticast = {}, sendPliMulticast = {}, sendCompanion = {},
+            sendTrackedMulticastTest = { testWriteSucceeds },
+            onMulticastCancellation = { scheduled += it },
+        )
+        val multicast = CotEndpointAvailability(false, false, false, true, false)
+        val active = message()
+        val cancellation = message(state = DataRepository.AlertState.CANCEL)
+        dispatcher.dispatch(active, multicast)
+        dispatcher.dispatch(cancellation, multicast)
+        dispatcher.dispatch(cancellation, multicast)
+        assertEquals(listOf(cancellation), scheduled)
+
+        val test = cancellation.copy(
+            companionPayload = CotCompanionPayload.Emergency(
+                (cancellation.companionPayload as CotCompanionPayload.Emergency).snapshot.copy(uid = "test")),
+            testDispatch = CotTestDispatch("request", CotRoute.MULTICAST, "generation", Long.MAX_VALUE),
+        )
+        assertFalse(dispatcher.dispatch(test, multicast, testRoute = CotRoute.MULTICAST, testOnlyReady = true))
+        assertEquals(1, scheduled.size)
+        testWriteSucceeds = true
+        assertTrue(dispatcher.dispatch(test, multicast, testRoute = CotRoute.MULTICAST, testOnlyReady = true))
+        assertEquals(listOf(cancellation, test), scheduled)
+    }
+
     private fun dispatcher(sent: MutableList<CotRoute>, beforeTak: () -> Unit = {}) = CotEndpointDispatcher(
         sendTak = { _, _ -> beforeTak(); sent += CotRoute.TAK },
         sendSitx = { sent += CotRoute.SITX },

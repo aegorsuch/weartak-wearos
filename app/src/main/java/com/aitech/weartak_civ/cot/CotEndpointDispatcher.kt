@@ -42,6 +42,7 @@ class CotEndpointDispatcher(
     private val sendTrackedSitxPli: ((message: CotOutboundMessage) -> Unit)? = null,
     private val sendTrackedPluginPli: ((message: CotOutboundMessage) -> Unit)? = null,
     private val sendTrackedMulticastTest: ((message: CotOutboundMessage) -> Boolean)? = null,
+    private val onMulticastCancellation: (message: CotOutboundMessage) -> Unit = {},
 ) {
     private val emergencyMutex = Mutex()
     /**
@@ -122,9 +123,11 @@ class CotEndpointDispatcher(
         routes.forEach { route ->
             val sent = deliver(message, route) {
                 if (route == CotRoute.MULTICAST && message.testDispatch != null) {
-                    return@deliver requireNotNull(sendTrackedMulticastTest) {
+                    val written = requireNotNull(sendTrackedMulticastTest) {
                         "Test message requires guarded multicast dispatch"
                     }(message)
+                    if (written && message.isPositionalCancellation()) onMulticastCancellation(message)
+                    return@deliver written
                 }
                 when (route) {
                     CotRoute.TAK -> if (message.testDispatch != null && message.kind == CotMessageKind.PLI
@@ -153,6 +156,7 @@ class CotEndpointDispatcher(
                         else sendPliMulticast(message.xml)
                     } else {
                         sendMulticast(message.xml)
+                        if (message.isPositionalCancellation()) onMulticastCancellation(message)
                     }
                     CotRoute.COMPANION -> sendCompanion(message.companionPayload)
                     CotRoute.PLUGIN -> if (message.kind == CotMessageKind.PLI && sendTrackedPluginPli != null)
@@ -166,4 +170,10 @@ class CotEndpointDispatcher(
         }
         return offered
     }
+
+    private fun CotOutboundMessage.isPositionalCancellation(): Boolean =
+        kind == CotMessageKind.EMERGENCY &&
+            (companionPayload as? CotCompanionPayload.Emergency)?.snapshot?.let {
+                it.location != null && it.alertState == DataRepository.AlertState.CANCEL
+            } == true
 }
