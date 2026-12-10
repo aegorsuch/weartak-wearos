@@ -7,6 +7,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Serializes actual effects and records their materialized bytes before attempting them. */
 internal class MarkerIntentConsumer(private val journal: MarkerIntentJournal) {
+    suspend fun <T> withDispatchPaused(action: suspend () -> T): T = mutex.withLock { action() }
+
     suspend fun <T> drain(
         prepare: suspend (MarkerIntentJournal.Intent, MarkerIntentJournal.State) -> T?,
         payload: (T) -> String,

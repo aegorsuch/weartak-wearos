@@ -484,8 +484,9 @@ class DataRepository(
         bloodhoundRepository.reconcileRoutes(takRouteCopies)
     }
 
-    fun clearRoutesFromWatch(bloodhoundRepository: BloodhoundRepository) {
-        bloodhoundRepository.stopRoute()
+    fun clearRoutesFromWatch(bloodhoundRepository: BloodhoundRepository, preserveOtherTargets: Boolean = false) {
+        if (preserveOtherTargets) bloodhoundRepository.stopRouteForLocalMapClear()
+        else bloodhoundRepository.stopRoute()
         synchronized(routeRemovals) { publishRoutes(emptyMap()) }
     }
 
@@ -2682,6 +2683,34 @@ class DataRepository(
 
     suspend fun clearReceivedMarkers() {
         receivedMarkerStore.clear()
+    }
+
+    suspend fun clearMapLocally(bloodhounds: BloodhoundRepository) {
+        MarkerIntentConsumer(markerIntentJournal).withDispatchPaused {
+            markerIngressMutex.withLock {
+                val uids = synchronized(markerJournalLock) {
+                    val cleared = markerIntentJournal.clearLocal() + _droppedMarkerList.value.map { it.uid }
+                    deletedLocalPointUids.addAll(cleared)
+                    automaticMarkerLocationUpdates.clear()
+                    _droppedMarkerList.value = emptyList()
+                    _markerJournalRevision.value += 1
+                    markerProjectionRevision.value += 1
+                    cleared
+                }
+                uids.forEach { uid ->
+                    companionPointRevisions.forget(uid)
+                    bloodhounds.removeLocalMarkerCopy(uid)
+                    _remotePointDeletions.emit(uid)
+                }
+            }
+        }
+        importedMapShapeMutex.withLock {
+            importedMapShapePersistence.save(emptyList())
+            receivedMarkerStore.clear()
+        }
+        clearReceivedUsers()
+        clearReceivedAtosTags()
+        clearRoutesFromWatch(bloodhounds, preserveOtherTargets = true)
     }
 
     private val markerIngressMutex = Mutex()

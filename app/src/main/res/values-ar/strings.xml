@@ -320,11 +320,11 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
+    <string name="stationary_reporting_interval">الفاصل عند الثبات</string>
+    <string name="on_foot_reporting_interval">الفاصل أثناء المشي</string>
+    <string name="vehicle_reporting_interval">الفاصل في المركبة</string>
+    <string name="while_alerting_reporting_interval">فاصل التنبيه</string>
+    <string name="constant_reporting_interval">الإبلاغ المستمر</string>
     <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>

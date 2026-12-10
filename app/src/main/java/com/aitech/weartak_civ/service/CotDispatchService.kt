@@ -2346,7 +2346,10 @@ class CotDispatchService : Service() {
         }
     }
 
-    private suspend fun sendPendingMarkerCots(): Boolean = markerDispatchMutex.withLock {
+    private suspend fun sendPendingMarkerCots(): Boolean =
+        markerIntentConsumer.withDispatchPaused { sendPendingMarkerCotsLocked() }
+
+    private suspend fun sendPendingMarkerCotsLocked(): Boolean = markerDispatchMutex.withLock {
         var sentAllReadyToSend = true
         val queueSize = pendingMarkerCotList.size
         Log.i(TAG, "pendingMarkerDropQueue.size=$queueSize")

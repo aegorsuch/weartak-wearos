@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">Haritayı temizle</string>
+    <string name="debug_clear_map_confirm">Harita temizlensin mi?</string>
+    <string name="debug_clear_map_failed">Harita temizlenemedi</string>
+</resources>

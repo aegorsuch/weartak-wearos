@@ -17,6 +17,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.InputDevice
 import android.widget.Toast
+import java.io.IOException
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -1538,8 +1539,11 @@ fun OverlayManagerPopup(
     availableTeams : Set<String>,
     availableUserRoles : Set<String>,
     availableUserRolesLEO : Set<String>,
+    clearingMap: Boolean = false,
+    onClearMap: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val showClearMapConfirmation = remember { mutableStateOf(false) }
     // Center the menu within the circular watch display
     Popup(
         alignment = Alignment.Center,
@@ -1699,9 +1703,32 @@ fun OverlayManagerPopup(
                 }
                 Spacer(Modifier.height(8.dp))
                 MapCreditsSection(mapSource)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { showClearMapConfirmation.value = true },
+                    enabled = !clearingMap,
+                    modifier = Modifier.width(120.dp).height(48.dp)
+                ) {
+                    Text(stringResource(R.string.debug_clear_map), fontSize = 10.sp, textAlign = TextAlign.Center)
+                }
             }
         }
     }
+    WearTAKAlertDialog(
+        shouldShowDialog = showClearMapConfirmation,
+        title = { Text(stringResource(R.string.debug_clear_map_confirm), textAlign = TextAlign.Center) },
+        confirmButton = {
+            androidx.compose.material3.Button(onClick = {
+                showClearMapConfirmation.value = false
+                onClearMap()
+            }) { Text(stringResource(R.string.debug_clear_map)) }
+        },
+        dismissButton = {
+            androidx.compose.material3.Button(onClick = { showClearMapConfirmation.value = false }) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -1888,6 +1915,7 @@ fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
     }
     val scope = rememberCoroutineScope()
     var importingMapShapes by remember { mutableStateOf(false) }
+    var clearingMap by remember { mutableStateOf(false) }
     val mapShapeImportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -3200,6 +3228,29 @@ fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
                 teamColorCount = teamColorCount,
                 availableUserRoles = presentUserRoles,
                 availableUserRolesLEO = presentUserRolesLEO,
+                clearingMap = clearingMap,
+                onClearMap = {
+                    clearingMap = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { dataRepository.clearMapLocally(bhRepo) }
+                        } catch (error: IOException) {
+                            Log.e(TAG, "Could not clear map", error)
+                            Toast.makeText(context, R.string.debug_clear_map_failed, Toast.LENGTH_LONG).show()
+                        } catch (error: IllegalStateException) {
+                            Log.e(TAG, "Could not clear map", error)
+                            Toast.makeText(context, R.string.debug_clear_map_failed, Toast.LENGTH_LONG).show()
+                        } catch (error: IllegalArgumentException) {
+                            Log.e(TAG, "Could not clear map", error)
+                            Toast.makeText(context, R.string.debug_clear_map_failed, Toast.LENGTH_LONG).show()
+                        } catch (error: SecurityException) {
+                            Log.e(TAG, "Could not clear map", error)
+                            Toast.makeText(context, R.string.debug_clear_map_failed, Toast.LENGTH_LONG).show()
+                        } finally {
+                            clearingMap = false
+                        }
+                    }
+                },
 
                 // Shows whether the optional map controls are hidden
                 hideControls = hideControls,
