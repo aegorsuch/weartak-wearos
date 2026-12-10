@@ -1,0 +1,24 @@
+<resources>
+    <string name="home_shortcuts">홈 바로가기</string>
+    <string name="home_shortcut_slot">버튼 %1$d</string>
+    <string name="home_shortcut_unassigned">할당되지 않음</string>
+    <string name="home_shortcut_edit">바로가기 변경</string>
+    <string name="home_shortcut_add_slot">칸 추가</string>
+    <string name="home_shortcut_add_right">오른쪽에 칸 추가</string>
+    <string name="home_shortcut_add_below">아래에 칸 추가</string>
+    <string name="home_shortcut_not_enough_width">너비가 부족합니다</string>
+    <string name="home_shortcut_remove_slot">칸 제거</string>
+    <string name="home_shortcut_status">상태 및 경고</string>
+    <string name="home_shortcut_marker">마커 추가</string>
+    <string name="home_shortcut_manual_alert">수동 알림</string>
+    <string name="home_shortcut_plugin_launch_unavailable">플러그인을 열 수 없습니다</string>
+    <string name="home_shortcut_settings">설정</string>
+    <string name="home_shortcut_edit_hint">길게 눌러 변경</string>
+    <string name="home_shortcut_connected">연결됨</string>
+    <string name="home_shortcut_disconnected">연결 끊김</string>
+    <string name="home_shortcut_selected">선택됨</string>
+    <string name="home_shortcut_unread">새 메시지</string>
+    <string name="home_layout">홈 화면</string>
+    <string name="home_layout_dashboard">대시보드</string>
+    <string name="home_layout_grid">격자</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="home_shortcuts">Lối tắt màn hình chính</string>
+    <string name="home_shortcut_slot">Nút %1$d</string>
+    <string name="home_shortcut_unassigned">Chưa gán</string>
+    <string name="home_shortcut_edit">Đổi lối tắt</string>
+    <string name="home_shortcut_add_slot">Thêm ô</string>
+    <string name="home_shortcut_add_right">Thêm ô bên phải</string>
+    <string name="home_shortcut_add_below">Thêm ô bên dưới</string>
+    <string name="home_shortcut_not_enough_width">Không đủ chiều rộng</string>
+    <string name="home_shortcut_remove_slot">Xóa ô</string>
+    <string name="home_shortcut_status">Trạng thái và cảnh báo</string>
+    <string name="home_shortcut_marker">Đặt điểm đánh dấu</string>
+    <string name="home_shortcut_manual_alert">Cảnh báo thủ công</string>
+    <string name="home_shortcut_plugin_launch_unavailable">Không thể mở plugin</string>
+    <string name="home_shortcut_settings">Cài đặt</string>
+    <string name="home_shortcut_edit_hint">Nhấn giữ để thay đổi</string>
+    <string name="home_shortcut_connected">Đã kết nối</string>
+    <string name="home_shortcut_disconnected">Đã ngắt kết nối</string>
+    <string name="home_shortcut_selected">Đã chọn</string>
+    <string name="home_shortcut_unread">Tin nhắn mới</string>
+    <string name="home_layout">Màn hình chính</string>
+    <string name="home_layout_dashboard">Bảng điều khiển</string>
+    <string name="home_layout_grid">Lưới</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="home_shortcuts">اختصارات الشاشة الرئيسية</string>
+    <string name="home_shortcut_slot">الزر %1$d</string>
+    <string name="home_shortcut_unassigned">غير معين</string>
+    <string name="home_shortcut_edit">تغيير الاختصار</string>
+    <string name="home_shortcut_add_slot">إضافة خانة</string>
+    <string name="home_shortcut_add_right">إضافة خانة إلى اليمين</string>
+    <string name="home_shortcut_add_below">إضافة خانة بالأسفل</string>
+    <string name="home_shortcut_not_enough_width">المساحة غير كافية</string>
+    <string name="home_shortcut_remove_slot">إزالة الخانة</string>
+    <string name="home_shortcut_status">الحالة والتحذيرات</string>
+    <string name="home_shortcut_marker">إضافة علامة</string>
+    <string name="home_shortcut_manual_alert">تنبيه يدوي</string>
+    <string name="home_shortcut_plugin_launch_unavailable">تعذر فتح المكون الإضافي</string>
+    <string name="home_shortcut_settings">الإعدادات</string>
+    <string name="home_shortcut_edit_hint">اضغط مطولاً للتغيير</string>
+    <string name="home_shortcut_connected">متصل</string>
+    <string name="home_shortcut_disconnected">غير متصل</string>
+    <string name="home_shortcut_selected">محدد</string>
+    <string name="home_shortcut_unread">رسائل جديدة</string>
+    <string name="home_layout">الشاشة الرئيسية</string>
+    <string name="home_layout_dashboard">لوحة المعلومات</string>
+    <string name="home_layout_grid">الشبكة</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="home_shortcuts">Ana ekran kısayolları</string>
+    <string name="home_shortcut_slot">Düğme %1$d</string>
+    <string name="home_shortcut_unassigned">Atanmamış</string>
+    <string name="home_shortcut_edit">Kısayolu değiştir</string>
+    <string name="home_shortcut_add_slot">Alan ekle</string>
+    <string name="home_shortcut_add_right">Sağa alan ekle</string>
+    <string name="home_shortcut_add_below">Alta alan ekle</string>
+    <string name="home_shortcut_not_enough_width">Yeterli genişlik yok</string>
+    <string name="home_shortcut_remove_slot">Alanı kaldır</string>
+    <string name="home_shortcut_status">Durum ve uyarılar</string>
+    <string name="home_shortcut_marker">İşaretçi bırak</string>
+    <string name="home_shortcut_manual_alert">Manuel uyarı</string>
+    <string name="home_shortcut_plugin_launch_unavailable">Eklenti açılamıyor</string>
+    <string name="home_shortcut_settings">Ayarlar</string>
+    <string name="home_shortcut_edit_hint">Değiştirmek için basılı tutun</string>
+    <string name="home_shortcut_connected">Bağlı</string>
+    <string name="home_shortcut_disconnected">Bağlı değil</string>
+    <string name="home_shortcut_selected">Seçili</string>
+    <string name="home_shortcut_unread">Yeni mesajlar</string>
+    <string name="home_layout">Ana ekran</string>
+    <string name="home_layout_dashboard">Kontrol paneli</string>
+    <string name="home_layout_grid">Izgara</string>
+</resources>

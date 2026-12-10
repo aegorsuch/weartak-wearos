@@ -1,0 +1,24 @@
+<resources>
+    <string name="home_shortcuts">Startbildschirm-Verknüpfungen</string>
+    <string name="home_shortcut_slot">Schaltfläche %1$d</string>
+    <string name="home_shortcut_unassigned">Nicht zugewiesen</string>
+    <string name="home_shortcut_edit">Verknüpfung ändern</string>
+    <string name="home_shortcut_add_slot">Feld hinzufügen</string>
+    <string name="home_shortcut_add_right">Feld rechts hinzufügen</string>
+    <string name="home_shortcut_add_below">Feld unten hinzufügen</string>
+    <string name="home_shortcut_not_enough_width">Nicht genügend Platz</string>
+    <string name="home_shortcut_remove_slot">Feld entfernen</string>
+    <string name="home_shortcut_status">Status und Warnungen</string>
+    <string name="home_shortcut_marker">Markierung setzen</string>
+    <string name="home_shortcut_manual_alert">Manueller Alarm</string>
+    <string name="home_shortcut_plugin_launch_unavailable">Plugin kann nicht geöffnet werden</string>
+    <string name="home_shortcut_settings">Einstellungen</string>
+    <string name="home_shortcut_edit_hint">Zum Ändern gedrückt halten</string>
+    <string name="home_shortcut_connected">Verbunden</string>
+    <string name="home_shortcut_disconnected">Getrennt</string>
+    <string name="home_shortcut_selected">Ausgewählt</string>
+    <string name="home_shortcut_unread">Neue Nachrichten</string>
+    <string name="home_layout">Startbildschirm</string>
+    <string name="home_layout_dashboard">Übersicht</string>
+    <string name="home_layout_grid">Raster</string>
+</resources>

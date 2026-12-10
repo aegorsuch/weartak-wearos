@@ -1,0 +1,24 @@
+<resources>
+    <string name="home_shortcuts">Accesos directos de inicio</string>
+    <string name="home_shortcut_slot">Botón %1$d</string>
+    <string name="home_shortcut_unassigned">Sin asignar</string>
+    <string name="home_shortcut_edit">Cambiar acceso directo</string>
+    <string name="home_shortcut_add_slot">Añadir espacio</string>
+    <string name="home_shortcut_add_right">Añadir espacio a la derecha</string>
+    <string name="home_shortcut_add_below">Añadir espacio abajo</string>
+    <string name="home_shortcut_not_enough_width">No hay suficiente espacio</string>
+    <string name="home_shortcut_remove_slot">Eliminar espacio</string>
+    <string name="home_shortcut_status">Estado y advertencias</string>
+    <string name="home_shortcut_marker">Añadir marcador</string>
+    <string name="home_shortcut_manual_alert">Alerta manual</string>
+    <string name="home_shortcut_plugin_launch_unavailable">No se puede abrir el complemento</string>
+    <string name="home_shortcut_settings">Ajustes</string>
+    <string name="home_shortcut_edit_hint">Mantén pulsado para cambiar</string>
+    <string name="home_shortcut_connected">Conectado</string>
+    <string name="home_shortcut_disconnected">Desconectado</string>
+    <string name="home_shortcut_selected">Seleccionado</string>
+    <string name="home_shortcut_unread">Mensajes nuevos</string>
+    <string name="home_layout">Pantalla de inicio</string>
+    <string name="home_layout_dashboard">Panel</string>
+    <string name="home_layout_grid">Cuadrícula</string>
+</resources>

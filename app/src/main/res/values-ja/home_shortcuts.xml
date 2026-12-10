@@ -1,0 +1,24 @@
+<resources>
+    <string name="home_shortcuts">ホームのショートカット</string>
+    <string name="home_shortcut_slot">ボタン %1$d</string>
+    <string name="home_shortcut_unassigned">未割り当て</string>
+    <string name="home_shortcut_edit">ショートカットを変更</string>
+    <string name="home_shortcut_add_slot">枠を追加</string>
+    <string name="home_shortcut_add_right">右に枠を追加</string>
+    <string name="home_shortcut_add_below">下に枠を追加</string>
+    <string name="home_shortcut_not_enough_width">幅が足りません</string>
+    <string name="home_shortcut_remove_slot">枠を削除</string>
+    <string name="home_shortcut_status">状態と警告</string>
+    <string name="home_shortcut_marker">マーカーを配置</string>
+    <string name="home_shortcut_manual_alert">手動アラート</string>
+    <string name="home_shortcut_plugin_launch_unavailable">プラグインを開けません</string>
+    <string name="home_shortcut_settings">設定</string>
+    <string name="home_shortcut_edit_hint">長押しして変更</string>
+    <string name="home_shortcut_connected">接続済み</string>
+    <string name="home_shortcut_disconnected">未接続</string>
+    <string name="home_shortcut_selected">選択済み</string>
+    <string name="home_shortcut_unread">新着メッセージ</string>
+    <string name="home_layout">ホーム画面</string>
+    <string name="home_layout_dashboard">ダッシュボード</string>
+    <string name="home_layout_grid">グリッド</string>
+</resources>

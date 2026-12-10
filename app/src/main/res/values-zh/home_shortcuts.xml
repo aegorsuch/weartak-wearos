@@ -1,0 +1,24 @@
+<resources>
+    <string name="home_shortcuts">主屏幕快捷方式</string>
+    <string name="home_shortcut_slot">按钮 %1$d</string>
+    <string name="home_shortcut_unassigned">未分配</string>
+    <string name="home_shortcut_edit">更改快捷方式</string>
+    <string name="home_shortcut_add_slot">添加格位</string>
+    <string name="home_shortcut_add_right">在右侧添加格位</string>
+    <string name="home_shortcut_add_below">在下方添加格位</string>
+    <string name="home_shortcut_not_enough_width">宽度不足</string>
+    <string name="home_shortcut_remove_slot">移除格位</string>
+    <string name="home_shortcut_status">状态和警告</string>
+    <string name="home_shortcut_marker">放置标记</string>
+    <string name="home_shortcut_manual_alert">手动警报</string>
+    <string name="home_shortcut_plugin_launch_unavailable">无法打开插件</string>
+    <string name="home_shortcut_settings">设置</string>
+    <string name="home_shortcut_edit_hint">长按以更改</string>
+    <string name="home_shortcut_connected">已连接</string>
+    <string name="home_shortcut_disconnected">未连接</string>
+    <string name="home_shortcut_selected">已选择</string>
+    <string name="home_shortcut_unread">新消息</string>
+    <string name="home_layout">主屏幕</string>
+    <string name="home_layout_dashboard">仪表板</string>
+    <string name="home_layout_grid">网格</string>
+</resources>

@@ -682,6 +682,9 @@ fun WearTAKSettingsNav(
                         navController = navController
                     )}
                     item {
+                        HomeShortcutLayoutToggle()
+                    }
+                    item {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         thickness = 1.dp,
@@ -2996,6 +2999,9 @@ fun WearTAKSettingsNav(
                 },
                 navController,
             )
+        }
+        composable("home_shortcuts") {
+            HomeShortcutSettingsPage(navController, pluginList)
         }
         composable("display_units") {
             val unitPrefs = currentUnitPrefs()
