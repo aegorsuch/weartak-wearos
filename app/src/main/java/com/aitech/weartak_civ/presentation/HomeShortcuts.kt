@@ -434,7 +434,7 @@ private fun SlotLayoutContent(
     content: @Composable (Int) -> Unit,
 ) {
     when (layout) {
-        is SlotLayout.Slot -> BoxWithConstraints(modifier) { content(layout.index) }
+        is SlotLayout.Slot -> Box(modifier) { content(layout.index) }
         is SlotLayout.Split -> if (layout.direction == SlotDirection.RIGHT) {
             Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SlotLayoutContent(layout.first, Modifier.weight(layout.firstFraction).fillMaxSize(), height, content)
