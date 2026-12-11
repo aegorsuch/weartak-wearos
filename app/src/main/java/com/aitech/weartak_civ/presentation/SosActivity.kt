@@ -321,7 +321,7 @@ private fun SuccessfulCotSentCheck(
     }
 }
 
-private sealed interface AlertPreferencesState {
+internal sealed interface AlertPreferencesState {
     data object Loading : AlertPreferencesState
     data object Error : AlertPreferencesState
     data class Ready(val preferences: ManualAlertPreferences) : AlertPreferencesState
@@ -438,6 +438,9 @@ fun SosCivApp(exitActivity: () -> Unit, context: Context) {
                     profilePreferences = preferencesState.preferences,
                     onSelectProfile = alertPreferencesStore::selectProfile,
                     onSaveProfile = alertPreferencesStore::saveProfile,
+                    onOpenAlertPreferences = {
+                        context.startActivity(settingsShortcutIntent(context, "alerting_preferences"))
+                    },
                     onCancel = {
                         manualAlertType.value = ""
                         exitActivity()

@@ -103,8 +103,10 @@ fun ManualAlertListScreen(
     profilePreferences: ManualAlertPreferences? = null,
     onSelectProfile: suspend (ManualAlertProfile) -> Unit = {},
     onSaveProfile: suspend (ManualAlertProfile, Set<String>) -> Unit = { _, _ -> },
+    profilesOnly: Boolean = false,
+    onOpenAlertPreferences: (() -> Unit)? = null,
 ) {
-    var mode by rememberSaveable { mutableStateOf(ManualAlertScreenMode.LIST) }
+    var mode by rememberSaveable { mutableStateOf(if (profilesOnly) ManualAlertScreenMode.PROFILES else ManualAlertScreenMode.LIST) }
     var draft by rememberSaveable { mutableStateOf("") }
     var alertToDelete by rememberSaveable { mutableStateOf("") }
     var showSaveError by remember { mutableStateOf(false) }
@@ -120,7 +122,7 @@ fun ManualAlertListScreen(
             try {
                 operation()
                 showProfileError = false
-                mode = ManualAlertScreenMode.LIST
+                if (profilesOnly) onCancel() else mode = ManualAlertScreenMode.LIST
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -130,7 +132,9 @@ fun ManualAlertListScreen(
         }
     }
     BackHandler(enabled = mode != ManualAlertScreenMode.LIST) {
-        mode = if (mode == ManualAlertScreenMode.EDIT_PROFILE) ManualAlertScreenMode.PROFILES else ManualAlertScreenMode.LIST
+        if (mode == ManualAlertScreenMode.EDIT_PROFILE) mode = ManualAlertScreenMode.PROFILES
+        else if (profilesOnly) onCancel()
+        else mode = ManualAlertScreenMode.LIST
     }
 
     val submitAlert: () -> Unit = {
@@ -177,15 +181,16 @@ fun ManualAlertListScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.weight(1f),
                         )
-                        if (profilePreferences != null) {
+                        if (profilePreferences != null && onOpenAlertPreferences != null) {
                             IconButton(
-                                onClick = { showProfileError = false; mode = ManualAlertScreenMode.PROFILES },
+                                onClick = onOpenAlertPreferences,
                                 modifier = Modifier.size(48.dp).testTag("manual_alert_profiles"),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.settings),
-                                    contentDescription = stringResource(R.string.manual_alert_profiles),
+                                    contentDescription = stringResource(R.string.alerting_preferences),
                                     modifier = Modifier.size(24.dp),
+                                    tint = Color.White,
                                 )
                             }
                         }
@@ -275,7 +280,9 @@ fun ManualAlertListScreen(
                     if (showProfileError) Text(stringResource(R.string.manual_alert_profile_error), textAlign = TextAlign.Center)
                 }
                 item {
-                    ManualAlertActionRow(text = stringResource(R.string.route_back), onClick = { mode = ManualAlertScreenMode.LIST })
+                    ManualAlertActionRow(text = stringResource(R.string.route_back), onClick = {
+                        if (profilesOnly) onCancel() else mode = ManualAlertScreenMode.LIST
+                    })
                 }
             }
 
