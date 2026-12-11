@@ -447,6 +447,7 @@
     <string name="mopp_save_error">No se pudo guardar el estado del EPI. Inténtelo de nuevo.</string>
     <string name="mopp_enable_to_edit">Habilite MOPP en Complementos para cambiar el estado.</string>
     <string name="data_sync">Sincronización de datos</string>
+    <string name="data_sync_subscribed_count">%1$d suscritos</string>
     <string name="data_sync_paused">En pausa; suscripciones y contenido conservados</string>
     <string name="chat_preset_save">Guardar mensaje</string>
     <string name="chat_preset_save_error">El mensaje debe ser único y tener entre 1 y 60 caracteres; se pueden guardar hasta 20.</string>

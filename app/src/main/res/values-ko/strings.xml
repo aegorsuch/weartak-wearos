@@ -445,6 +445,7 @@
     <string name="mopp_save_error">개인 보호 장비 상태를 저장하지 못했습니다. 다시 시도하세요.</string>
     <string name="mopp_enable_to_edit">상태를 변경하려면 플러그인에서 MOPP를 활성화하세요.</string>
     <string name="data_sync">데이터 동기화</string>
+    <string name="data_sync_subscribed_count">%1$d개 구독 중</string>
     <string name="data_sync_paused">일시중지됨; 구독 및 콘텐츠 유지</string>
     <string name="chat_preset_save">메시지 저장</string>
     <string name="chat_preset_save_error">메시지는 중복 없이 1~60자여야 하며 최대 20개까지 저장할 수 있습니다.</string>

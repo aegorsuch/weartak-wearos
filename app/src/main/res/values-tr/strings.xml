@@ -446,6 +446,7 @@
     <string name="mopp_save_error">KKD durumu kaydedilemedi. Yeniden deneyin.</string>
     <string name="mopp_enable_to_edit">Durumu değiştirmek için Eklentiler bölümünde MOPP özelliğini etkinleştirin.</string>
     <string name="data_sync">Veri Eşitleme</string>
+    <string name="data_sync_subscribed_count">%1$d abonelik</string>
     <string name="data_sync_paused">Duraklatıldı; abonelikler ve içerik korunuyor</string>
     <string name="chat_preset_save">Mesajı kaydet</string>
     <string name="chat_preset_save_error">Mesaj benzersiz ve 1–60 karakter olmalıdır; en fazla 20 mesaj kaydedilir.</string>

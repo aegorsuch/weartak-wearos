@@ -14,7 +14,12 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.material.Text
 import com.aitech.weartak_civ.R
+import com.aitech.weartak_civ.data.model.TakMission
+import com.aitech.weartak_civ.data.model.TakMissionState
+import com.aitech.weartak_civ.data.model.TakMissionStatus
+import com.aitech.weartak_civ.data.model.TakServerMissions
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -38,6 +43,84 @@ class PluginBondLockTest {
 
     @Test fun onlyFourStableBuiltInIdsAreBondLocked() {
         assertEquals(lockedKinds, BuiltInPlugin.entries.filter { it.locksDuringPhoneManagement }.toSet())
+    }
+
+    @Test fun dataSyncCountUpdatesWithoutMistakingUnloadedServersForZero() {
+        fun server(id: String, status: TakMissionStatus, vararg subscribed: Boolean) =
+            TakServerMissions(id, id, "$id.example", subscribed.mapIndexed { index, joined ->
+                TakMissionState(TakMission("mission-$index"), subscribed = joined)
+            }, status)
+        var servers by mutableStateOf(emptyList<TakServerMissions>())
+        var configuredServerIds by mutableStateOf<Set<String?>>(setOf("one", "two"))
+        var enabled by mutableStateOf(true)
+        var bonded by mutableStateOf(false)
+        compose.setContent {
+            WearTAKCIVTheme {
+                DataSyncPluginChip(servers, configuredServerIds, bonded, enabled, { enabled = it }, {})
+            }
+        }
+        compose.onNodeWithText("Enabled").assertExists()
+        compose.runOnIdle {
+            servers = listOf(server("one", TakMissionStatus.READY, true, false),
+                server("two", TakMissionStatus.READY, true))
+        }
+        compose.onNodeWithText("2 Subscribed").assertExists()
+        compose.runOnIdle { servers = listOf(server("one", TakMissionStatus.READY, true)) }
+        compose.onNodeWithText("Enabled").assertExists()
+        compose.onNodeWithText("1 Subscribed").assertDoesNotExist()
+        compose.runOnIdle { configuredServerIds = setOf("one") }
+        compose.onNodeWithText("1 Subscribed").assertExists()
+        compose.runOnIdle { configuredServerIds = setOf("one", null) }
+        compose.onNodeWithText("Enabled").assertExists()
+        compose.runOnIdle { configuredServerIds = setOf("one") }
+        compose.runOnIdle { servers = listOf(server("one", TakMissionStatus.LOADING)) }
+        compose.onNodeWithText("Enabled").assertExists()
+        compose.onNodeWithText("0 Subscribed").assertDoesNotExist()
+        compose.runOnIdle {
+            configuredServerIds = setOf("one", "two")
+            servers = listOf(server("one", TakMissionStatus.READY, true),
+                server("two", TakMissionStatus.ERROR))
+        }
+        compose.onNodeWithText("Enabled").assertExists()
+        compose.onNodeWithText("1 Subscribed").assertDoesNotExist()
+        compose.runOnIdle {
+            configuredServerIds = setOf("one")
+            servers = listOf(server("one", TakMissionStatus.EMPTY))
+        }
+        compose.onNodeWithText("0 Subscribed").assertExists()
+        compose.runOnIdle { enabled = false }
+        compose.onNodeWithText("0 Subscribed").assertDoesNotExist()
+        compose.onNodeWithText("Paused; subscriptions and content retained").assertDoesNotExist()
+        compose.runOnIdle { enabled = true; bonded = true }
+        compose.onNodeWithText("Bonded").assertExists()
+        compose.onNode(isToggleable()).assertIsNotEnabled()
+    }
+
+    @Test fun disabledEsriAndTabletCommandHideSubtitles() {
+        var kind by mutableStateOf(BuiltInPlugin.ESRI)
+        var enabled by mutableStateOf(false)
+        compose.setContent {
+            WearTAKCIVTheme {
+                BuiltInPluginToggleChip(kind, false, "Integration", "Status", enabled,
+                    { enabled = it }, {})
+            }
+        }
+        for (next in listOf(BuiltInPlugin.ESRI, BuiltInPlugin.TABLET_COMMAND)) {
+            compose.runOnIdle { kind = next; enabled = false }
+            compose.onNodeWithText("Status").assertDoesNotExist()
+            compose.onNode(isToggleable()).performClick()
+            compose.onNodeWithText("Status").assertExists()
+        }
+    }
+
+    @Test fun dataSyncServerHeadingOmitsUnknownCount() {
+        var server by mutableStateOf(TakServerMissions("one", "Server", "host",
+            listOf(TakMissionState(TakMission("one"), subscribed = true)), TakMissionStatus.READY))
+        compose.setContent { Text(dataSyncServerHeading(server)) }
+        compose.onNodeWithText("Server (1)").assertExists()
+        compose.runOnIdle { server = server.copy(status = TakMissionStatus.ERROR) }
+        compose.onNodeWithText("Server").assertExists()
+        compose.onNodeWithText("Server (1)").assertDoesNotExist()
     }
 
     @Test fun commandsWithoutSubtitleRemainToggleableAndOpenDetails() {

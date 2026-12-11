@@ -102,7 +102,7 @@ class CompanionPluginUiTest {
         compose.runOnIdle { assertEquals(listOf(true), toggles) }
         compose.onNodeWithText("Waiting for phone").assertIsDisplayed()
         compose.onNode(isToggleable()).performClick().assertIsOff()
-        compose.onNodeWithText("Off").assertIsDisplayed()
+        compose.onNodeWithText("Off").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(true, false), toggles) }
         compose.onNodeWithText("WearTAK Companion").assertIsDisplayed().performClick()
         compose.onNodeWithText("Choose connection method in the phone companion app.").assertExists()

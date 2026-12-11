@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.MoppStatus
+import com.aitech.weartak_civ.data.model.TakMissionStatus
+import com.aitech.weartak_civ.data.model.TakServerMissions
 import com.aitech.weartak_civ.integration.plugin.HandlerExertion
 import com.aitech.weartak_civ.integration.plugin.CRM_PLUGIN_PACKAGE
 import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
@@ -51,12 +53,59 @@ internal fun BuiltInPluginToggleChip(
         modifier = Modifier.testTag("settings_plugin_${kind.name.lowercase(java.util.Locale.ROOT)}"),
         appIcon = { BuiltInPluginBrandIcon(kind) },
         title = title,
-        label = if (bonded) stringResource(R.string.network_control_bonded) else label,
+        label = when {
+            !checked && kind in setOf(BuiltInPlugin.DATA_SYNC, BuiltInPlugin.ESRI, BuiltInPlugin.TABLET_COMMAND) -> null
+            bonded -> stringResource(R.string.network_control_bonded)
+            else -> label
+        },
         checked = checked,
         onCheckedChange = onCheckedChange,
         onClick = onClick,
         enabled = !bonded
     )
+}
+
+internal fun knownSubscribedCount(servers: List<TakServerMissions>): Int? {
+    if (servers.isEmpty() || servers.any { it.status !in setOf(TakMissionStatus.READY, TakMissionStatus.EMPTY) }) {
+        return null
+    }
+    return servers.sumOf { server -> server.missions.count { it.subscribed } }
+}
+
+@Composable
+internal fun DataSyncPluginChip(
+    servers: List<TakServerMissions>,
+    configuredServerIds: Set<String?>,
+    phoneManagedSettings: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
+    val configuredServers = servers.filter { it.serverId in configuredServerIds }
+    val count = if (configuredServerIds.isNotEmpty() &&
+        configuredServers.map { it.serverId }.toSet() == configuredServerIds
+    ) knownSubscribedCount(configuredServers) else null
+    val label = when {
+        !enabled -> null
+        count == null -> stringResource(R.string.enabled)
+        else -> stringResource(R.string.data_sync_subscribed_count, count)
+    }
+    BuiltInPluginToggleChip(
+        kind = BuiltInPlugin.DATA_SYNC,
+        phoneManagedSettings = phoneManagedSettings,
+        title = stringResource(R.string.data_sync),
+        label = label,
+        checked = enabled,
+        onCheckedChange = onCheckedChange,
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun dataSyncServerHeading(server: TakServerMissions): String {
+    val count = knownSubscribedCount(listOf(server))
+    return if (count == null) server.serverName else
+        stringResource(R.string.data_sync_server_subscribed_count, server.serverName, count)
 }
 
 @Composable
