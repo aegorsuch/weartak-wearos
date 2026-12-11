@@ -97,8 +97,7 @@ class HomeShortcutGridTest {
             .performScrollToNode(hasText("Time (Local)"))
         compose.onNodeWithTag("home-shortcut-option-time-local").assertIsEnabled().performClick()
         compose.onNodeWithTag("home-shortcut-icon-time-local", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithTag("home-shortcut-time-local", useUnmergedTree = true)
-            .assertTextMatches(Regex("\\d{2}:\\d{2}"))
+        assertClockTime("home-shortcut-time-local")
 
         compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
         compose.onNodeWithText("Add Slot (Below)").performClick()
@@ -107,8 +106,7 @@ class HomeShortcutGridTest {
             .performScrollToNode(hasText("Time (UTC)"))
         compose.onNodeWithTag("home-shortcut-option-time-utc").assertIsEnabled().performClick()
         compose.onNodeWithTag("home-shortcut-icon-time-utc", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithTag("home-shortcut-time-utc", useUnmergedTree = true)
-            .assertTextMatches(Regex("\\d{2}:\\d{2}"))
+        assertClockTime("home-shortcut-time-utc")
     }
 
     @Test
@@ -117,6 +115,13 @@ class HomeShortcutGridTest {
 
         assertEquals("19:04", formatHomeShortcutTime(instant, ZoneId.of("America/Los_Angeles")))
         assertEquals("03:04", formatHomeShortcutTime(instant, ZoneOffset.UTC))
+    }
+
+    private fun assertClockTime(testTag: String) {
+        val text = compose.onNodeWithTag(testTag, useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString("") { it.text }
+        assertTrue(text.matches(Regex("\\d{2}:\\d{2}")))
     }
 
     @Test
