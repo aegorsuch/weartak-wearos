@@ -24,7 +24,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -60,8 +59,6 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,6 +72,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
@@ -90,20 +88,25 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -121,13 +124,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
-import androidx.wear.compose.foundation.CurvedLayout
-import androidx.wear.compose.foundation.CurvedModifier
-import androidx.wear.compose.foundation.CurvedTextStyle
 import androidx.wear.compose.foundation.RevealValue
-import androidx.wear.compose.foundation.basicCurvedText
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.foundation.padding
 import androidx.wear.compose.foundation.rememberRevealState
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.ChipDefaults
@@ -151,8 +149,6 @@ import com.aitech.weartak_civ.presentation.MarkerActivity.Constants.markerTitleS
 import com.aitech.weartak_civ.presentation.viewmodel.MarkerViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -160,7 +156,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.roundToInt
 
 class MarkerActivity : ComponentActivity() {
@@ -215,8 +210,6 @@ fun RadialSelectionScreen(
                 .background(Color.Transparent),
             contentAlignment = Alignment.Center
         ) {
-            val context = LocalContext.current
-
             DonutArcButton(
                 startAngle = -45f,
                 sweepAngle = 85f,
@@ -250,20 +243,17 @@ fun RadialSelectionScreen(
                 onClick = { onClickTopButton() }
             )
             if (longPressBoolean) {
-                LongPressProgressButtonWithInteraction(
-                    navController,
-                    onShortPress = {
-                        shouldShowDialog.value = false
-//                        markerType = ""
-                        exitActivity()
-                        context.startActivity(Intent(context, MainActivity::class.java))
-                    }
+                MarkerRadialActions(
+                    onDelete = {
+                        navController.navigate("long_press_marker_screen") { launchSingleTop = true }
+                    },
+                    onBack = { exitMarkerRadial(navController, exitActivity) },
                 )
             } else {
                 IconButton(
                     onClick = {
 //                        markerType = ""
-                        navController.popBackStack()}, // No-op: we handle interaction manually
+                        exitMarkerRadial(navController, exitActivity)},
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(60.dp)
@@ -283,126 +273,65 @@ fun RadialSelectionScreen(
         }
     }
 }
-private suspend fun handleLongPressProgress(
-    isPressed: () -> Boolean,
-    durationMillis: Int,
-    updateProgress: (Float) -> Unit,
-    onComplete: () -> Unit
-) {
-    val startTime = withFrameNanos { it }
-
-    var completed = false
-    while (isPressed() && !completed) {
-        completed = updateProgressAndCheckCompletion(
-            startTime = startTime,
-            durationMillis = durationMillis,
-            updateProgress = updateProgress
-        )
+@Composable
+internal fun MarkerRadialActions(onDelete: () -> Unit, onBack: () -> Unit) {
+    val backLabel = stringResource(R.string.route_back)
+    val deleteLabel = stringResource(R.string.delete)
+    val switchLabel = stringResource(R.string.marker_switch)
+    Box(modifier = Modifier.size(96.dp)) {
+        MarkerRadialSector(210f, Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            0.dp, (-24).dp, onClick = onBack)
+        MarkerRadialSector(90f, Icons.Outlined.Delete,
+            (-21).dp, 12.dp, onClick = onDelete)
+        MarkerRadialSector(330f, Icons.Default.Refresh,
+            21.dp, 12.dp, enabled = false, onClick = {})
+        MarkerRadialSemanticTarget(backLabel, onBack, Modifier.align(Alignment.TopCenter))
+        MarkerRadialSemanticTarget(deleteLabel, onDelete, Modifier.align(Alignment.BottomStart))
+        MarkerRadialSemanticTarget(switchLabel, null, Modifier.align(Alignment.BottomEnd))
     }
-
-    if (completed) {
-        onComplete()
-    } else {
-        updateProgress(0f)
-    }
-}
-
-private suspend fun updateProgressAndCheckCompletion(
-    startTime: Long,
-    durationMillis: Int,
-    updateProgress: (Float) -> Unit
-): Boolean {
-    val currentTime = withFrameNanos { it }
-    val elapsed = (currentTime - startTime) / 1_000_000
-    val progress = (elapsed.toFloat() / durationMillis.toFloat()).coerceIn(0f, 1f)
-    updateProgress(progress)
-    return progress >= 1f
 }
 
 @Composable
-fun LongPressProgressButtonWithInteraction(
-    navController: NavController,
-    modifier: Modifier = Modifier,
-    durationMillis: Int = 650,
-    onShortPress: () -> Unit
+private fun MarkerRadialSemanticTarget(label: String, action: (() -> Unit)?, modifier: Modifier) {
+    Box(modifier.size(48.dp).semantics {
+        contentDescription = label
+        role = Role.Button
+        if (action == null) disabled() else onClick { action(); true }
+    })
+}
+
+internal fun exitMarkerRadial(navController: NavController, exitActivity: () -> Unit) {
+    if (navController.previousBackStackEntry == null) exitActivity() else navController.popBackStack()
+}
+
+@Composable
+private fun MarkerRadialSector(
+    startAngle: Float,
+    icon: ImageVector,
+    iconX: androidx.compose.ui.unit.Dp,
+    iconY: androidx.compose.ui.unit.Dp,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    var isPressed by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(interactionSource) {
-        interactionSource.interactions.collectLatest { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> {
-                    isPressed = true
-                    job = scope.launch {
-                        handleLongPressProgress(
-                            isPressed = { isPressed },
-                            durationMillis = durationMillis,
-                            updateProgress = { progress = it },
-                            onComplete = {
-                                navController.navigate("long_press_marker_screen") {
-                                    popUpTo("long_press_marker_screen") { inclusive = true }
-                                }
-                            }
-                        )
-                    }
-                }
-
-                is PressInteraction.Release,
-                is PressInteraction.Cancel -> {
-                    if (progress < 1f) {
-                        onShortPress()
-                    }
-                    isPressed = false
-                    job?.cancel()
-                    job = null
-                    progress = 0f
-                }
-            }
+    val shape = remember(startAngle) {
+        GenericShape { size, _ ->
+            val center = Offset(size.width / 2f, size.height / 2f)
+            moveTo(center.x, center.y)
+            arcTo(Rect(Offset.Zero, size), startAngle, 120f, false)
+            close()
         }
     }
-    Box(modifier = modifier.size(100.dp)) {
-        if (isPressed) {
-            CircularProgressIndicator(
-                progress = progress,
-                modifier = Modifier.fillMaxSize(),
-                startAngle = 180f,
-                endAngle = 0f,
-                strokeWidth = 7.dp
-            )
-        } else {
-            CurvedLayout(modifier = Modifier.fillMaxSize()) {
-                basicCurvedText(
-                    "Hold for more",
-                    CurvedModifier.padding(4.dp),
-                    style = {
-                        CurvedTextStyle(fontSize = 12.sp, color = Color.White)
-                    },
-                )
-            }
-        }
-
-        IconButton(
-            onClick = {}, // No-op: we handle interaction manually
-            interactionSource = interactionSource,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(60.dp)
-                .border(1.dp, Color.Black, CircleShape),
-            colors = IconButtonDefaults.iconButtonColors(
-                contentColor = Color.Black,
-                containerColor = Color.LightGray
-            )
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = "Close icon",
-                tint = Color.Black
-            )
-        }
+    Box(
+        modifier = Modifier.fillMaxSize()
+            .clip(shape)
+            .background(if (enabled) Color.DarkGray else Color.DarkGray.copy(alpha = 0.65f))
+            .border(1.dp, Color.Black, shape)
+            .clearAndSetSemantics {}
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.offset(iconX, iconY).size(20.dp),
+            tint = if (enabled) Color.White else Color.LightGray)
     }
 }
 
