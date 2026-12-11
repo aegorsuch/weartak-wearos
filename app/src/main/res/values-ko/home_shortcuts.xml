@@ -21,4 +21,5 @@
     <string name="home_layout">홈 화면</string>
     <string name="home_layout_dashboard">대시보드</string>
     <string name="home_layout_grid">격자</string>
+    <string name="home_shortcut_in_use">다른 슬롯에서 사용 중</string>
 </resources>

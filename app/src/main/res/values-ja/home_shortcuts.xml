@@ -21,4 +21,5 @@
     <string name="home_layout">ホーム画面</string>
     <string name="home_layout_dashboard">ダッシュボード</string>
     <string name="home_layout_grid">グリッド</string>
+    <string name="home_shortcut_in_use">別のスロットで使用中</string>
 </resources>

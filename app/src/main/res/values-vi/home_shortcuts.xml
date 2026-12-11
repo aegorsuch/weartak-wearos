@@ -21,4 +21,5 @@
     <string name="home_layout">Màn hình chính</string>
     <string name="home_layout_dashboard">Bảng điều khiển</string>
     <string name="home_layout_grid">Lưới</string>
+    <string name="home_shortcut_in_use">Đang dùng ở ô khác</string>
 </resources>

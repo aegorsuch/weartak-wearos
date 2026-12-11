@@ -21,4 +21,5 @@
     <string name="home_layout">Ana ekran</string>
     <string name="home_layout_dashboard">Kontrol paneli</string>
     <string name="home_layout_grid">Izgara</string>
+    <string name="home_shortcut_in_use">Başka bir yuvada</string>
 </resources>
