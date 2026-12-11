@@ -40,6 +40,7 @@ class PhysioControlsLayoutTest {
     @Test fun at498Font10() = verifySurfaces(498, 1f)
     @Test fun at498Font11() = verifySurfaces(498, 1.1f)
     @Test fun at498Font13() = verifySurfaces(498, 1.3f)
+    @Test fun at192dpFont10() = verifySurfaces(408, 1f)
     @Test fun at192dpFont13() = verifySurfaces(408, 1.3f)
 
     private fun verifySurfaces(pixels: Int, fontScale: Float) {
@@ -105,7 +106,7 @@ class PhysioControlsLayoutTest {
             assertTrue("Readable scaled label size",
                 layouts.single().layoutInput.style.fontSize.value * fontScale >= 10f)
         }
-        assertTextFits(monitorLabel, 2)
+        assertTextFits(monitorLabel, if (fontScale >= 1.3f) 2 else 1)
         assertTextFits(alertsLabel, 2)
         assertTextFits(environmentalLabel, 2)
         val monitorBounds = compose.onNodeWithText(monitorLabel).getUnclippedBoundsInRoot()
