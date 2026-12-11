@@ -1,5 +1,5 @@
 <resources>
-    <string name="connection_status_priority">Ưu tiên biểu tượng kết nối</string>
+    <string name="connection_status_priority">Danh sách tùy chọn mạng</string>
     <string name="connection_status_priority_help">Mục hoạt động đầu tiên quyết định biểu tượng màn hình chính. Các mục đã kết nối và đang kết nối có thể di chuyển riêng. Khi không có kết nối hoạt động, hiển thị đã ngắt kết nối.</string>
     <string name="connection_status_priority_position">%1$d. %2$s</string>
     <string name="connection_status_priority_connected">%1$s đã kết nối</string>

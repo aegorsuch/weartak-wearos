@@ -8,11 +8,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 internal val defaultConnectionPriority = listOf(
-    "companion", "tak", "sitx", "tak_connecting", "sitx_connecting", "multicast", "ditto"
+    "companion", "tak", "sitx", "multicast", "ditto"
 )
 
 internal fun connectionPriority(saved: List<String>, available: List<String>): List<String> =
-    (saved + defaultConnectionPriority + available.sorted()).distinct().filter {
+    (saved + defaultConnectionPriority + available.sorted()).map {
+        when (it) {
+            "tak_connecting" -> "tak"
+            "sitx_connecting" -> "sitx"
+            else -> it
+        }
+    }.distinct().filter {
         it in defaultConnectionPriority || it.startsWith("plugin:") && it.length > "plugin:".length
     }
 

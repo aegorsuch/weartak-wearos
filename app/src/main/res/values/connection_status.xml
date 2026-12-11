@@ -1,5 +1,5 @@
 <resources>
-    <string name="connection_status_priority">Connection icon priority</string>
+    <string name="connection_status_priority">Network Prefs List</string>
     <string name="connection_status_priority_help">First active entry supplies the home icon. Connected and connecting entries can be moved separately. Disconnected is always the fallback.</string>
     <string name="connection_status_priority_position">%1$d. %2$s</string>
     <string name="connection_status_priority_connected">%1$s connected</string>
