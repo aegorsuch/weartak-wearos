@@ -176,6 +176,8 @@
     <string name="mopp_save_error">Could not save PPE status. Try again.</string>
     <string name="mopp_enable_to_edit">Enable MOPP in Plugins to change status.</string>
     <string name="data_sync">Data Sync</string>
+    <string name="data_sync_subscribed_count">%1$d Subscribed</string>
+    <string name="data_sync_server_subscribed_count" translatable="false">%1$s (%2$d)</string>
     <string name="data_sync_paused">Paused; subscriptions and content retained</string>
     <string name="manual_alert_add_hint">Type Custom Alert</string>
     <string name="chat_preset_add_hint">Type Custom Message</string>

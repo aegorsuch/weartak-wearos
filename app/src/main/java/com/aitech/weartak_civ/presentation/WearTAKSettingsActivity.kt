@@ -3199,6 +3199,7 @@ fun WearTAKSettingsNav(
             val moppStatus by dataRepository.getMoppStatus.collectAsStateWithLifecycle(initialValue = null)
             val companionStatus = companionPluginStatus(enableCompanionAppService)
             val enableDataSync by settingsVm.savedEnableDataSync.collectAsState()
+            val serverMissions by dataRepository.takMissions.collectAsStateWithLifecycle()
             val pluginMenuScope = rememberCoroutineScope()
             val menuEntries = (
                 listOf(
@@ -3280,12 +3281,11 @@ fun WearTAKSettingsNav(
                                     )
                                 }
                                 BuiltInPlugin.DATA_SYNC -> {
-                                    BuiltInPluginToggleChip(
-                                        kind = entry.kind,
+                                    DataSyncPluginChip(
+                                        servers = serverMissions,
+                                        configuredServerIds = takServerList.map { it.serverId }.toSet(),
                                         phoneManagedSettings = phoneManagedSettings,
-                                        title = entry.title,
-                                        label = stringResource(if (enableDataSync) R.string.enabled else R.string.data_sync_paused),
-                                        checked = enableDataSync,
+                                        enabled = enableDataSync,
                                         onCheckedChange = settingsVm::storeEnableDataSync,
                                         onClick = { navController.navigate("data_sync") }
                                     )
@@ -3653,7 +3653,7 @@ fun WearTAKSettingsNav(
                     serverMissions.forEach { server ->
                         item {
                             Text(
-                                text = server.serverName,
+                                text = dataSyncServerHeading(server),
                                 modifier = Modifier.padding(8.dp)
                             )
                         }

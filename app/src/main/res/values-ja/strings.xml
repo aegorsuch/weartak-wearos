@@ -445,6 +445,7 @@
     <string name="mopp_save_error">個人用保護具の状態を保存できませんでした。再試行してください。</string>
     <string name="mopp_enable_to_edit">状態を変更するにはプラグインでMOPPを有効にしてください。</string>
     <string name="data_sync">データ同期</string>
+    <string name="data_sync_subscribed_count">%1$d 件購読中</string>
     <string name="data_sync_paused">一時停止中・購読とコンテンツは保持</string>
     <string name="chat_preset_save">メッセージを保存</string>
     <string name="chat_preset_save_error">メッセージは重複しない1～60文字にしてください。最大20件保存できます。</string>

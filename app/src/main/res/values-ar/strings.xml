@@ -450,6 +450,7 @@
     <string name="mopp_save_error">تعذّر حفظ حالة معدات الحماية الشخصية. حاول مرة أخرى.</string>
     <string name="mopp_enable_to_edit">فعّل MOPP ضمن الإضافات لتغيير الحالة.</string>
     <string name="data_sync">مزامنة البيانات</string>
+    <string name="data_sync_subscribed_count">%1$d مشترك</string>
     <string name="data_sync_paused">متوقفة مؤقتًا؛ مع الاحتفاظ بالاشتراكات والمحتوى</string>
     <string name="chat_preset_save">حفظ الرسالة</string>
     <string name="chat_preset_save_error">يجب أن تكون الرسالة غير مكررة وبطول 1–60 حرفًا؛ يمكن حفظ 20 رسالة كحد أقصى.</string>

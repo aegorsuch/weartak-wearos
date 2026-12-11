@@ -117,7 +117,7 @@ internal fun CompanionPluginChip(enabled: Boolean, status: String, onToggle: (Bo
             )
         },
         title = stringResource(R.string.companion_app),
-        label = status,
+        label = if (enabled) status else null,
         checked = enabled,
         onCheckedChange = onToggle,
         onClick = onDetails,

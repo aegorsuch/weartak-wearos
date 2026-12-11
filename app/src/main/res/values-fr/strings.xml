@@ -447,6 +447,7 @@
     <string name="mopp_save_error">Impossible d’enregistrer l’état de l’EPI. Réessayez.</string>
     <string name="mopp_enable_to_edit">Activez MOPP dans Extensions pour modifier l’état.</string>
     <string name="data_sync">Synchronisation des données</string>
+    <string name="data_sync_subscribed_count">%1$d abonnés</string>
     <string name="data_sync_paused">En pause ; abonnements et contenu conservés</string>
     <string name="chat_preset_save">Enregistrer le message</string>
     <string name="chat_preset_save_error">Le message doit être unique et comporter 1 à 60 caractères ; jusqu’à 20 messages enregistrés.</string>

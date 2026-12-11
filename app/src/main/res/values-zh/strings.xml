@@ -445,6 +445,7 @@
     <string name="mopp_save_error">无法保存个人防护装备状态。请重试。</string>
     <string name="mopp_enable_to_edit">在插件中启用 MOPP 后才能更改状态。</string>
     <string name="data_sync">数据同步</string>
+    <string name="data_sync_subscribed_count">已订阅 %1$d 个</string>
     <string name="data_sync_paused">已暂停；订阅和内容保留</string>
     <string name="chat_preset_save">保存消息</string>
     <string name="chat_preset_save_error">消息必须唯一，长度为 1–60 个字符；最多保存 20 条。</string>

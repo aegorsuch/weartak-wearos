@@ -445,6 +445,7 @@
     <string name="mopp_save_error">Không thể lưu trạng thái trang bị bảo hộ. Hãy thử lại.</string>
     <string name="mopp_enable_to_edit">Bật MOPP trong Tiện ích để thay đổi trạng thái.</string>
     <string name="data_sync">Đồng bộ dữ liệu</string>
+    <string name="data_sync_subscribed_count">%1$d đã đăng ký</string>
     <string name="data_sync_paused">Đã tạm dừng; vẫn giữ đăng ký và nội dung</string>
     <string name="chat_preset_save">Lưu tin nhắn</string>
     <string name="chat_preset_save_error">Tin nhắn phải không trùng lặp, dài 1–60 ký tự; lưu tối đa 20 tin.</string>
