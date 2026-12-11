@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.navigation.compose.rememberNavController
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import com.aitech.weartak_civ.service.TAKConnectService
@@ -51,6 +52,15 @@ class TakConnectionStatusTest {
             listOf(disconnected, failed, connected), true))
     }
 
+    @Test fun disabledRowsHideStatusWithoutHidingMasterOffForEnabledServers() {
+        assertNull(takServerRowStatusLabel(false, true, connected, false))
+        assertNull(takServerRowStatusLabel(false, false, disconnected, false))
+        assertEquals(R.string.tak_status_off, takServerRowStatusLabel(true, false, connected, false))
+        assertEquals(R.string.tak_status_connected, takServerRowStatusLabel(true, true, connected, false))
+        assertNull(sitxMainNetworkStatus(false))
+        assertEquals(R.string.enabled, sitxMainNetworkStatus(true))
+    }
+
     @Test fun renderedServerSubtitleUpdatesForWindowsChargingErrorsAndDisablement() {
         var waiting by mutableStateOf(true)
         var status by mutableStateOf(disconnected)
@@ -59,7 +69,7 @@ class TakConnectionStatusTest {
             WearTAKCIVTheme {
                 WearTAKSplitToggleChip(
                     title = "Test TAK",
-                    label = stringResource(takServerStatusLabel(enabled, status, waiting)),
+                    label = takServerRowStatusLabel(enabled, true, status, waiting)?.let { stringResource(it) },
                     checked = enabled, onCheckedChange = {}, onClick = {},
                 )
             }
@@ -69,12 +79,31 @@ class TakConnectionStatusTest {
         compose.onNodeWithText("Connected").assertExists()
         compose.onNodeWithText("Off-Wrist").assertDoesNotExist()
         compose.runOnIdle { status = disconnected }
-        compose.onNodeWithText("Not connected").assertExists()
+        compose.onNodeWithText("Disconnected").assertExists()
         compose.runOnIdle { waiting = true; status = failed }
         compose.onNodeWithText("Connection Failed").assertExists()
         compose.onNodeWithText("Off-Wrist").assertDoesNotExist()
         compose.runOnIdle { enabled = false; status = disconnected }
-        compose.onNodeWithText("Switched off").assertExists()
+        compose.onNodeWithText("Switched off").assertDoesNotExist()
+    }
+
+    @Test fun sitxSubtitleAppearsOnlyWhenEnabled() {
+        var enabled by mutableStateOf(false)
+        compose.setContent {
+            WearTAKCIVTheme {
+                WearTAKTitleChipWithState(
+                    route = "sitx_tak_screen", title = "Sit(x)",
+                    state = sitxMainNetworkStatus(enabled)?.let { stringResource(it) }.orEmpty(),
+                    navController = rememberNavController(),
+                )
+            }
+        }
+        compose.onNodeWithText("Disabled").assertDoesNotExist()
+        compose.onNodeWithText("Enabled").assertDoesNotExist()
+        compose.runOnIdle { enabled = true }
+        compose.onNodeWithText("Enabled").assertExists()
+        compose.runOnIdle { enabled = false }
+        compose.onNodeWithText("Enabled").assertDoesNotExist()
     }
 
     @Test fun networkRowRendersOffWristAndRetainsFailurePriority() {

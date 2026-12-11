@@ -391,7 +391,7 @@
     <string name="invalid_managed_network_configuration">Ungültige verwaltete Netzwerkkonfiguration. Die Einstellungen wurden nicht angewendet. Wenden Sie sich an Ihre Administration.</string>
     <string name="tak_status_no_server">Kein Server konfiguriert</string>
     <string name="tak_status_off">Ausgeschaltet</string>
-    <string name="tak_status_not_connected">Nicht verbunden</string>
+    <string name="tak_status_not_connected">Getrennt</string>
     <string name="tak_status_connected">Verbunden</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK aktiv</string>
