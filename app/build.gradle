@@ -58,6 +58,11 @@ android {
         applicationId "com.weartak.wearos"
         minSdk 34
         targetSdk 34
+        if (localDevUpdate == "true") {
+            ndk {
+                abiFilters "armeabi-v7a", "x86_64"
+            }
+        }
         def baseVersionCode = wearBaseCode.toInteger()
         def baseVersionName = wearVersionName
 
