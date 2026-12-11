@@ -54,6 +54,8 @@ internal object MarketHostIdentity {
     private val renamedPackages = setOf("com.weartak.wearos", "com.weartak.wearos.dev")
 
     fun isRenamedPackage(packageName: String): Boolean = packageName in renamedPackages
+    fun isHostPackage(packageName: String): Boolean =
+        packageName == LEGACY_PACKAGE || isRenamedPackage(packageName)
 }
 
 private data class HostVersionRange(
@@ -183,8 +185,10 @@ internal object MarketCatalogParser {
             if (publisherType != MarketPublisherType.OFFICIAL || !hostUpdate) {
                 throw MarketCatalogException("Only official host updates may target WearTAK.")
             }
-        } else if (schemaVersion == 1 && MarketHostIdentity.isRenamedPackage(hostPackage) &&
-            packageName == MarketHostIdentity.LEGACY_PACKAGE
+        } else if (MarketHostIdentity.isHostPackage(hostPackage) &&
+            (MarketHostIdentity.isRenamedPackage(packageName) ||
+                (schemaVersion == 1 && MarketHostIdentity.isRenamedPackage(hostPackage) &&
+                    packageName == MarketHostIdentity.LEGACY_PACKAGE))
         ) {
             if (publisherType != MarketPublisherType.OFFICIAL || !hostUpdate) {
                 throw MarketCatalogException("Only official host updates may target WearTAK.")

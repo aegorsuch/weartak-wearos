@@ -27,6 +27,18 @@ def wearVersion = new Properties()
 rootProject.file("wear-version.properties").withInputStream { wearVersion.load(it) }
 def wearVersionName = wearVersion.getProperty("versionName", "")
 def wearBaseCode = wearVersion.getProperty("baseVersionCode", "")
+def localDevUpdate = providers.gradleProperty("weartakLocalDevUpdate").orNull
+def localDevVersionCode = providers.gradleProperty("weartakLocalDevVersionCode").orNull
+if (localDevUpdate != null || localDevVersionCode != null) {
+    if (localDevUpdate != "true" || localDevVersionCode == null ||
+            !(localDevVersionCode ==~ /[1-9][0-9]*/) || !localDevVersionCode.isLong() ||
+            localDevVersionCode.toLong() > 2100000000L ||
+            System.getenv().keySet().any { it.startsWith("CI_") } || System.getenv("CI") ||
+            System.getenv("GITLAB_CI") ||
+            gradle.startParameter.taskNames != [":app:assembleDebug"]) {
+        throw new GradleException("Local Dev update requires a valid version code and only :app:assembleDebug outside CI.")
+    }
+}
 if (wearVersion.stringPropertyNames() != ["versionName", "baseVersionCode"].toSet() ||
         !(wearVersionName ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?/) ||
         !(wearBaseCode ==~ /[1-9][0-9]*/) || !wearBaseCode.isLong() ||
@@ -62,7 +74,10 @@ android {
             throw new GradleException("CI_PIPELINE_IID must be in the versionCode pipeline range (1-9999).")
         }
         def ciPipelineIid = rawPipelineIid?.toInteger()
-        if (ciPipelineIid != null) {
+        if (localDevUpdate == "true") {
+            versionCode localDevVersionCode.toInteger()
+            versionName baseVersionName
+        } else if (ciPipelineIid != null) {
             versionCode baseVersionCode * 10000 + ciPipelineIid
             versionName "${baseVersionName}-p${ciPipelineIid}+${(System.getenv('CI_COMMIT_SHORT_SHA') ?: buildGitCommitShort)}"
         } else {
@@ -266,6 +281,12 @@ android {
             [":app:clean", ":app:assembleRelease"],
     ]
     def requestedTasks = gradle.startParameter.taskNames.collect { it.tokenize(':').last().toLowerCase() }
+    if (localDevUpdate == "true" && (emulatorAbi != null || debugAbi != null ||
+            arm64Qualification != null ||
+            providers.gradleProperty("weartakWarningUiDemo").orElse("false").get() == "true" ||
+            providers.gradleProperty("weartakDittoUiDemo").orElse("false").get() == "true")) {
+        throw new GradleException("Local Dev update cannot be combined with ABI or diagnostic overrides.")
+    }
     if (arm64Qualification != null &&
             (arm64Qualification != "true" ||
             !(gradle.startParameter.taskNames in arm64QualificationTasks) ||
@@ -298,10 +319,15 @@ android {
         abi {
             enable !isBuildingBundle && !gradle.startParameter.taskNames.any { it.toLowerCase().contains("nearbyfixture") }
             reset()
-            include(arm64Qualification == "true"
-                    ? "arm64-v8a"
-                    : (debugAbi ?: emulatorAbi ?: "armeabi-v7a"))
-            universalApk false
+            if (localDevUpdate == "true") {
+                include "armeabi-v7a", "x86_64"
+                universalApk true
+            } else {
+                include(arm64Qualification == "true"
+                        ? "arm64-v8a"
+                        : (debugAbi ?: emulatorAbi ?: "armeabi-v7a"))
+                universalApk false
+            }
         }
     }
 
@@ -322,7 +348,7 @@ android {
                     providers.gradleProperty("weartakMarketCatalogUrl").orElse("").get()).trim()
             def configuredMarketKey = (System.getenv("WEARTAK_MARKET_CATALOG_PUBLIC_KEY") ?:
                     providers.gradleProperty("weartakMarketCatalogPublicKey").orElse("").get()).trim()
-            if (configuredMarketUrl.isEmpty() && configuredMarketKey.isEmpty()) {
+            if (localDevUpdate == "true" || (configuredMarketUrl.isEmpty() && configuredMarketKey.isEmpty())) {
                 buildConfigField "String", "TAKWERX_MARKET_CATALOG_URL",
                         groovy.json.JsonOutput.toJson("https://aegorsuch.github.io/weartak-takwerx-market/catalog.json")
                 buildConfigField "String", "TAKWERX_MARKET_CATALOG_PUBLIC_KEY",
