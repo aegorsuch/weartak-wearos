@@ -7,10 +7,15 @@ import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -156,6 +161,43 @@ class CompanionPluginUiTest {
         compose.onNodeWithText("WearTAK Companion").assertIsDisplayed()
         compose.onNodeWithText("Waiting for phone").assertIsDisplayed()
         compose.onNode(isToggleable()).assertIsOn()
+    }
+
+    @Test fun smallRoundCompanionNameFitsOnOneLine() = verifyCompanionNameFits()
+
+    @Test
+    @Config(qualifiers = "w227dp-h227dp-round")
+    fun largerRoundCompanionNameFitsOnOneLine() = verifyCompanionNameFits()
+
+    @Test fun enlargedFontKeepsCompanionNameReadable() {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
+                CompanionPluginChip(true, "Waiting for phone", onToggle = {}, onDetails = {})
+            }
+        }
+        compose.onNodeWithText("WearTAK Companion").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            it(layouts)
+        }
+        compose.runOnIdle {
+            assertTrue(layouts.isNotEmpty())
+            assertTrue(layouts.all { it.lineCount > 1 && !it.hasVisualOverflow })
+        }
+    }
+
+    private fun verifyCompanionNameFits() {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.setContent {
+            CompanionPluginChip(true, "Waiting for phone", onToggle = {}, onDetails = {})
+        }
+        compose.onNodeWithText("WearTAK Companion").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            it(layouts)
+        }
+        compose.runOnIdle {
+            assertTrue(layouts.isNotEmpty())
+            assertTrue(layouts.all { it.lineCount == 1 && !it.hasVisualOverflow })
+        }
     }
 
     @Test

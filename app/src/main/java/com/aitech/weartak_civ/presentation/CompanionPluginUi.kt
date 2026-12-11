@@ -120,7 +120,8 @@ internal fun CompanionPluginChip(enabled: Boolean, status: String, onToggle: (Bo
         label = status,
         checked = enabled,
         onCheckedChange = onToggle,
-        onClick = onDetails
+        onClick = onDetails,
+        fitSingleLineTitle = true,
     )
 }
 

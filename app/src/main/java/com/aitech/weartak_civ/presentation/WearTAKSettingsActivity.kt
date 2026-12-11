@@ -91,6 +91,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -4091,12 +4092,21 @@ fun WearTAKSplitToggleChip(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
     singleLineTitle: Boolean = false,
+    fitSingleLineTitle: Boolean = false,
     ){
     SplitToggleChip(
         label = {
             appIcon()
-            Text(title, fontSize = 14.sp, maxLines = if (singleLineTitle) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier
-                .align(Alignment.CenterVertically))
+            if (fitSingleLineTitle && LocalDensity.current.fontScale < 1.3f) {
+                FittedTopMetricText(
+                    title, modifier = Modifier.align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.body1.copy(fontSize = 14.sp),
+                    minFontSize = 8.sp,
+                )
+            } else {
+                Text(title, fontSize = 14.sp, maxLines = if (singleLineTitle) 1 else 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterVertically))
+            }
         },
         secondaryLabel = label?.let { label -> @Composable {
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
