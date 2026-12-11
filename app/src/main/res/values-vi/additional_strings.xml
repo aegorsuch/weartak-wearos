@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="main_prefs_title">Cài đặt WearTAK</string>
+    <string name="main_alerting_prefs">Cài đặt cảnh báo</string>
+    <string name="main_callsign_device_prefs">Cài đặt hiệu gọi và thiết bị</string>
+    <string name="main_network_prefs">Cài đặt mạng</string>
+    <string name="main_tool_prefs">Cài đặt công cụ</string>
     <string name="bloodhound_remove_all">Xóa tất cả</string>
     <string name="chat_empty_message">Nhập tin nhắn để gửi.</string>
     <string name="chat_all_rooms">Tất cả phòng trò chuyện</string>
@@ -15,7 +20,9 @@
     <string name="chat_select_map">Chọn người dùng từ bản đồ</string>
     <string name="chat_no_users">Không có người dùng nào được kết nối</string>
     <string name="companion_bloodhound_sync_failed">Không thể đồng bộ theo dõi Bloodhound với điện thoại. Hãy kiểm tra kết nối ứng dụng đồng hành.</string>
-    <string name="debug_stay_awake">Giữ màn hình luôn bật</string>
+    <string name="debug_stay_awake">Giữ Wi-Fi hoạt động</string>
+    <string name="debug_stay_awake_screen">Giữ màn hình luôn bật</string>
+    <string name="debug_stay_awake_screen_description">Hoạt động với Giữ Wi-Fi hoạt động hoặc Gỡ lỗi khi sạc</string>
     <string name="debug_stay_awake_warning">Tốn thêm pin. Đồng hồ có thể nóng lên.</string>
     <string name="debug_stay_awake_active">Giữ cài đặt cho đến khi bạn tắt. Khôi phục sau cập nhật và khởi động lại khi Android cho phép.</string>
     <string name="debug_stay_awake_channel">Gỡ lỗi: giữ màn hình luôn bật</string>
@@ -34,10 +41,12 @@
     <string name="duplicate_tak_server">Máy chủ TAK trùng lặp</string>
     <string name="remove">Xóa</string>
     <string name="remove_sitx_configuration_confirmation">Xóa cấu hình Sit(x) đã lưu và tắt dịch vụ? Bạn có thể bật và định cấu hình lại sau.</string>
-    <string name="network_settings_lock">Khóa tùy chọn mạng</string>
+    <string name="network_settings_lock">Khóa mạng</string>
     <string name="network_settings_locked">Tùy chọn mạng đã bị khóa</string>
     <string name="admin_preferences">Tùy chọn quản trị viên</string>
     <string name="developer_preferences">Tùy chọn nhà phát triển</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
     <string name="locked">Đã khóa</string>
     <string name="phone_managed">Đã ghép nối</string>
     <string name="phone_managed_by_paired_phone">Các cài đặt này được quản lý bằng điện thoại đã ghép nối</string>
@@ -77,7 +86,7 @@
     <string name="tak_enrollment_connectivity_failed">Không thể truy cập máy chủ. Hãy kiểm tra mạng và địa chỉ máy chủ.</string>
     <string name="tak_enrollment_certificate_failed">Dữ liệu chứng chỉ không hợp lệ hoặc bị thiếu.</string>
     <string name="tak_enrollment_failure">%1$s — %2$s</string>
-    <string name="market_admin_lock">Khóa TAKwerx Market</string>
+    <string name="market_admin_lock">Khóa cập nhật</string>
     <string name="market_locked">TAKwerx Market đã bị quản trị viên khóa</string>
     <string name="market_lock_save_error">Không thể lưu khóa Market. Hãy kiểm tra cài đặt quản trị.</string>
 </resources>

@@ -10,7 +10,7 @@
     <string name="connection_status_move_down_description">Move %1$s down</string>
     <string name="connection_status_reset">Reset priority</string>
     <string name="connection_status_save_failed">Could not save icon priority. Try again.</string>
-    <string name="connection_status_description">%1$s, %2$s. Open Network Preferences</string>
+    <string name="connection_status_description">%1$s, %2$s. Open Network Prefs</string>
     <string name="plugin_route_connected">Connected</string>
     <string name="plugin_route_connecting">Connecting</string>
     <string name="plugin_route_disconnected">Disconnected</string>

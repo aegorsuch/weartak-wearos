@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="main_prefs_title">Ajustes de WearTAK</string>
+    <string name="main_alerting_prefs">Ajustes de alertas</string>
+    <string name="main_callsign_device_prefs">Ajustes de indicativo y dispositivo</string>
+    <string name="main_network_prefs">Ajustes de red</string>
+    <string name="main_tool_prefs">Ajustes de herramientas</string>
     <string name="bloodhound_remove_all">Eliminar todo</string>
     <string name="chat_empty_message">Escribe un mensaje para enviar.</string>
     <string name="chat_all_rooms">Todas las salas de chat</string>
@@ -15,7 +20,9 @@
     <string name="chat_select_map">Seleccionar usuario del mapa</string>
     <string name="chat_no_users">No hay usuarios conectados</string>
     <string name="companion_bloodhound_sync_failed">No se pudo sincronizar el seguimiento de Bloodhound con el teléfono. Comprueba la conexión de la aplicación complementaria.</string>
-    <string name="debug_stay_awake">Mantener la pantalla activa</string>
+    <string name="debug_stay_awake">Mantener Wi-Fi activo</string>
+    <string name="debug_stay_awake_screen">Mantener pantalla activa</string>
+    <string name="debug_stay_awake_screen_description">Funciona con Mantener Wi-Fi activo o Depuración de carga</string>
     <string name="debug_stay_awake_warning">Aumenta el consumo de batería. El reloj puede calentarse.</string>
     <string name="debug_stay_awake_active">Activado hasta que lo desactives. Se reanuda tras actualizaciones y reinicios si Android lo permite.</string>
     <string name="debug_stay_awake_channel">Depuración: mantener pantalla activa</string>
@@ -34,10 +41,12 @@
     <string name="duplicate_tak_server">Servidor TAK duplicado</string>
     <string name="remove">Quitar</string>
     <string name="remove_sitx_configuration_confirmation">¿Quitar la configuración Sit(x) guardada y desactivar el servicio? Puedes volver a activarlo y configurarlo más tarde.</string>
-    <string name="network_settings_lock">Bloqueo de preferencias de red</string>
+    <string name="network_settings_lock">Bloqueo de red</string>
     <string name="network_settings_locked">Preferencias de red bloqueadas</string>
     <string name="admin_preferences">Preferencias de administrador</string>
     <string name="developer_preferences">Preferencias de desarrollador</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
     <string name="locked">Bloqueado</string>
     <string name="phone_managed">Vinculado</string>
     <string name="phone_managed_by_paired_phone">El teléfono emparejado gestiona estos ajustes</string>
@@ -77,7 +86,7 @@
     <string name="tak_enrollment_connectivity_failed">No se puede acceder al servidor. Comprueba la red y la dirección del servidor.</string>
     <string name="tak_enrollment_certificate_failed">Los datos del certificado no son válidos o faltan.</string>
     <string name="tak_enrollment_failure">%1$s — %2$s</string>
-    <string name="market_admin_lock">Bloquear TAKwerx Market</string>
+    <string name="market_admin_lock">Bloqueo de actualizaciones</string>
     <string name="market_locked">TAKwerx Market bloqueado por el administrador</string>
     <string name="market_lock_save_error">No se pudo guardar el bloqueo de Market. Comprueba los ajustes de administrador.</string>
 </resources>

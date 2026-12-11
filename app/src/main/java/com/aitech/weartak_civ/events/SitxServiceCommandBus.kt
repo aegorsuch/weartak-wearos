@@ -25,6 +25,7 @@ sealed class SitxServiceCommand {
     data class SendCot(
         val xml: String, val flowTag: String? = null, val onResult: ((Boolean) -> Unit)? = null,
         val eligible: (() -> Boolean)? = null,
+        val selfPliGeneration: Long? = null,
     ): SitxServiceCommand()
     object Stop: SitxServiceCommand()
 }

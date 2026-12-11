@@ -271,6 +271,23 @@ class TakServerCotIngestorTest {
     }
 
     @Test
+    fun deliversPackageAcknowledgementToHandlerWithSourceSession() = runTest {
+        val received = mutableListOf<TakServerCotEnvelope>()
+        val ingestor = TakServerCotIngestor(
+            sink = RecordingSink(),
+            isChatEnabled = { true },
+            isGeofenceEnabled = { true },
+            deviceUid = { "watch" },
+            deviceCallsign = { "WATCH" },
+            dataPackageAckHandler = { received += it }
+        )
+        val source = envelope("""<event uid="a" type="b-f-t-a"><detail><ackresponse/></detail></event>""", 100L)
+            .copy(sourceSessionId = "session-1")
+        assertEquals(TakServerCotIngestResult.DATA_PACKAGE, ingestor.ingest(source))
+        assertEquals(source, received.single())
+    }
+
+    @Test
     fun deliversRoutesWithTheOriginalSourceAndOrderedPoints() = runTest {
         val sink = RecordingSink()
         val ingestor = ingestor(sink)

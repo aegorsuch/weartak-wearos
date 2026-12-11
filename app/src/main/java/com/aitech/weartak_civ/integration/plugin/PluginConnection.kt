@@ -713,6 +713,7 @@ class PluginConnection(
                 }
                 putInt(com.weartak.plugin.sdk.MainUiActionContract.HOST_PRESENTATION_VERSION_KEY,
                     com.weartak.plugin.sdk.MainUiActionContract.PRESENTATION_VERSION)
+                putBoolean(HostedPluginMainUiContract.INLINE_SUBTITLE_CAPABILITY, true)
                 putInt(HostServicesContract.EXTRA_VERSION, HostServicesContract.VERSION)
                 putBinder(HostServicesContract.EXTRA_BINDER, services.asBinder())
                 if (openVpnServices != null) {

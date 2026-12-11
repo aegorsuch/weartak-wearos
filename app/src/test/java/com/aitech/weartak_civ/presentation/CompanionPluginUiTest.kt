@@ -11,6 +11,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
@@ -22,10 +26,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.CompanionAppRepository.BleConnectionState
-import com.aitech.weartak_civ.data.DataRepository
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -38,7 +38,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34], qualifiers = "w192dp-h192dp-round")
@@ -67,9 +66,9 @@ class CompanionPluginUiTest {
 
     @Test fun onlyReadySubscriptionIsConnectedAndErrorsRemainExplicit() {
         val labels = mapOf(
-            BleConnectionState.NOT_CONNECTED to R.string.companion_status_waiting,
-            BleConnectionState.ADVERTISING to R.string.companion_status_waiting,
-            BleConnectionState.DISCONNECTED to R.string.companion_status_waiting,
+            BleConnectionState.NOT_CONNECTED to R.string.tak_status_not_connected,
+            BleConnectionState.ADVERTISING to R.string.tak_status_not_connected,
+            BleConnectionState.DISCONNECTED to R.string.tak_status_not_connected,
             BleConnectionState.CONNECTING to R.string.companion_status_connecting,
             BleConnectionState.CONNECTED to R.string.companion_status_connecting,
             BleConnectionState.DISCONNECTING to R.string.companion_status_disconnecting,
@@ -94,7 +93,8 @@ class CompanionPluginUiTest {
                         onToggle = { toggles += it; enabled.value = it },
                         onDetails = { nav.navigate(COMPANION_DETAILS_ROUTE) })
                 }
-                composable(COMPANION_DETAILS_ROUTE) { CompanionDetailsPage("Waiting for phone", nav, false, {}) }
+
+                composable(COMPANION_DETAILS_ROUTE) { CompanionDetailsPage("Waiting for phone", nav) }
             }
         }
         compose.onNode(isToggleable()).assertIsOff().performClick()
@@ -105,21 +105,62 @@ class CompanionPluginUiTest {
         compose.onNodeWithText("Off").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(true, false), toggles) }
         compose.onNodeWithText("WearTAK Companion").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Choose connection method in the phone companion app.").assertExists()
+        compose.onNodeWithText("Choose connection method in the phone companion app.").assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf(true, false), toggles) }
     }
 
+    @Test fun companionStatusFitsOnOneLine() {
+        val status = mutableStateOf("Waiting for phone")
+        compose.setContent {
+            Box(Modifier.width(156.dp)) {
+                CompanionPluginChip(true, status.value, onToggle = {}, onDetails = {})
+            }
+
+        }
+        for (text in listOf("Waiting for phone", "Permissions required", "Bluetooth unavailable")) {
+            compose.runOnIdle { status.value = text }
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(1, layouts.single().lineCount)
+            assertFalse("$text overflows", layouts.single().hasVisualOverflow)
+        }
+    }
+
+    @Test fun companionNameFitsOnOneLine() {
+        val width = mutableStateOf(156.dp)
+        compose.setContent {
+            Box(Modifier.width(width.value)) {
+                CompanionPluginChip(false, "Off", onToggle = {}, onDetails = {})
+            }
+        }
+        for (size in listOf(156.dp, 170.dp, 191.dp, 192.dp)) {
+            compose.runOnIdle { width.value = size }
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("WearTAK Companion", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(1, layouts.single().lineCount)
+            assertFalse("Companion title overflows at $size", layouts.single().hasVisualOverflow)
+        }
+        compose.onNodeWithText("Off").assertDoesNotExist()
+    }
+
     @Test fun detailsHasDisabledPriorityAndNormalBluetoothSettingsLink() {
-        compose.setContent { CompanionDetailsPage("Connected", rememberNavController(), false, {}) }
+        compose.setContent { CompanionDetailsPage("Connected", rememberNavController()) }
         compose.onNodeWithText("Connected").assertExists()
         compose.onAllNodes(hasScrollAction()).onFirst()
-            .performScrollToNode(hasText("Team Lead EUD Priority"))
-        compose.onNodeWithText("Team Lead EUD Priority").assertIsNotEnabled()
+            .performScrollToNode(hasText("Team Lead EUD"))
+        compose.onNodeWithText("Team Lead EUD").assertIsNotEnabled()
         compose.onNodeWithText("Not available yet").assertExists()
         compose.onNodeWithText("Not available yet").assertIsDisplayed()
         compose.onAllNodes(hasScrollAction()).onFirst()
-            .performScrollToNode(hasText("Android Bluetooth settings"))
-        compose.onNodeWithText("Android Bluetooth settings").assertIsEnabled().assertIsDisplayed()
+            .performScrollToNode(hasText("Bluetooth Settings"))
+        compose.onNodeWithText("Bluetooth Settings").assertIsEnabled().assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Bluetooth Settings", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().hasVisualOverflow)
     }
 
     @Test fun bluetoothLinkOpensSettingsWithoutRequestingBondOrEnablingAdapter() {
@@ -206,72 +247,19 @@ class CompanionPluginUiTest {
     @Test
     @Config(qualifiers = "w227dp-h227dp-round")
     fun largerRoundDetailsCanReachBothActions() {
-        compose.setContent { CompanionDetailsPage("Connection failed", rememberNavController(), false, {}) }
+        compose.setContent { CompanionDetailsPage("Connection failed", rememberNavController()) }
         compose.onNodeWithText("Connection failed").assertExists()
         compose.onAllNodes(hasScrollAction()).onFirst()
-            .performScrollToNode(hasText("Team Lead EUD Priority"))
-        compose.onNodeWithText("Team Lead EUD Priority").assertIsDisplayed().assertIsNotEnabled()
+            .performScrollToNode(hasText("Team Lead EUD"))
+        compose.onNodeWithText("Team Lead EUD").assertIsDisplayed().assertIsNotEnabled()
         compose.onAllNodes(hasScrollAction()).onFirst()
-            .performScrollToNode(hasText("Android Bluetooth settings"))
-        compose.onNodeWithText("Android Bluetooth settings").assertIsDisplayed().assertIsEnabled()
+            .performScrollToNode(hasText("Bluetooth Settings"))
+        compose.onNodeWithText("Bluetooth Settings").assertIsDisplayed().assertIsEnabled()
     }
 
-    @Test fun smallRoundDiagnosticsPreservesSavedStateAndHelperIsReachable() {
-        diagnosticsPreservesSavedStateAndHelperIsReachable()
-    }
-
-    @Test
-    @Config(qualifiers = "w227dp-h227dp-round")
-    fun largerRoundDiagnosticsPreservesSavedStateAndHelperIsReachable() {
-        diagnosticsPreservesSavedStateAndHelperIsReachable()
-    }
-
-    private fun diagnosticsPreservesSavedStateAndHelperIsReachable() {
-        MainActivity.device_uid = "test-watch"
-        val repository = DataRepository(RuntimeEnvironment.getApplication())
-        runBlocking {
-            repository.storeBondedLocationDiagnosticsEnabled(true)
-            repository.storeEnableCompanionAppService(false)
-        }
-        val showDetails = mutableStateOf(true)
-        val completedWrites = AtomicInteger()
-        compose.setContent {
-            if (showDetails.value) {
-                val enabled by repository.getBondedLocationDiagnosticsEnabled.collectAsState(initial = true)
-                val scope = rememberCoroutineScope()
-                CompanionDetailsPage("Off", rememberNavController(), enabled) {
-                    scope.launch {
-                        repository.storeBondedLocationDiagnosticsEnabled(it)
-                        completedWrites.incrementAndGet()
-                    }
-                }
-            }
-        }
-        fun scrollToDiagnostics() {
-            compose.onAllNodes(hasScrollAction()).onFirst()
-                .performScrollToNode(hasText("Bonded Location Diagnostics"))
-        }
-        scrollToDiagnostics()
-        compose.waitUntil { compose.onAllNodes(isToggleable() and isOn()).fetchSemanticsNodes().size == 1 }
-        compose.onNode(isToggleable()).assertIsOn().performClick()
-        compose.waitUntil { completedWrites.get() == 1 }
-        compose.waitUntil { runBlocking { !repository.getBondedLocationDiagnosticsEnabled.first() } }
-        compose.waitUntil { compose.onAllNodes(isToggleable() and isOff()).fetchSemanticsNodes().size == 1 }
-        compose.runOnIdle { showDetails.value = false }
-        compose.waitForIdle()
-        compose.runOnIdle { showDetails.value = true }
-        scrollToDiagnostics()
-        compose.waitUntil { compose.onAllNodes(isToggleable() and isOff()).fetchSemanticsNodes().size == 1 }
-        compose.onNode(isToggleable()).assertIsOff().performClick()
-        compose.waitUntil { completedWrites.get() == 2 }
-        compose.waitUntil { runBlocking { repository.getBondedLocationDiagnosticsEnabled.first() } }
-        compose.waitUntil { compose.onAllNodes(isToggleable() and isOn()).fetchSemanticsNodes().size == 1 }
-        val helper = "Compare watch and phone GNSS quality over a bonded Companion connection."
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(helper))
-        compose.onNodeWithText(helper).assertIsDisplayed()
-        runBlocking {
-            assertFalse(repository.getEnableCompanionAppService.first())
-            repository.storeBondedLocationDiagnosticsEnabled(false)
-        }
+    @Test fun detailsDoesNotExposeSeparateBondedDiagnosticsToggle() {
+        compose.setContent { CompanionDetailsPage("Off", rememberNavController()) }
+        compose.onAllNodes(isToggleable()).assertCountEquals(0)
+        compose.onNodeWithText("Off").assertDoesNotExist()
     }
 }

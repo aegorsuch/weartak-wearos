@@ -27,6 +27,7 @@ internal data class DittoTrackSnapshot(
     val moppGeneration: Long?,
     val intervalSeconds: Int,
     val laceGeneration: Long? = null,
+    val lastObservedVitals: DataRepository.PhysioData? = null,
 ) {
     companion object {
         /** Callers must enforce publication eligibility before capture and recheck it before sending. */
@@ -58,6 +59,7 @@ internal data class DittoTrackSnapshot(
                 remarks = pli.remarks, monitoredPhysio = pli.monitoredPhysio,
                 moppGeneration = pli.moppGeneration, intervalSeconds = interval,
                 laceGeneration = pli.laceGeneration,
+                lastObservedVitals = pli.lastObservedVitals,
             )
         }
     }
@@ -78,6 +80,7 @@ internal data class DittoTrackSnapshot(
         dittoVersion = metadata?.version,
         dittoDeviceName = metadata?.deviceName,
         remarks = remarks,
+        observed = lastObservedVitals,
     )
 
     /** Private PLI profile; never forward as CoT or send to an unverified runtime. */

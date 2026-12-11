@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import com.aitech.weartak_civ.DEFAULT_ENABLE_MULTICAST_ON_WIFI
+import com.aitech.weartak_civ.DEFAULT_MULTICAST_ADDRESS
+import com.aitech.weartak_civ.DEFAULT_MULTICAST_PORT
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.ManagedNetworkToggles
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +61,20 @@ class MulticastChoicePersistenceTest {
             } finally {
                 job.cancelAndJoin()
             }
+
         }
+    }
+
+    @Test fun resetEndpointPreservesProtocolAndEnabledState() = runBlocking {
+        repo.storeMulticastAddress("239.9.9.9")
+        repo.storeMulticastPort(1234)
+        repo.storeMulticastProtocol("UDP")
+        repo.storeEnableMulticast(false)
+        repo.resetMulticastEndpoint()
+        assertEquals(DEFAULT_MULTICAST_ADDRESS, repo.getMulticastAddress.first())
+        assertEquals(DEFAULT_MULTICAST_PORT, repo.getMulticastPort.first())
+        assertEquals("UDP", repo.getMulticastProtocol.first())
+        assertFalse(repo.getEnableMulticast.first())
     }
 
     @Test fun unsetDefaultsOnWithoutInventingLegacyProvenance() = runBlocking {

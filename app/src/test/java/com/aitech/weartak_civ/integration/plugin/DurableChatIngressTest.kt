@@ -4,6 +4,7 @@ import android.app.Application
 import android.database.sqlite.SQLiteException
 import com.aitech.weartak_civ.cot.ChatInboxMerge
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.service.ChatService
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -28,6 +29,7 @@ class DurableChatIngressTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     @Before fun setup() {
+        MainActivity.device_uid = "watch"
         app.deleteDatabase(DurableIngressJournal.DATABASE_NAME)
     }
 
@@ -290,6 +292,7 @@ class DurableChatIngressTest {
             executor.shutdownNow()
             journal.close()
         }
+        Unit
     }
 
     @Test fun databaseWriteContentionDoesNotHoldInboxLock() = runBlocking {

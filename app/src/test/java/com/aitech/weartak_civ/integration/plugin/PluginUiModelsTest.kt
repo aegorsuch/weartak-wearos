@@ -31,10 +31,15 @@ class PluginUiModelsTest {
     }
 
     @Test
-    fun missingOrBlankSubtitlePreservesEveryLoadingStatusLabel() {
+    fun missingBlankOrRedundantSubtitleHidesStableLoadingStates() {
         for (status in PluginLoadingStatus.entries) {
-            for (subtitle in listOf(null, "", " \n\t ")) {
-                assertEquals(status.toString(), plugin(status, subtitle).menuLabel)
+            for (subtitle in listOf(null, "", " \n\t ", "Enabled", "disabled", " LOADED ", "NOT_LOADED", "Not loaded")) {
+                val expected = when (status) {
+                    PluginLoadingStatus.NOT_LOADED, PluginLoadingStatus.LOADED -> null
+                    else -> status.toString()
+                }
+                assertEquals(expected, plugin(status, subtitle).menuLabel)
+                assertEquals(expected, plugin(status, subtitle).copy(isEnabled = true).menuLabel)
             }
         }
 

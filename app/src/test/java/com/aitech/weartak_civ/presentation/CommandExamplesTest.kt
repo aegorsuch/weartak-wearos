@@ -41,10 +41,17 @@ class CommandExamplesTest {
             R.string.chat_command_example_callsign to ChatCommand("setcallsign", mapOf("callsign" to "ALPHA-1")),
             R.string.chat_command_example_location_fused to ChatCommand("setlocationinput", mapOf("input" to "enhancedgnss")),
             R.string.chat_command_example_location_gnss to ChatCommand("setlocationinput", mapOf("input" to "gnss")),
+            R.string.chat_command_example_enroll_server to ChatCommand("enrollserver",
+                mapOf("name" to "Ops", "url" to "tak.example.invalid", "port" to "8089",
+                    "username" to "example", "password" to "example-password")),
         )
         examples.forEach { (resource, command) ->
             val parsed = ChatCommandParser.parse(context.getString(resource))
             assertEquals(ChatCommandParse.Parsed(command), parsed)
         }
+        val pdlTemplate = context.getString(R.string.chat_command_example_set_pdl)
+        assertTrue(pdlTemplate.contains("<PDL>"))
+        assertEquals(ChatCommandParse.Parsed(ChatCommand("setpdl", mapOf("pdl" to "synthetic"))),
+            ChatCommandParser.parse(pdlTemplate.replace("<PDL>", "synthetic")))
     }
 }

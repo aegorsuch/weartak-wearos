@@ -176,7 +176,11 @@ class CotDispatchService : Service() {
                         onWriteResult = if (message.testDispatch != null) reportTestWrite else null,
                         eligible = {
                             (message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true) &&
-                                com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                                snapshot != null &&
+                                com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot.laceGeneration) &&
+                                runBlocking {
+                                    dataRepository.selfPliReportingState.first().permits(snapshot.reportingGeneration)
+                                }
                         })
                 } else {
                     val log = (applicationContext as WearTakApplication).positionLog
@@ -191,7 +195,8 @@ class CotDispatchService : Service() {
                     }, includeCompatibilityOutputs = message.testDispatch == null,
                         eligible = {
                             (message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true) &&
-                                com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot.laceGeneration)
+                                com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot.laceGeneration) &&
+                                runBlocking { dataRepository.selfPliReportingState.first().permits(snapshot.reportingGeneration) }
                         })
                 }
             },
@@ -214,7 +219,11 @@ class CotDispatchService : Service() {
                 val routeId = if (snapshot != null && location != null)
                     log.startRoute(snapshot.systemData.deviceId, location, PositionBearer.MULTICAST) else null
                 val written = NetworkUtils.MulticastPublisher.sendPliWithResult(message.xml) {
-                    com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                    snapshot != null &&
+                       com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot.laceGeneration) &&
+                       runBlocking {
+                        dataRepository.selfPliReportingState.first().permits(snapshot.reportingGeneration)
+                    }
                 }
                 if (snapshot != null && location != null) {
                     log.recordRouteResult(snapshot.systemData.deviceId, location, PositionBearer.MULTICAST,
@@ -231,7 +240,9 @@ class CotDispatchService : Service() {
                 val written = (message.kind == CotMessageKind.PLI || isLicenseValid()) &&
                     NetworkUtils.MulticastPublisher.sendTestWithResult(message.xml) {
                         AdbTestControls.isActive(applicationContext, test) &&
-                            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration) &&
+                            (message.kind != CotMessageKind.PLI || (snapshot != null &&
+                                runBlocking { dataRepository.selfPliReportingState.first().permits(snapshot.reportingGeneration) }))
                     }
                 Log.i("WearTAK-AdbTest", "request=${test.requestId} route=multicast write=${if (written) "succeeded" else "failed"}")
                 if (snapshot != null && location != null) {
@@ -253,9 +264,11 @@ class CotDispatchService : Service() {
                     }
                     result
                 } else null
-                if (!SitxServiceCommandBus.trySend(SitxServiceCommand.SendCot(message.xml, onResult = callback,
+                val generation = requireNotNull(snapshot).reportingGeneration
+                if (!SitxServiceCommandBus.trySend(SitxServiceCommand.SendCot(
+                        message.xml, onResult = callback, selfPliGeneration = generation,
                         eligible = {
-                            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot.laceGeneration)
                         }))) {
                     callback?.invoke(false)
                 }
@@ -265,11 +278,14 @@ class CotDispatchService : Service() {
             },
             sendTrackedPluginPli = { message ->
                 recordUntrackedPosition(message, PositionUntrackedRoute.PLUGIN)
+                val generation = requireNotNull((message.companionPayload as? CotCompanionPayload.Pli)?.snapshot)
+                    .reportingGeneration
                 PluginCotEgress.offer(applicationContext as WearTakApplication, message.xml,
                     excludeDitto = message.excludeDittoPlugin,
                     eligible = {
                         val snapshot = (message.companionPayload as? CotCompanionPayload.Pli)?.snapshot
-                        com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                        com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration) &&
+                            runBlocking { dataRepository.selfPliReportingState.first().permits(generation) }
                     })
             },
             sendPluginWithoutDitto = { xml ->
@@ -478,9 +494,9 @@ class CotDispatchService : Service() {
                 if (multicast) add(DataRepository.Endpoint.MULTICAST)
             }
         }
-        val policy = combine(dataRepository.getEnableLocationService,
+        val policy = combine(dataRepository.getEnableLocationService, dataRepository.getSelfPliReportingEnabled,
             (applicationContext as WearTakApplication).pluginManager.settingsCoordinator.outboundCotReadyRoutes
-        ) { location, plugin -> location to plugin }
+        ) { location, reporting, plugin -> (location && reporting) to plugin }
         return combine(dataRepository.outboundReadyRoutes, enabled, dataRepository.isCompanionConnected,
             dataRepository.sitxStatus, policy
         ) { routes, allowed, companionConnected, sitx, (locationEnabled, pluginReady) ->
@@ -564,13 +580,17 @@ class CotDispatchService : Service() {
             val snapshot = dataRepository.snapshotOutboundAnnouncement(location)
             val message = CotOutboundMessage(buildPliCot(snapshot), CotMessageKind.PLI, CotCompanionPayload.Pli(snapshot))
             if (!outboundAnnouncementGate.canDispatch(location, android.os.SystemClock.elapsedRealtimeNanos()) ||
-                !locationAnnouncementAllowed() || !dataRepository.isCurrentLocationInput(location))
+                !locationAnnouncementAllowed() || !dataRepository.isCurrentLocationInput(location) ||
+                !dataRepository.selfPliReportingState.first().permits(snapshot.reportingGeneration) ||
+                !com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot.laceGeneration))
                 return@withLock false
             val available = readyPliAnnouncementAvailability()
             val trackedMessage = trackedPositionMessage(message)
             val accepted = if (available.companion && capRepo.gateway.session != null) {
                 recordUntrackedPosition(trackedMessage, PositionUntrackedRoute.COMPANION)
-                endpointDispatcher.dispatchGateway(trackedMessage) { capRepo.offerGatewayCot(message.xml) }
+                endpointDispatcher.dispatchGateway(trackedMessage) {
+                    capRepo.offerGatewayCot(message.xml, snapshot.reportingGeneration, snapshot.laceGeneration)
+                }
             } else endpointDispatcher.dispatch(trackedMessage, available, readyPliOnly = true)
             if (accepted) {
                 outboundAnnouncementGate.complete()
@@ -583,7 +603,8 @@ class CotDispatchService : Service() {
         }
 
     private suspend fun locationAnnouncementAllowed(): Boolean =
-        dataRepository.getEnableLocationService.first() &&
+        dataRepository.getSelfPliReportingEnabled.first() &&
+            dataRepository.getEnableLocationService.first() &&
             (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED ||
             androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) ==
@@ -1778,6 +1799,10 @@ class CotDispatchService : Service() {
         message: CotOutboundMessage,
         test: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     ): Boolean {
+        if (message.kind == CotMessageKind.PLI && !dataRepository.getSelfPliReportingEnabled.first()) {
+            test?.let { Log.w("WearTAK-AdbTest", "request=${it.requestId} result=reporting_disabled") }
+            return false
+        }
         if (test != null && !AdbTestControls.isActive(applicationContext, test)) {
             Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
             return false
@@ -1787,6 +1812,11 @@ class CotDispatchService : Service() {
             return false
         }
         val pli = (message.companionPayload as? CotCompanionPayload.Pli)?.snapshot
+        if (message.kind == CotMessageKind.PLI &&
+            (pli == null || !dataRepository.selfPliReportingState.first().permits(pli.reportingGeneration))) {
+            Log.i(TAG, "Skipping PLI from an earlier reporting generation")
+            return false
+        }
         if (pli != null && !com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
                 .isCurrent(pli.moppGeneration)) {
             Log.i(TAG, "Skipping PLI built before a MOPP session change")
@@ -1841,7 +1871,9 @@ class CotDispatchService : Service() {
                 }
                 if (message.kind == CotMessageKind.PLI) recordUntrackedPosition(trackedMessage, PositionUntrackedRoute.COMPANION)
                 val gatewayAccepted = endpointDispatcher.dispatchGateway(trackedMessage) {
-                    capRepo.offerGatewayCot(message.xml, pli?.laceGeneration)
+                    if (pli != null && message.kind == CotMessageKind.PLI)
+                        capRepo.offerGatewayCot(message.xml, pli.reportingGeneration, pli.laceGeneration)
+                    else capRepo.offerGatewayCot(message.xml)
                 }
                 if (!gatewayAccepted) Log.w(TAG, "Gateway output queue full; CoT not sent")
                 accepted = gatewayAccepted
@@ -1947,6 +1979,7 @@ class CotDispatchService : Service() {
     }
 
     private suspend fun prepareForCompanionHandoff() {
+        if (!dataRepository.getSelfPliReportingEnabled.first()) return
         val now = System.currentTimeMillis()
         val system = dataRepository.snapshotSystem()
         val snapshot = dataRepository.snapshotPli()
@@ -1959,8 +1992,16 @@ class CotDispatchService : Service() {
         val accepted = endpointDispatcher.dispatchFinalSelfPliExpiry(
             message,
             available,
-            sendTakExpiry = { TAKConnectService.sendFinalExpiredSelfPli(it) },
-            sendMulticastExpiry = { NetworkUtils.MulticastPublisher.sendFinalExpiredSelfPli(it) },
+            sendTakExpiry = { xml ->
+                TAKConnectService.sendFinalExpiredSelfPli(xml) {
+                    runBlocking { dataRepository.selfPliReportingState.first().permits(snapshot.reportingGeneration) }
+                }
+            },
+            sendMulticastExpiry = { xml ->
+                NetworkUtils.MulticastPublisher.sendFinalExpiredSelfPli(xml) {
+                    runBlocking { dataRepository.selfPliReportingState.first().permits(snapshot.reportingGeneration) }
+                }
+            },
         )
         if (accepted) {
             Log.i(TAG, "Published final expired self PLI before Companion handoff")

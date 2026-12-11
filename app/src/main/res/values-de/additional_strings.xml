@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="main_prefs_title">WearTAK-Einstellungen</string>
+    <string name="main_alerting_prefs">Alarmeinstellungen</string>
+    <string name="main_callsign_device_prefs">Rufzeichen- und Geräteeinstellungen</string>
+    <string name="main_network_prefs">Netzwerkeinstellungen</string>
+    <string name="main_tool_prefs">Werkzeugeinstellungen</string>
     <string name="bloodhound_remove_all">Alle entfernen</string>
     <string name="chat_empty_message">Gib eine Nachricht zum Senden ein.</string>
     <string name="chat_all_rooms">Alle Chaträume</string>
@@ -15,7 +20,9 @@
     <string name="chat_select_map">Benutzer auf der Karte auswählen</string>
     <string name="chat_no_users">Keine Benutzer verbunden</string>
     <string name="companion_bloodhound_sync_failed">Die Bloodhound-Ortung konnte nicht mit dem Smartphone synchronisiert werden. Prüfe die Verbindung zur Begleit-App.</string>
-    <string name="debug_stay_awake">Bildschirm eingeschaltet lassen</string>
+    <string name="debug_stay_awake">WLAN aktiv halten</string>
+    <string name="debug_stay_awake_screen">Bildschirm aktiv halten</string>
+    <string name="debug_stay_awake_screen_description">Funktioniert mit WLAN aktiv halten oder Lade-Debugging</string>
     <string name="debug_stay_awake_warning">Höherer Akkuverbrauch. Die Uhr kann warm werden.</string>
     <string name="debug_stay_awake_active">Bleibt bis zum Ausschalten aktiviert. Wird nach Updates und Neustarts fortgesetzt, wenn Android es erlaubt.</string>
     <string name="debug_stay_awake_channel">Debug: Bildschirm eingeschaltet lassen</string>
@@ -34,10 +41,12 @@
     <string name="duplicate_tak_server">Doppelter TAK-Server</string>
     <string name="remove">Entfernen</string>
     <string name="remove_sitx_configuration_confirmation">Gespeicherte Sit(x)-Konfiguration entfernen und Dienst ausschalten? Du kannst ihn später wieder aktivieren und konfigurieren.</string>
-    <string name="network_settings_lock">Netzwerkeinstellungen sperren</string>
+    <string name="network_settings_lock">Netzwerksperre</string>
     <string name="network_settings_locked">Netzwerkeinstellungen gesperrt</string>
     <string name="admin_preferences">Administratoreinstellungen</string>
     <string name="developer_preferences">Entwicklereinstellungen</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
     <string name="locked">Gesperrt</string>
     <string name="phone_managed">Gekoppelt</string>
     <string name="phone_managed_by_paired_phone">Diese Einstellungen werden vom gekoppelten Smartphone verwaltet</string>
@@ -77,7 +86,7 @@
     <string name="tak_enrollment_connectivity_failed">Server nicht erreichbar. Netzwerk und Serveradresse prüfen.</string>
     <string name="tak_enrollment_certificate_failed">Ungültige oder fehlende Zertifikatsdaten.</string>
     <string name="tak_enrollment_failure">%1$s – %2$s</string>
-    <string name="market_admin_lock">TAKwerx Market sperren</string>
+    <string name="market_admin_lock">Update-Sperre</string>
     <string name="market_locked">TAKwerx Market durch Administrator gesperrt</string>
     <string name="market_lock_save_error">Market-Sperre konnte nicht gespeichert werden. Administratoreinstellungen prüfen.</string>
 </resources>

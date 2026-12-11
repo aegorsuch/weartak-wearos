@@ -1,8 +1,9 @@
 <resources>
-    <string name="vibrate_incoming_alerts">Vibrate on incoming alerts</string>
+    <string name="vibrate_incoming_alerts">Alert Vibration</string>
     <string name="manual_alert_title">Manual Alert</string>
     <string name="manual_alert_title_with_profile">%1$s (%2$s)</string>
     <string name="manual_alert_profiles">Alert profiles</string>
+    <string name="manual_alert_list">Alert List</string>
     <string name="manual_alert_profile_general">Default</string>
     <string name="manual_alert_profile_fire" translatable="false">FES</string>
     <string name="manual_alert_profile_selected">%1$s (selected)</string>
@@ -216,7 +217,9 @@
     <string name="callsign">Callsign</string>
     <string name="connection_settings">Connection Settings</string>
     <string name="tak_server">TAK Server</string>
-    <string name="save_battery_on_wifi">Save Battery on WiFi</string>
+    <string name="save_battery_on_wifi">Wi-Fi Interval (Up to 6x)</string>
+    <string name="wifi_battery_all">All</string>
+    <string name="wifi_battery_saved_count">%1$d Saved</string>
     <string name="license_key">License Key</string>
     <string name="general_settings">General Settings</string>
     <string name="location_service">Location Service</string>
@@ -234,15 +237,14 @@
     <string name="companion_status_connected">Connected</string>
     <string name="companion_status_failed">Connection failed</string>
     <string name="companion_status_error">Connection error</string>
-    <string name="companion_connection_guidance">Choose connection method in the phone companion app.</string>
-    <string name="companion_bluetooth_settings">Android Bluetooth settings</string>
+    <string name="companion_bluetooth_settings">Bluetooth Settings</string>
     <string name="companion_bluetooth_settings_unavailable">Bluetooth settings are not available on this watch.</string>
-    <string name="companion_team_lead_priority">Team Lead EUD Priority</string>
+    <string name="companion_team_lead_priority">Team Lead EUD</string>
     <string name="companion_not_available_yet">Not available yet</string>
     <string name="companion_location_diagnostics">Bonded Location Diagnostics</string>
     <string name="companion_location_diagnostics_guidance">Compare watch and phone GNSS quality over a bonded Companion connection.</string>
     <string name="companion_location_diagnostics_enabled_hint">GNSS quality only. No diagnostic CoT is sent.</string>
-    <string name="companion_location_diagnostics_disabled_hint">Off. Enable in Plugins > WearTAK Companion.</string>
+    <string name="companion_location_diagnostics_disabled_hint">Off. Enable Logging in Developer Preferences.</string>
     <string name="chat_commands" translatable="false">Commands</string>
     <string name="chat_commands_description" translatable="false">Allow chat commands</string>
     <string name="chat_commands_security_warning" translatable="false">Anyone who can send chat to this watch can change settings.</string>
@@ -273,6 +275,8 @@
     <string name="chat_command_example_callsign" translatable="false">#weartakcommandsetcallsign callsign=ALPHA-1</string>
     <string name="chat_command_example_location_fused" translatable="false">#weartakcommandsetlocationinput input=enhancedgnss</string>
     <string name="chat_command_example_location_gnss" translatable="false">#weartakcommandsetlocationinput input=gnss</string>
+    <string name="chat_command_example_enroll_server" translatable="false">#weartakcommandenrollserver name=Ops url=tak.example.invalid port=8089 username=example password=example-password</string>
+    <string name="chat_command_example_set_pdl" translatable="false">#weartakcommandsetpdl &lt;PDL&gt;</string>
     <string name="chat_command_enroll_title" translatable="false">Add server</string>
     <string name="chat_command_enroll_text" translatable="false">%1$s: enter your login</string>
     <string name="beta_features">Beta Features</string>
@@ -285,6 +289,7 @@
     <string name="threshold_percent_format"  translatable="false">%1$d%%</string>
     <string name="version">Version %1$s</string>
     <string name="tak_servers">TAK Servers</string>
+    <string name="network_servers">Servers</string>
     <string name="edit_server">Edit Server</string>
     <string name="connection_name">Connection Name</string>
     <string name="address_url">Address/URL</string>
@@ -340,6 +345,7 @@
     <string name="connecting_to_toast">Connecting to %1$s</string>
     <string name="connected_to_toast">Connected to %1$s</string>
     <string name="connection_failed">Connection Failed</string>
+    <string name="tak_status_failed">Failed</string>
     <string name="tak_server_connections">TAK Server Connections</string>
     <string name="tak_servers_title">TAK Servers</string>
     <string name="add_tak_server">Add TAK server</string>
@@ -626,7 +632,7 @@
     <string name="multicast_service_enabled_default" translatable="false">true</string>
 
     <!-- WiFi Battery optimization-->
-    <string name="wifiOptimization_service_enabled_title" translatable="false">Save Battery on WiFi</string>
+    <string name="wifiOptimization_service_enabled_title" translatable="false">Wi-Fi Interval (Up to 6x)</string>
     <string name="wifiOptimization_service_enabled_description" translatable="false">Enable to increase battery life when connected to wifi networks.</string>
     <string name="wifiOptimization_service_enabled_default" translatable="false">true</string>
 
@@ -825,9 +831,9 @@
     <string name="sms_recipients">SMS Recipients</string>
     <string name="invalid_characters">Invalid characters, please only enter numbers, commas(,) and dashes(-)</string>
     <string name="physiological_settings">Physiological Settings</string>
-    <string name="physiological_monitoring">Physiological Monitoring</string>
+    <string name="physiological_monitoring">Physiology Monitoring</string>
     <string name="chat">Chat</string>
-    <string name="physiological_alerts">Physiological Alerts</string>
+    <string name="physiological_alerts">Physiology Alerts</string>
     <string name="physiological_user_metrics">Physiological User Metrics</string>
     <string name="birth_year">Birth Year</string>
     <string name="weight">Weight</string>
@@ -881,7 +887,7 @@
     <string name="metric_alerts">Alerts</string>
     <string name="metric_alert_thresholds">Change alert thresholds</string>
     <string name="open_reporting_rate">Open Reporting</string>
-    <string name="display_preferences">Display Preferences</string>
+    <string name="display_preferences">Display Prefs</string>
     <string name="units">Units</string>
     <string name="units_metric">Metric</string>
     <string name="units_metric_desc">Meters/Kilometers</string>
@@ -908,9 +914,9 @@
     <string name="enable_bloodhound_compass_desc" translatable="false">Enable the ability to bloodhound and use the compass</string>
     <string name="enable_bloodhound_compass_default" translatable="false">true</string>
     <string name="bloodhound_settings">Bloodhound Settings</string>
-    <string name="bloodhound_proximity_vibration">Bloodhound Proximity Vibration</string>
-    <string name="bloodhound_proximity_radius">Bloodhound Proximity Radius</string>
-    <string name="bloodhound_proximity_intensity">Bloodhound Proximity Intensity</string>
+    <string name="bloodhound_proximity_vibration">Proximity Vibration</string>
+    <string name="bloodhound_proximity_radius">Proximity Radius</string>
+    <string name="bloodhound_proximity_intensity">Proximity Intensity</string>
     <string name="bloodhound_proximity_intensity_basic">Single Burst</string>
     <string name="bloodhound_proximity_intensity_basic_desc">One set of three quick vibrations</string>
     <string name="bloodhound_proximity_intensity_escalated">Triple Burst</string>
@@ -946,31 +952,35 @@
     <string name="error_sending_no_endpoints_or_location">Error: No outbound endpoints connected OR location not available</string>
     <string name="error_sending_no_endpoints">Error: No outbound endpoints connected</string>
     <string name="uniform_waist_size" translatable="false">Uniform Waist Size (inches)</string>
+    <string name="uniform_waist_size_label" translatable="false">Uniform Waist Size</string>
     <string name="uniform_waist_size_desc" translatable="false">Enter Uniform Waist Size in Inches</string>
     <string name="stride_length" translatable="false">Stride Length (inches)</string>
+    <string name="stride_length_label" translatable="false">Stride Length</string>
     <string name="stride_length_desc" translatable="false">Enter Stride Length in Inches</string>
     <string name="uniform_pants_length" translatable="false">Uniform Pants Length (inches)</string>
+    <string name="uniform_pants_length_label" translatable="false">Uniform Pants Length</string>
     <string name="uniform_pants_length_desc" translatable="false">Enter uniform pants length in inches</string>
     <string name="steps_per_100m" translatable="false">Steps Per 100m</string>
     <string name="steps_per_hundred_meters_desc" translatable="false">Enter the number of steps per 100m user takes</string>
     <string name="loadout_weight" translatable="false">Loadout Weight (lbs)</string>
+    <string name="loadout_weight_label" translatable="false">Loadout Weight</string>
     <string name="loadout_weight_desc" translatable="false">Enter loadout weight in lbs</string>
     <string name="uniform_waist_size_text">Uniform Waist Size</string>
     <string name="stride_length_text">Stride Length</string>
     <string name="uniform_pants_length_text">Uniform Pants Length</string>
     <string name="steps_per_100m_text">Steps Per 100m</string>
     <string name="loadout_weight_text">Loadout Weight</string>
-    <string name="medical_profile_batdok">Medical Profile (BATTAK)</string>
+    <string name="medical_profile_batdok">Medical Profile</string>
     <string name="gait_tracking">Gait Tracking</string>
     <string name="please_enter_a_value">Please enter a value</string>
     <string name="batdok">BATTAK</string>
-    <string name="tak_sa_multicast">TAK SA Multicast</string>
+    <string name="tak_sa_multicast">Multicast</string>
     <string name="tablet_command">Tablet Command</string>
     <string name="esri">ESRI</string>
     <string name="manage_outputs">Manage Outputs</string>
     <string name="address">Address</string>
     <string name="server_port">Server Port</string>
-    <string name="output_protocol">Output Protocol</string>
+    <string name="output_protocol">Protocol</string>
     <string name="endpoint">Endpoint</string>
     <string name="api_key">API Key</string>
     <string name="udp">UDP</string>
@@ -984,10 +994,11 @@
     <string name="remove_sitx_configuration_confirmation">Remove the saved Sit(x) configuration and turn the service off? You can re-enable and configure it again later.</string>
     <string name="client_id" translatable="false">Client ID</string>
     <string name="immersion_alerts">Immersion Alerts</string>
+    <string name="immersion">Immersion</string>
     <string name="atm_pressure_alerts">Atm Pressure Alerts</string>
-    <string name="low_atm_pressure_alert">Low Pressure Alert</string>
+    <string name="low_atm_pressure_alert">Low Pressure</string>
     <string name="low_atm_pressure_threshold">Low Pressure Threshold (hPa)</string>
-    <string name="high_atm_pressure_alert">High Pressure Alert</string>
+    <string name="high_atm_pressure_alert">High Pressure</string>
     <string name="high_atm_pressure_threshold">High Pressure Threshold (hPa)</string>
     <string name="server_connected_multicast">Server Connected Multicast</string>
     <string name="phone_uplink_active" translatable="false">Phone uplink active</string>
@@ -1020,6 +1031,7 @@
     <string name="my_team">My Team</string>
     <string name="my_user_metrics">My User Metrics</string>
     <string name="reporting_strategy">Reporting</string>
+    <string name="reporting_strategy_choice">Reporting Strategy</string>
     <string name="location_input">Location Input</string>
     <string name="location_input_gnss">Internal GNSS</string>
     <string name="location_input_fused">Fused Location</string>
@@ -1035,23 +1047,29 @@
     <string name="location_input_failed">Selected input did not provide a fresh fix</string>
     <string name="location_input_save_error">Could not save Location Input. Try again.</string>
     <string name="weartak_preferences">WearTAK Preferences</string>
+    <string name="main_prefs_title">WearTAK Prefs</string>
+    <string name="main_admin_prefs">Admin Prefs</string>
+    <string name="main_alerting_prefs">Alert Prefs</string>
+    <string name="main_callsign_device_prefs">Callsign and Device Prefs</string>
+    <string name="main_dev_prefs">Developer Prefs</string>
+    <string name="main_network_prefs">Network Prefs</string>
+    <string name="main_tool_prefs">Tool Prefs</string>
     <string name="callsign_and_device_preferences">Callsign and Device Preferences</string>
     <string name="network_preferences">Network Preferences</string>
-    <string name="network_settings_lock">Network Preferences Lock</string>
+    <string name="network_settings_lock">Network Lock</string>
     <string name="network_settings_locked">Network Preferences locked</string>
     <string name="admin_preferences">Admin Preferences</string>
-    <string name="developer_preferences">Developer Preferences</string>
+    <string name="developer_preferences">Dev Preferences</string>
     <string name="developer_section_power" translatable="false">Power &amp; Stay Awake</string>
     <string name="developer_section_connectivity" translatable="false">Network &amp; Connectivity</string>
     <string name="developer_section_diagnostics" translatable="false">Diagnostics &amp; Logs</string>
-    <string name="developer_section_device_info" translatable="false">Device &amp; Build Info</string>
     <string name="locked">Locked</string>
     <string name="phone_managed">Bonded</string>
     <string name="phone_managed_by_paired_phone">These settings are managed by the paired phone</string>
     <string name="alerting_preferences">Alerting Preferences</string>
     <string name="tool_preferences">Tool Preferences</string>
-    <string name="dynamic_reporting">Dynamic Reporting</string>
-    <string name="constant_reporting">Constant Reporting</string>
+    <string name="dynamic_reporting">Dynamic</string>
+    <string name="constant_reporting">Constant</string>
     <string name="stationary_reporting_interval">Stationary Interval</string>
     <string name="on_foot_reporting_interval">Dismounted Interval</string>
     <string name="vehicle_reporting_interval">Mounted Interval</string>
@@ -1059,7 +1077,7 @@
     <string name="constant_reporting_interval">Constant Reporting</string>
     <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
-    <string name="environmental_alerts">Environmental Alerts</string>
+    <string name="environmental_alerts">Environment Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
@@ -1072,10 +1090,10 @@
     <string name="exertion_warning_threshold">Exertion Warning Threshold</string>
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
-    <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_compass">Bloodhound Proximity</string>
     <string name="plugins">Plugins</string>
     <string name="takwerx_market_title">TAKwerx Market</string>
-    <string name="market_admin_lock">TAKwerx Market Lock</string>
+    <string name="market_admin_lock">Update Lock</string>
     <string name="market_locked">TAKwerx Market locked by admin</string>
     <string name="market_lock_save_error">Could not save Market lock. Check admin settings.</string>
     <string name="market_not_configured">No signed catalog is configured for this build.</string>
@@ -1197,22 +1215,33 @@
     <string name="app_diagnostics_description">Records bounded, private WearTAK event metadata on this watch. Stays on until switched off, even when developer menus are hidden. No automatic uploads or extra GPS or sensor requests.</string>
     <string name="app_diagnostics_export">Export logs</string>
     <string name="diagnostics_package_export">Export log package</string>
-    <string name="diagnostics_package_upload">Upload log package</string>
+    <string name="diagnostics_package_upload">Send Logs</string>
     <string name="diagnostics_package_upload_warning">Uploading shares sensitive location history with the selected TAK Server. No notification is sent; share the hash separately.</string>
-    <string name="diagnostics_package_no_server">No connected TAK Server. Export the package instead.</string>
-    <string name="diagnostics_package_upload_server">Upload to %1$s</string>
+    <string name="diagnostics_package_no_server">No connected TAK Server. Connect to upload logs.</string>
+    <string name="diagnostics_package_upload_server">Send via %1$s</string>
     <string name="diagnostics_package_uploading">Uploading…</string>
     <string name="diagnostics_package_uploaded">Uploaded. Share this SHA-256 hash with the recipient.</string>
     <string name="diagnostics_package_upload_failed">Upload failed. Check the server connection and retry.</string>
     <string name="diagnostics_package_copy_hash">Copy hash</string>
     <string name="diagnostics_package_hash_copied">Hash copied</string>
+    <string name="diagnostics_delivery_select">Send logs to</string>
+    <string name="diagnostics_delivery_no_recipient">No available contacts on this server.</string>
+    <string name="diagnostics_delivery_no_local_recipient">No available contacts on local Wi-Fi.</string>
+    <string name="diagnostics_delivery_uploading">Uploading logs…</string>
+    <string name="diagnostics_delivery_waiting">Offer sent. Waiting for recipient…</string>
+    <string name="diagnostics_delivery_received">Recipient reports logs received.</string>
+    <string name="diagnostics_delivery_rejected">Recipient could not receive logs.</string>
+    <string name="diagnostics_delivery_unconfirmed">No receipt received. Delivery unconfirmed.</string>
+    <string name="diagnostics_delivery_failed">Send failed. Check connection and retry.</string>
     <string name="position_log">Position logging</string>
     <string name="position_log_description">Records device ID and location on this watch. Most delivery status is unknown; export contains sensitive location history.</string>
+    <string name="logging_partial">Logging is partially enabled. Turn it off, then on to enable all diagnostics.</string>
+    <string name="logging_update_failed">Could not update logging. Check storage and retry.</string>
     <string name="position_log_export">Export positions</string>
     <string name="position_log_failed">Position log incomplete or unavailable. Check storage.</string>
     <string name="position_log_exported_incomplete">Exported saved positions, but the log is incomplete.</string>
-    <string name="app_diagnostics_clear">Clear logs</string>
-    <string name="app_diagnostics_cleared">Logs cleared</string>
+    <string name="app_diagnostics_clear">Clear Logs</string>
+    <string name="app_diagnostics_cleared">App logs cleared</string>
     <string name="app_diagnostics_exported">Export complete</string>
     <string name="app_diagnostics_saved">Preference saved</string>
     <string name="app_diagnostics_failed">Logging storage failed. Check available storage and retry. Original logs may still be retrieved with ADB.</string>
@@ -1225,11 +1254,15 @@
     <string name="debug_no_ip">No IP</string>
     <string name="debug_ssid">SSID</string>
     <string name="debug_transport">Transport</string>
+    <string name="debug_transport_wifi" translatable="false">Wi-Fi</string>
     <string name="debug_version">Version</string>
     <string name="debug_version_code">Version code</string>
     <string name="network_connected_group">Connected to %1$s</string>
     <string name="network_disconnected_group">%1$s · Not connected</string>
     <string name="network_no_group">No group selected</string>
+    <string name="network_unauthorized">Unauthorized</string>
+    <string name="configure">Configure</string>
+    <string name="network_unconfigured">Unconfigured</string>
     <string name="network_toggle_failed">Unable to change connectivity. Check plugin settings and network locks.</string>
     <string name="crm_settings_change_failed">Unable to change CRM. Check the plugin connection and try again.</string>
     <string name="crm_settings_open_failed">Unable to open CRM settings. Check the plugin connection and try again.</string>
@@ -1242,6 +1275,6 @@
         <item quantity="one">%1$d/%2$d Server</item>
         <item quantity="other">%1$d/%2$d Servers</item>
     </plurals>
-    <string name="debug_stay_connected_off_wrist">Stay Connected Off-Wrist</string>
+    <string name="debug_stay_connected_off_wrist">Off-Wrist Connect</string>
     <string name="debug_stay_connected_off_wrist_save_failed">Could not save off-wrist connection setting. Try again.</string>
 </resources>

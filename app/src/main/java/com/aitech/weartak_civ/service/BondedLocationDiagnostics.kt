@@ -15,12 +15,14 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -414,6 +416,7 @@ class BondedLocationDiagnostics(private val context: Context) {
             .put("payload", payload)
     }
 
+    @Synchronized
     fun exportJson(): String {
         val events = loadDailyEvents() + log.snapshot()
         return gson.toJson(mapOf(
@@ -423,6 +426,7 @@ class BondedLocationDiagnostics(private val context: Context) {
         ))
     }
 
+    @Synchronized
     fun clear() {
         log.clear()
         logDirectory.listFiles()?.forEach { file ->
@@ -573,11 +577,13 @@ class BondedLocationDiagnostics(private val context: Context) {
         ))
     }
 
+    @Synchronized
     private fun append(event: LocationDiagnosticEvent) {
-        log.append(event)
+        var persisted = false
         try {
             if (!logDirectory.exists() && !logDirectory.mkdirs()) {
                 Log.e(tag, "Unable to create diagnostics directory")
+                log.append(event)
                 return
             }
             val date = Instant.ofEpochMilli(event.observedAtEpochMillis)
@@ -585,10 +591,12 @@ class BondedLocationDiagnostics(private val context: Context) {
             val target = File(logDirectory, "location-$date.jsonl")
             val line = gson.toJson(event) + "\n"
             if (target.length() + line.toByteArray(Charsets.UTF_8).size > MAX_DAILY_LOG_BYTES) {
-                Log.w(tag, "Daily diagnostics log is full; dropping additional summary")
+                Log.w(tag, "Daily diagnostics log is full; keeping summary in memory")
+                log.append(event)
                 return
             }
             target.appendText(line, Charsets.UTF_8)
+            persisted = true
             val cutoff = LocalDate.now(ZoneOffset.UTC).minusDays(7).toString()
             logDirectory.listFiles()?.filter {
                 it.isFile && it.name.matches(Regex("location-\\d{4}-\\d{2}-\\d{2}\\.jsonl")) &&
@@ -596,21 +604,25 @@ class BondedLocationDiagnostics(private val context: Context) {
             }?.forEach { it.delete() }
         } catch (error: Exception) {
             Log.e(tag, "Unable to append diagnostics event", error)
+            if (!persisted) log.append(event)
         }
     }
 
-    private fun loadDailyEvents(): List<LocationDiagnosticEvent> =
-        try {
-            logDirectory.listFiles()?.filter { it.isFile && it.name.startsWith("location-") }
-                ?.sortedBy { it.name }?.flatMap { file ->
-                    file.readLines(Charsets.UTF_8).mapNotNull { line ->
-                        runCatching { gson.fromJson(line, LocationDiagnosticEvent::class.java) }.getOrNull()
+    private fun loadDailyEvents(): List<LocationDiagnosticEvent> {
+        if (!logDirectory.exists()) return emptyList()
+        val files = logDirectory.listFiles() ?: throw IOException("Unable to list location diagnostics")
+        return files.filter { it.isFile && it.name.startsWith("location-") }
+            .sortedBy { it.name }.flatMap { file ->
+                file.readLines(Charsets.UTF_8).map { line ->
+                    try {
+                        gson.fromJson(line, LocationDiagnosticEvent::class.java)
+                            ?: throw IOException("Empty location diagnostic event")
+                    } catch (error: JsonParseException) {
+                        throw IOException("Invalid location diagnostic event", error)
                     }
-                }.orEmpty()
-        } catch (error: Exception) {
-            Log.e(tag, "Unable to read diagnostics export", error)
-            emptyList()
-        }
+                }
+            }
+    }
 
     private fun JSONObject.optLongOrNull(key: String): Long? =
         if (!has(key) || isNull(key)) null else optLong(key).takeIf { it >= 0 }

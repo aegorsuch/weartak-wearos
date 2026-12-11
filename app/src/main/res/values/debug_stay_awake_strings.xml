@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="adb_test_controls">ADB Test Controls</string>
+    <string name="adb_test_controls">ADB Controls</string>
     <string name="adb_test_controls_description">Allow ADB shell test commands while enabled</string>
-    <string name="adb_test_controls_failed">Could not change ADB Test Controls</string>
-    <string name="debug_stay_awake">Stay awake</string>
-    <string name="debug_stay_awake_screen" translatable="false">Keep screen awake</string>
-    <string name="debug_stay_awake_screen_description" translatable="false">Keep display on during stay awake</string>
-    <string name="debug_while_charging">While charging</string>
-    <string name="debug_while_charging_description">Stay awake and wireless debugging</string>
+    <string name="adb_test_controls_failed">Could not change ADB Controls</string>
+    <string name="debug_stay_awake">Wi-Fi Awake</string>
+    <string name="debug_stay_awake_screen">Screen Awake</string>
+    <string name="debug_stay_awake_screen_description">Works with Wi-Fi Awake or Charging Debug</string>
+    <string name="debug_while_charging">Charging Debug</string>
+    <string name="debug_while_charging_description">Wi-Fi Awake and wireless debugging</string>
     <string name="debug_while_charging_needs_grant">Wireless debugging needs adb grant</string>
     <string name="debug_wireless_grant">One-time setup from a trusted computer:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nThen reopen this screen. Firmware may still block wireless debugging.</string>
     <string name="debug_stay_awake_warning">Extra battery use. May heat watch.</string>
-    <string name="debug_stay_awake_active">Keeps screen, CPU and Wi-Fi awake while plugged in. Manual Stay awake takes priority over dim charging mode. Unplug stops charging demand; Stop disables all charging choices.</string>
+    <string name="debug_stay_awake_active">Keeps CPU and Wi-Fi awake. Screen Awake is controlled separately. Stop disables Wi-Fi Awake and Charging Debug.</string>
     <string name="debug_stay_awake_running">Running</string>
     <string name="debug_stay_awake_waiting">Enabled, not running</string>
-    <string name="debug_stay_awake_details">Manual Stay awake uses a bright screen on battery or charger and takes priority. It requests Wi-Fi activation and waits up to 20 seconds; if Android refuses, enable Wi-Fi in watch Settings and retry. Unplugging does not stop manual mode. While charging still requires Wi-Fi, external power and running WearTAK; it uses a dim screen and enables wireless debugging with a secure settings grant. Its choice survives unplugging, updates and restart. Switching Wi-Fi off stops the session. Cannot unlock the watch or keep it awake while powered off.</string>
-    <string name="debug_stay_awake_wifi_enable_failed">Stay awake is off. Android could not enable Wi-Fi. Turn on Wi-Fi in watch Settings, then retry. Secure settings permission does not authorize Wi-Fi activation.</string>
+    <string name="debug_stay_awake_details">Wi-Fi Awake keeps the CPU and Wi-Fi awake on battery or charger and takes priority over Charging Debug. Screen Awake separately controls the display during either mode. Wi-Fi Awake requests Wi-Fi activation and waits up to 20 seconds; if Android refuses, enable Wi-Fi in watch Settings and retry. Unplugging does not stop Wi-Fi Awake. Charging Debug requires Wi-Fi, external power and running WearTAK, and enables wireless debugging with a secure settings grant. Switching Wi-Fi off stops the session.</string>
+    <string name="debug_stay_awake_wifi_enable_failed">Wi-Fi Awake is off. Android could not enable Wi-Fi. Turn on Wi-Fi in watch Settings, then retry. Secure settings permission does not authorize Wi-Fi activation.</string>
     <string name="debug_stay_awake_channel">Debug stay awake</string>
     <string name="debug_stay_awake_stop">Stop</string>
-    <string name="debug_stay_awake_failed">Stay awake is enabled but could not start. Open WearTAK to retry. See debug logs.</string>
-    <string name="debug_stay_awake_requires_wifi">Stay awake is off. Turn on Wi-Fi before enabling it.</string>
-    <string name="debug_stay_awake_requires_power">Stay awake is off. Connect the watch to a charger before enabling it.</string>
+    <string name="debug_stay_awake_failed">Wi-Fi Awake is enabled but could not start. Open WearTAK to retry. See debug logs.</string>
+    <string name="debug_stay_awake_requires_wifi">Wi-Fi Awake is off. Turn on Wi-Fi before enabling it.</string>
+    <string name="debug_stay_awake_requires_power">Charging Debug is off. Connect the watch to a charger before enabling it.</string>
 </resources>

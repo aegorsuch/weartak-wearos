@@ -198,8 +198,11 @@ class SitxTakService : Service() {
                     }
 
                     is SitxServiceCommand.SendCot -> {
-                        if (cmd.eligible?.invoke() == false) {
+                        if (cmd.eligible?.invoke() == false ||
+                            (cmd.selfPliGeneration != null &&
+                                !dataRepo.selfPliReportingState.first().permits(cmd.selfPliGeneration))) {
                             cmd.onResult?.invoke(false)
+                            Log.i(TAG, "Skipping stale or disabled queued CoT")
                         } else if (cmd.flowTag == null) {
                             val accepted = sendCotToAll(cmd.xml)
                             cmd.onResult?.invoke(accepted)

@@ -28,11 +28,11 @@ class NetworkToggleChipSubtitleTest {
 
     @Test fun emptySubtitleShowsNoSecondaryTextButKeepsStatusForAccessibility() {
         compose.setContent {
-            WearTAKToggleChip(true, {}, title = "TAK SA Multicast", description = "", statusDescription = "Enabled")
+            WearTAKToggleChip(true, {}, title = "Multicast", description = "", statusDescription = "Enabled")
         }
-        compose.onNodeWithText("TAK SA Multicast").assertIsDisplayed()
+        compose.onNodeWithText("Multicast").assertIsDisplayed()
         compose.onNodeWithText("Enabled").assertDoesNotExist()
-        val node = compose.onNode(hasText("TAK SA Multicast")).fetchSemanticsNode()
+        val node = compose.onNode(hasText("Multicast")).fetchSemanticsNode()
         assertEquals("On, Enabled", node.config[SemanticsProperties.StateDescription])
     }
 

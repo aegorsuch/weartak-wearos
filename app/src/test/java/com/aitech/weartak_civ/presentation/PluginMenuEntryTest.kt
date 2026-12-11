@@ -2,6 +2,7 @@ package com.aitech.weartak_civ.presentation
 
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
+import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
 import com.aitech.weartak_civ.data.MoppStatus
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -179,8 +180,15 @@ class PluginMenuEntryTest {
     }
 
     @Test
+    fun moppDevMenuRetainsPluginTitle() {
+        val plugin = pluginUi("com.weartak.plugin.mopp.dev", "MOPP Dev")
+        val entry = listOf(plugin).installedPluginMenuEntries().single()
+        assertEquals("MOPP Dev", entry.title)
+    }
+
+    @Test
     fun moppSubtitleUsesCurrentStatusWithoutChangingManifestFallback() {
-        val plugin = pluginUi("com.weartak.plugin.mopp", "MOPP")
+        val plugin = pluginUi(MoppPluginAvailability.PACKAGE, "MOPP")
             .copy(menuSubtitle = "Protective posture")
         assertEquals("Protective posture", plugin.menuLabel(null, "None"))
         assertEquals(
@@ -197,7 +205,7 @@ class PluginMenuEntryTest {
             .copy(packageName = "com.weartak.plugin.mopp.other", menuSubtitle = "Other status")
         assertEquals("Other status", plugin.menuLabel(MoppStatus.LEVEL_2, "None"))
         assertEquals(null, plugin.copy(pluginId = "com.weartak.plugin.gotenna").menuLabel(MoppStatus.NONE, "None"))
-        assertEquals("MOPP2", plugin.copy(packageName = "com.weartak.plugin.mopp", pluginId = "other-id")
+        assertEquals("MOPP2", plugin.copy(packageName = MoppPluginAvailability.PACKAGE, pluginId = "other-id")
             .menuLabel(MoppStatus.LEVEL_2, "None"))
     }
 

@@ -1,8 +1,15 @@
 # Position log
 
-Position logging is separate from application diagnostics and is disabled by default.
-Enabling it in Developer Options records the watch UID and GNSS fixes in app-private
-storage. Export is explicit; the CSV contains sensitive location history.
+Position logging, application diagnostics, and bonded location diagnostics are
+disabled by default and controlled by the single **Logging** switch in Dev Prefs.
+Enabling it records the watch UID and GNSS fixes in app-private storage alongside diagnostic events.
+Bonded diagnostics exchange GNSS-quality observations only when an authenticated
+Companion connection supports them; no Companion connection is required for other logging. Existing
+independently enabled logs remain unchanged until the user switches Logging off
+and on again; a partial state is shown in the menu. Upload is explicit and
+includes sensitive location history. Tap **Logging** for **Send Logs** or
+**Clear Logs**; its switch controls recording. Clear Logs removes application
+diagnostics only; it does not erase position or bonded diagnostic history.
 Storage retains at most 50,000 fixes, discarding older entries and flagging the
 log as incomplete when retention removes entries.
 
@@ -64,10 +71,18 @@ counts. Failed or pending attempts cannot establish `never_sent`. If any
 storage or correlation failure flags the log incomplete, exports suppress
 `never_sent` for all fixes because missing events could change that conclusion.
 
-Developer Options can export the CSV or create a ZIP with a TAK mission-package
-manifest, CSV, application diagnostics and a privacy note. The system document
-picker is required for file export. Alternatively, upload the package to a
-selected connected TAK Server; this does not notify recipients, so share the
-displayed SHA-256 hash separately. Server permissions control who can retrieve
-the upload. Offline transfer without a document provider and delivery results
-for plugin or companion routes are not implemented.
+**Send Logs** sends a TAK mission-package ZIP to a selected live contact using
+a connected TAK Server or **Multicast** over local Wi-Fi. It contains a single `FILES/log.json` with application diagnostics,
+bonded diagnostics, position CSV text in `positionsCsv`, and the
+`positionLogIncomplete` flag, plus a manifest and privacy note. For TAK Server,
+WearTAK uploads the package, marks its server metadata `private`, then sends a targeted file
+offer. Server permissions, not the metadata label, control who can retrieve the
+upload; the server may retain it even if delivery fails. For local Wi-Fi, WearTAK
+sends a targeted offer to a recently observed contact, then temporarily hosts the
+package over unencrypted HTTP for the recipient to download. Both paths send
+immediately after contact selection without an acceptance prompt in WearTAK.
+A receipt is reported only when the recipient responds; a timeout means delivery
+is unconfirmed, and an acknowledgement does not mean a person opened the package.
+Local delivery requires
+multicast Wi-Fi and does not use a TAK Server. Delivery through Ditto, plugin or
+companion routes is not implemented.

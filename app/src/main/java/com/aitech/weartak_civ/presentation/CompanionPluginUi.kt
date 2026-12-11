@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Image
@@ -30,12 +31,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.WearTakApplication
@@ -60,7 +63,7 @@ internal fun companionStatusLabel(
     connection == BleConnectionState.ERROR -> R.string.companion_status_error
     connection == BleConnectionState.DISCONNECTING -> R.string.companion_status_disconnecting
     connection in listOf(BleConnectionState.CONNECTING, BleConnectionState.CONNECTED) -> R.string.companion_status_connecting
-    else -> R.string.companion_status_waiting
+    else -> R.string.tak_status_not_connected
 }
 
 internal fun readCompanionBluetoothState(context: Context): CompanionBluetoothState {
@@ -107,58 +110,53 @@ internal fun companionPluginStatus(enabled: Boolean): String {
 
 @Composable
 internal fun CompanionPluginChip(enabled: Boolean, status: String, onToggle: (Boolean) -> Unit, onDetails: () -> Unit) {
-    WearTAKSplitToggleChip(
-        modifier = Modifier.testTag("settings_companion"),
-        appIcon = {
-            Image(
-                painter = painterResource(R.drawable.weartak_companion_plugin),
-                contentDescription = null,
-                modifier = Modifier.padding(end = 4.dp).size(24.dp)
-            )
-        },
-        title = stringResource(R.string.companion_app),
-        label = if (enabled) status else null,
-        checked = enabled,
-        onCheckedChange = onToggle,
-        onClick = onDetails,
-        fitSingleLineTitle = true,
-    )
+    BoxWithConstraints {
+        val showIcon = maxWidth >= 192.dp
+        WearTAKSplitToggleChip(
+            modifier = Modifier.testTag("settings_companion"),
+            appIcon = {
+                if (showIcon) {
+                    Image(
+                        painter = painterResource(R.drawable.weartak_companion_plugin),
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 4.dp).size(24.dp)
+                    )
+                }
+            },
+            title = stringResource(R.string.companion_app),
+            label = if (enabled) status else null,
+            checked = enabled,
+            onCheckedChange = onToggle,
+            onClick = onDetails,
+            fitSingleLineTitle = true,
+            fitSingleLineLabel = true,
+        )
+    }
 }
 
 @Composable
 internal fun CompanionDetailsPage(
     status: String,
-    navController: NavController,
-    diagnosticsEnabled: Boolean,
-    onDiagnosticsEnabledChanged: (Boolean) -> Unit
+    navController: NavController
 ) {
     val context = LocalContext.current
+    val offLabel = stringResource(R.string.companion_status_off)
     WearTAKPageWithBackArrow(
         stringResource(R.string.companion_app),
         columnContent = {
-            item { Text(status, modifier = Modifier.padding(8.dp)) }
-            item {
-                Text(stringResource(R.string.companion_connection_guidance),
-                    modifier = Modifier.padding(8.dp))
-            }
+            if (status != offLabel) item { Text(status, modifier = Modifier.padding(8.dp)) }
             item {
                 Chip(
                     onClick = { openCompanionBluetoothSettings(context) },
-                    label = { Text(stringResource(R.string.companion_bluetooth_settings)) },
+                    label = {
+                        FittedTopMetricText(
+                            stringResource(R.string.companion_bluetooth_settings),
+                            style = MaterialTheme.typography.body1,
+                            minFontSize = 8.sp
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-            item {
-                WearTAKToggleChip(
-                    testTag = "settings_companion_location_diagnostics",
-                    checkedLive = diagnosticsEnabled,
-                    onCheckedChange = onDiagnosticsEnabledChanged,
-                    title = stringResource(R.string.companion_location_diagnostics)
-                )
-            }
-            item {
-                Text(stringResource(R.string.companion_location_diagnostics_guidance),
-                    modifier = Modifier.padding(8.dp))
             }
             item {
                 Chip(

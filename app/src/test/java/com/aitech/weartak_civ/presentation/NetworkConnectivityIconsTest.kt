@@ -187,8 +187,8 @@ class NetworkConnectivityIconsTest {
     }
 
     private fun verifyRound(size: Int) {
-        val labels = mapOf("tak" to ("TAK Servers" to "1/6"),
-            "multicast" to ("TAK SA Multicast" to ""),
+        val labels = mapOf("tak" to ("Servers" to "1/6"),
+            "multicast" to ("Multicast" to ""),
             "sitx" to ("SITX TAK" to "No group"),
             "ditto" to ("Ditto Edge Sync" to "Community"),
             "companion" to ("WearTAK Companion" to ""))
@@ -220,6 +220,7 @@ class NetworkConnectivityIconsTest {
             val textLayouts = mutableListOf<TextLayoutResult>()
             text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(textLayouts) }
             val layout = textLayouts.single()
+            if (route == "companion") assertEquals("Companion must fit on one line at $size", 1, layout.lineCount)
             assertFalse("${label.first} width overflow at $size", layout.didOverflowWidth)
             assertFalse("${label.first} height overflow at $size", layout.didOverflowHeight)
             assertFalse("${label.first} truncated at $size", layout.isLineEllipsized(layout.lineCount - 1))

@@ -1,0 +1,4 @@
+<resources>
+    <string name="multicast_reset">マルチキャストアドレスとポートをリセット</string>
+    <string name="multicast_reset_failed">マルチキャストアドレスとポートをリセットできませんでした。</string>
+</resources>

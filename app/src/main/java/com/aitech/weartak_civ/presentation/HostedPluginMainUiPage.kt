@@ -159,12 +159,18 @@ internal fun HostedPluginMainUiScreen(
                                                     else Modifier,
                                             )
                                         }
-                                        card.subtitle?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                                        val subtitle = card.subtitle?.takeIf { it.isNotBlank() }
+                                        if (card.action?.inlineSubtitle != true) {
+                                            subtitle?.let { Text(it) }
+                                        }
                                         card.action?.let { action ->
                                             Chip(
                                                 onClick = { onAction(card.cardId) },
                                                 enabled = action.enabled,
                                                 label = { Text(action.actionLabel) },
+                                                secondaryLabel = if (action.inlineSubtitle && subtitle != null) {
+                                                    { Text(subtitle) }
+                                                } else null,
                                             )
                                         }
                                     }

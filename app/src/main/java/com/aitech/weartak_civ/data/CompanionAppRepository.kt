@@ -102,16 +102,30 @@ class CompanionAppRepository(private val context: Context) {
     }
 
     val gateway = com.aitech.weartak_civ.cot.CompanionGatewaySession()
-    data class GatewayCot(val token: String, val xml: String, val laceGeneration: Long?)
+    data class GatewayCot(
+        val token: String, val xml: String, val laceGeneration: Long?, val reportingGeneration: Long?,
+    )
     val gatewayCotEvents = kotlinx.coroutines.channels.Channel<GatewayCot>(64)
 
-    fun offerGatewayCot(xml: String, laceGeneration: Long? = null): Boolean {
+    fun offerGatewayCot(xml: String): Boolean = offerGatewayCot(xml, null)
+
+    fun offerGatewayCot(xml: String, pliGeneration: Long?, laceGeneration: Long? = null): Boolean {
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.containsSensitiveXml(xml)) {
             Log.w(TAG, "Sensitive enrollment command excluded from gateway queue")
             return false
         }
         val token = gateway.session ?: return false
-        return gatewayCotEvents.trySend(GatewayCot(token, xml, laceGeneration)).isSuccess
+        val parser = com.aitech.weartak_civ.cot.CotMessageParser
+        val isSelfPli = parser.eventUidOrNull(xml) == repo.androidDeviceUid &&
+            parser.eventTypeOrNull(xml)?.let(parser::isUserPositionType) == true
+        val reportingGeneration = if (isSelfPli) {
+            val state = kotlinx.coroutines.runBlocking { repo.selfPliReportingState.first() }
+            val generation = pliGeneration ?: return false
+            if (!state.permits(generation)) return false
+            generation
+        } else null
+        if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) return false
+        return gatewayCotEvents.trySend(GatewayCot(token, xml, laceGeneration, reportingGeneration)).isSuccess
     }
 
     data class Envelope<T>(
@@ -127,7 +141,7 @@ class CompanionAppRepository(private val context: Context) {
         data class Marker(val snapshot: DataRepository.MarkerSnapshot) : OutboundCotEvent()
         data class Emergency(val snapshot: DataRepository.EmergencyEventSnapshot) : OutboundCotEvent()
         data class Chat(val snapshot: DataRepository.ChatEventSnapshot) : OutboundCotEvent()
-        data class Pli(val snapshot: DataRepository.PliSnapshot) : OutboundCotEvent()
+        data class Pli(val snapshot: DataRepository.PliSnapshot, val reportingGeneration: Long) : OutboundCotEvent()
         data class ReportInt(val interval: Int) : OutboundCotEvent()
     }
 
@@ -152,7 +166,9 @@ class CompanionAppRepository(private val context: Context) {
     }
 
     suspend fun enqueuePliSnapshotForBle(snapshot: DataRepository.PliSnapshot) {
-        _outboundBleCotEvents.emit(OutboundCotEvent.Pli(snapshot))
+        val reporting = repo.selfPliReportingState.first()
+        if (reporting.permits(snapshot.reportingGeneration))
+            _outboundBleCotEvents.emit(OutboundCotEvent.Pli(snapshot, snapshot.reportingGeneration))
     }
 
     suspend fun enqueueReportIntForBle(interval: Int) {

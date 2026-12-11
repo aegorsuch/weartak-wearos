@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit
 @Config(application = Application::class, sdk = [34])
 class OutboundPliAnnouncementServiceTest {
     private val locationEnabled = MutableStateFlow(true)
+    private val reportingEnabled = MutableStateFlow(true)
     private val dittoEnabled = MutableStateFlow(false)
     private val pluginRoutes = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val companionEnabled = MutableStateFlow(false)
@@ -62,6 +63,8 @@ class OutboundPliAnnouncementServiceTest {
         every { activity.applicationContext } returns app
         MainActivity.mainActivity = activity
         val realRepo = DataRepository(app)
+        every { repo.getSelfPliReportingEnabled } returns reportingEnabled
+        every { repo.selfPliReportingState } returns realRepo.selfPliReportingState
         every { repo.isCurrentLocationInput(any()) } answers { realRepo.isCurrentLocationInput(firstArg()) }
         every { repo.isCurrentLocationSnapshot(any()) } answers { realRepo.isCurrentLocationSnapshot(firstArg()) }
         every { repo.getEnableLocationService } returns locationEnabled
@@ -79,6 +82,9 @@ class OutboundPliAnnouncementServiceTest {
         coEvery { repo.snapshotOutboundAnnouncement(any()) } coAnswers { realRepo.snapshotOutboundAnnouncement(firstArg()) }
         val hostApp = mockk<WearTakApplication>(relaxed = true)
         every { hostApp.pluginManager.settingsCoordinator.outboundCotReadyRoutes } returns pluginRoutes
+        every { hostApp.pluginManager.settingsCoordinator.outboundCotAvailable } answers {
+            MutableStateFlow(pluginRoutes.value.isNotEmpty())
+        }
         every { hostApp.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } answers { pluginRoutes.value.isNotEmpty() }
         val companion = mockk<CompanionAppRepository>(relaxed = true)
         every { companion.gateway } returns CompanionGatewaySession()
@@ -116,6 +122,15 @@ class OutboundPliAnnouncementServiceTest {
     private fun ready(endpoint: Endpoint, generation: Long = 1) {
         endpoints.value = endpoints.value + endpoint
         routes.value = routes.value + ("${endpoint.name}:test" to DataRepository.OutboundReadyRoute(endpoint, generation))
+    }
+
+    @Test fun reportingReenableRequestsFreshPliOnReadyRoutes() {
+        reportingEnabled.value = false
+        ready(Endpoint.MULTICAST)
+        service.collectOutboundReadyRoutes(service.outboundReadyRouteFlow())
+        assertNull(requests.poll(250, TimeUnit.MILLISECONDS))
+        reportingEnabled.value = true
+        assertEquals(PliRefreshReason.OUTBOUND_ROUTE_READY, requests.poll(3, TimeUnit.SECONDS))
     }
 
     @Test fun enablingBeforePluginReadyWaitsThenAnnouncesOneCurrentTrackWithoutFlushingOtherWork() {

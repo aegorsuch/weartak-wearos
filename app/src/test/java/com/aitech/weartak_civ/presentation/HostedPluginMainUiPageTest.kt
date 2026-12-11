@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -119,6 +121,25 @@ class HostedPluginMainUiPageTest {
         compose.onNodeWithText("Server separator").assertDoesNotExist()
         compose.onNodeWithText("Server Alpha").assertExists().performClick()
         compose.runOnIdle { assertEquals(listOf("legacy", "server"), invoked) }
+    }
+
+    @Test fun optedInSubtitleIsInsideActionChipWhileLegacySubtitleRemainsOutside() {
+        val cards = HostedPluginMainUiContract.parse(PluginMainUiSchemaParcel(cards = listOf(
+            MainUiCardParcel("ACTION", "legacy", "Legacy", "Outside",
+                hostedActionContent("legacy", "Legacy action")),
+            MainUiCardParcel("ACTION", "aircraft", "Aircraft", "C-130",
+                hostedActionContent("aircraft", "Choose aircraft").apply {
+                    putBoolean(HostedPluginMainUiContract.INLINE_SUBTITLE, true)
+                }),
+        )))
+        val invoked = mutableListOf<String>()
+        compose.setContent {
+            HostedPluginMainUiScreen("Plugins", HostedPluginMainUiResult.Ready(cards), {}, invoked::add)
+        }
+        compose.onNode(hasText("C-130") and hasClickAction()).assertExists().performClick()
+        compose.onNode(hasText("Outside") and hasClickAction()).assertDoesNotExist()
+        compose.onNodeWithText("Outside").assertExists()
+        compose.runOnIdle { assertEquals(listOf("aircraft"), invoked) }
     }
 
     @Test fun groupsAreBoundedAndNeverMergeAcrossStatusCards() {

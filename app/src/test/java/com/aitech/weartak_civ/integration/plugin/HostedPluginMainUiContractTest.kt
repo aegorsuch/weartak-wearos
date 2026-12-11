@@ -78,6 +78,39 @@ class HostedPluginMainUiContractTest {
         )).single().action!!.actionIcon)
     }
 
+    @Test fun inlineSubtitleIsOptInAndPreservesActionArguments() {
+        val content = hostedActionContent("aircraft.select", "Aircraft", args = mapOf("id" to "a"))
+        val legacy = MainUiCardParcel(ACTION_CARD_TYPE, "legacy", "Aircraft", "C-130", content)
+        val inline = legacy.copy(cardId = "inline", content = Bundle(content).apply {
+            putBoolean(HostedPluginMainUiContract.INLINE_SUBTITLE, true)
+        })
+        val parsed = HostedPluginMainUiContract.parse(PluginMainUiSchemaParcel(cards = listOf(legacy, inline)))
+        assertFalse(parsed[0].action!!.inlineSubtitle)
+        assertTrue(parsed[1].action!!.inlineSubtitle)
+        assertEquals("a", parsed[1].action!!.args.getString("id"))
+        assertTrue(inline.content.containsKey(HostedPluginMainUiContract.INLINE_SUBTITLE))
+    }
+
+    @Test fun rejectsInvalidInlineSubtitleMetadata() {
+        val action = MainUiCardParcel(
+            ACTION_CARD_TYPE, "action", "Aircraft", "C-130",
+            hostedActionContent("aircraft.select", "Aircraft"),
+        )
+        val invalidType = action.copy(content = Bundle(action.content).apply {
+            putString(HostedPluginMainUiContract.INLINE_SUBTITLE, "true")
+        })
+        val icon = presentedCard("icon", C.NOTE).let { card ->
+            card.copy(content = Bundle(card.content).apply {
+                putBoolean(HostedPluginMainUiContract.INLINE_SUBTITLE, true)
+            })
+        }
+        listOf(invalidType, icon).forEach { card ->
+            assertThrows(IllegalArgumentException::class.java) {
+                HostedPluginMainUiContract.parse(PluginMainUiSchemaParcel(cards = listOf(card)))
+            }
+        }
+    }
+
     @Test fun rejectsUnsafePresentationAndDuplicateHeaders() {
         val valid = presentedCard("action", C.NOTE)
         val invalidContents = listOf(

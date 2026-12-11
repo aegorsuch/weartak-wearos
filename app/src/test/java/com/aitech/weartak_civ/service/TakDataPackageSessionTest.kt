@@ -2,10 +2,13 @@ package com.aitech.weartak_civ.service
 
 import android.app.Application
 import com.aitech.weartak_civ.cot.TakServerCotEnvelope
+import com.aitech.weartak_civ.data.takserver.TakDataPackageRequest.PackageAcknowledgement
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -77,5 +80,31 @@ class TakDataPackageSessionTest {
         ).forEach { wrong ->
             assertThrows(IOException::class.java) { requireDataPackageSession(detail, wrong, false) }
         }
+    }
+
+    @Test fun receiptMustMatchTransferRecipientAndServerSession() {
+        val hash = "a".repeat(64)
+        val pending = PendingDiagnosticsDelivery("ack", "server", attempt.sessionId, "contact", hash)
+        val ack = PackageAcknowledgement("ack", "contact", hash, true)
+        assertTrue(pending.matches(ack, envelope))
+        listOf(ack.copy(uid = "other"), ack.copy(senderUid = "other"),
+            ack.copy(sha256 = "b".repeat(64))).forEach { assertFalse(pending.matches(it, envelope)) }
+        listOf(envelope.copy(sourceServerId = "other"), envelope.copy(sourceSessionId = "other"),
+            envelope.copy(sourcePeerAddress = "10.0.0.1")).forEach { assertFalse(pending.matches(ack, it)) }
+    }
+
+    @Test fun localReceiptMustMatchPeerTransferAndSession() {
+        val hash = "a".repeat(64)
+        val pending = PendingLocalDiagnosticsDelivery("ack", "local-session", "contact", "10.0.0.2", hash)
+        val local = envelope.copy(sourceServerId = "multicast:group", sourceSessionId = "local-session",
+            sourcePeerAddress = "10.0.0.2")
+        val ack = PackageAcknowledgement("ack", "contact", hash, true)
+        assertTrue(pending.matches(ack, local))
+        assertTrue(pending.matchesAcknowledgement(ack))
+        assertFalse(pending.matches(ack, local.copy(sourcePeerAddress = "10.0.0.3")))
+        assertFalse(pending.matches(ack, local.copy(sourceSessionId = "old")))
+        assertFalse(pending.matches(ack.copy(senderUid = "other"), local))
+        assertFalse(pending.matches(ack.copy(sha256 = "b".repeat(64)), local))
+        assertFalse(pending.matchesAcknowledgement(ack.copy(uid = "other")))
     }
 }

@@ -199,6 +199,8 @@ class CotMessageBuilderTest {
                         if (monitoring) assertEquals(value, telemetry.getElementsByTagName(tag).item(0).textContent)
                     }
                 }
+                assertEquals(root.getElementsByTagName("physiology").item(0).textContent,
+                    root.getElementsByTagName("biometrics").item(0).textContent)
                 assertEquals(if (batdok) 1 else 0, root.getElementsByTagName("_atmist_").length)
             }
         }
@@ -279,11 +281,16 @@ class CotMessageBuilderTest {
             val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(InputSource(StringReader(xml))).documentElement
             assertEquals(1, root.getElementsByTagName("physiology").length)
-            assertEquals(0, root.getElementsByTagName("biometrics").length)
+            assertEquals(1, root.getElementsByTagName("biometrics").length)
+            val physiology = root.getElementsByTagName("physiology").item(0) as Element
+            val biometrics = root.getElementsByTagName("biometrics").item(0) as Element
+            assertEquals(physiology.textContent, biometrics.textContent)
+            for (name in listOf("alertUid", "alertState", "alertCategory", "alertPriority", "alertDescription"))
+                assertEquals(physiology.getAttribute(name), biometrics.getAttribute(name))
             val parsed = CotMessageParser.parseEmergencyOrNull(xml)!!
             assertEquals("watch-1", parsed.senderUid)
             assertEquals(parsed, CotMessageParser.parseEmergencyOrNull(
-                xml.replace("<physiology", "<biometrics").replace("</physiology>", "</biometrics>")))
+                xml.replace(Regex("<physiology\\b.*?</physiology>"), "")))
         }
         assertTrue(alertXml.contains("<physiology"))
         assertTrue(alertXml.contains("uid='alert-1'"))

@@ -1,0 +1,4 @@
+<resources>
+    <string name="multicast_reset">멀티캐스트 주소 및 포트 초기화</string>
+    <string name="multicast_reset_failed">멀티캐스트 주소 및 포트를 초기화할 수 없습니다.</string>
+</resources>

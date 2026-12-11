@@ -1,0 +1,11 @@
+<resources>
+    <string name="diagnostics_delivery_no_local_recipient">لا توجد جهات اتصال متاحة على شبكة Wi-Fi المحلية.</string>
+    <string name="diagnostics_delivery_select">إرسال السجلات إلى</string>
+    <string name="diagnostics_delivery_no_recipient">لا توجد جهات اتصال متاحة على هذا الخادم.</string>
+    <string name="diagnostics_delivery_uploading">جارٍ رفع السجلات…</string>
+    <string name="diagnostics_delivery_waiting">أُرسل العرض. في انتظار المستلم…</string>
+    <string name="diagnostics_delivery_received">أفاد المستلم باستلام السجلات.</string>
+    <string name="diagnostics_delivery_rejected">تعذر على المستلم استلام السجلات.</string>
+    <string name="diagnostics_delivery_unconfirmed">لم يصل تأكيد استلام. التسليم غير مؤكد.</string>
+    <string name="diagnostics_delivery_failed">فشل الإرسال. تحقق من الاتصال وحاول مجددًا.</string>
+</resources>

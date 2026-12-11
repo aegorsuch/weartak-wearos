@@ -616,6 +616,13 @@
             android:launchMode="standard"
             android:theme="@style/MainActivityTheme.Starting" />
         <activity
+            android:name=".presentation.PluginMapPreviewActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}"
+            android:theme="@style/MainActivityTheme.Starting" />
+        <activity
             android:name=".presentation.MapActivity"
             android:exported="true"
             android:excludeFromRecents="true"

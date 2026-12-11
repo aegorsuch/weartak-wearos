@@ -92,4 +92,21 @@ class SelfStatusRemarksTest {
         assertEquals("LACE: L:GREEN A:YELLOW C:RED E:BLACK (WIA U:0 P:0 R:0 KIA:0); HR: 79 bpm @ ${Instant.ofEpochMilli(old)}",
             snapshot.remarksLine(now, allowOlderSamples = true))
     }
+
+    @Test fun devPliCombinesLaceAndMoppWithUndatedOlderVitals() {
+        val saved = SavedLaceStatus(
+            LaceReport(LaceLevel.GREEN, LaceLevel.YELLOW, LaceLevel.RED, LaceLevel.BLACK, 0, 0, 0, 0),
+            now,
+        )
+        val old = now - 86_400_000L
+        val snapshot = SelfStatusSnapshot(
+            SavedMoppStatus(MoppStatus.LEVEL_4, null),
+            SelfStatusPhysio(79, old, 91.1f, old, .155, old),
+            saved,
+        )
+        assertEquals(
+            "MOPP4; LACE: L:GREEN A:YELLOW C:RED E:BLACK (WIA U:0 P:0 R:0 KIA:0); HR: 79 bpm; Skin: 91.1F; Exert: 16%",
+            snapshot.remarksLine(now, allowOlderSamples = true, includeCaptureTimes = false),
+        )
+    }
 }

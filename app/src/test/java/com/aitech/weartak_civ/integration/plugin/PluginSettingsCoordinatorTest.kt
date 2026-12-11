@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -102,6 +103,45 @@ class PluginSettingsCoordinatorTest {
             else -> SettingsSchemaParcel()
         }
         fakePlugin.setSettingsSchemaForTest(schema)
+    }
+
+    @Test
+    fun nativeOverlayDoesNotBypassTrafficManagedPluginPolicy() {
+        val pluginId = "org.example.managed"
+        var queried = false
+        val plugin = object : FakeWearTakPlugin(pluginId) {
+            override fun getMainUiState(): Bundle {
+                queried = true
+                return Bundle()
+            }
+        }
+        coordinator.registerPlugin(pluginId, plugin)
+        coordinator.trafficAdmissionForPlugin = { { null } }
+        assertNull(coordinator.getNativeMapOverlay(pluginId))
+        assertFalse(queried)
+    }
+
+    @Test
+    fun nativeOverlayRequiresAdvertisedStatusCardBeforeReadingState() {
+        val pluginId = "org.example.overlay"
+        var queried = false
+        val plugin = object : FakeWearTakPlugin(pluginId) {
+            override fun getMainUiState(): Bundle {
+                queried = true
+                return Bundle()
+            }
+        }.apply {
+            pluginCapabilities = PluginCapabilitiesParcel(hostedMainUi = true)
+        }
+        coordinator.registerPlugin(pluginId, plugin)
+        assertNull(coordinator.getNativeMapOverlay(pluginId))
+        assertFalse(queried)
+
+        plugin.setMainUiSchemaForTest(PluginMainUiSchemaParcel(cards = listOf(
+            MainUiCardParcel(cardType = "STATUS", cardId = NATIVE_MAP_OVERLAY_CARD, title = "Map"),
+        )))
+        assertNull(coordinator.getNativeMapOverlay(pluginId))
+        assertTrue(queried)
     }
 
     private fun crmPlugin(marker: Boolean): FakeWearTakPlugin =

@@ -5,6 +5,9 @@ import android.os.Build
 import com.aitech.weartak_civ.BuildConfig
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.data.CompanionAppRepository
+import com.aitech.weartak_civ.data.LaceLevel
+import com.aitech.weartak_civ.data.LaceReport
+import com.aitech.weartak_civ.data.SavedLaceStatus
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.service.BatteryPowerObserver.DockType
 import kotlinx.coroutines.runBlocking
@@ -45,6 +48,7 @@ class PliMetadataCompatibilityTest {
                 assertEquals("97", child(device, "skt").textContent)
                 assertEquals("0.25", child(device, "exert").textContent)
             }
+            assertEquals(child(detail, "physiology").textContent, child(detail, "biometrics").textContent)
             assertEquals("Medic", child(detail, "__group").getAttribute("role"))
             assertEquals("Blue", child(detail, "__group").getAttribute("name"))
         }
@@ -90,6 +94,24 @@ class PliMetadataCompatibilityTest {
             assertEquals("true", child(direct, "status").getAttribute("readiness"))
             assertEquals(REMARKS, child(direct, "remarks").textContent)
             assertEquals(REMARKS, child(ditto, "remarks").textContent)
+        }
+    }
+
+    @Test
+    fun fullLaceReportRoundTripsInDirectAndDittoRemarks() {
+        val note = "water & <medical>; " + "x".repeat(480)
+        val report = LaceReport(
+            LaceLevel.GREEN, LaceLevel.YELLOW, LaceLevel.RED, LaceLevel.BLACK,
+            1, 2, 3, 4, liquidNeeds = note, ammoDetails = "5.56; belts", equipmentNotes = "radio > spare",
+        )
+        val remarks = SavedLaceStatus(report, 1).remarksSegment()
+        assertTrue(report.isValid())
+        assertTrue(remarks.contains("L:GREEN A:YELLOW C:RED E:BLACK (WIA U:1 P:2 R:3 KIA:4)"))
+        assertTrue(remarks.contains(note))
+        assertTrue(remarks.contains("5.56; belts"))
+        assertTrue(remarks.contains("radio > spare"))
+        for (detail in listOf(detail(pli(snapshot().copy(remarks = remarks))), parse(ditto(remarks = remarks)))) {
+            assertEquals(remarks, child(detail, "remarks").textContent)
         }
     }
 
@@ -214,11 +236,12 @@ class PliMetadataCompatibilityTest {
         team: String = "Blue",
         uid: String = "metadata-test-watch",
         peer: String = "synthetic-peer",
+        remarks: String = REMARKS,
     ) = CotDetailBuilder.dittoTrack(
         monitoredPhysio = snapshot().physioData.data, battery = battery, callsign = callsign, role = role, team = team, uid = uid,
         course = 0f, speed = 0f,
         dittoA = peer, dittoVersion = peer, dittoDeviceName = peer,
-        remarks = REMARKS,
+        remarks = remarks,
     )
 
     @Test fun companionPliNeverInventsCoordinatesForMissingFix() {

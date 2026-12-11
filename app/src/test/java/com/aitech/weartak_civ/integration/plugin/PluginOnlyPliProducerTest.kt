@@ -65,6 +65,8 @@ class PluginOnlyPliProducerTest {
         every { app.checkPermission(any(), any(), any()) } returns PackageManager.PERMISSION_GRANTED
         every { ingress.packagesForUid(app, any()) } returns setOf(TrustedCommunityPlugin.PACKAGE)
         every { repo.androidDeviceUid } returns "synthetic-watch"
+        every { repo.getSelfPliReportingEnabled } returns flowOf(true)
+        every { repo.selfPliReportingState } returns flowOf(DataRepository.SelfPliReportingState(true, 0L))
         every { repo.getEnableDittoService } returns MutableStateFlow(false)
         every { repo.getEnableLocationService } returns MutableStateFlow(true)
         every { repo.watchTransportSuppressed } returns companion

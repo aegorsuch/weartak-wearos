@@ -153,11 +153,9 @@ import com.aitech.weartak_civ.data.takserver.TakServerManagedReconciler
 import com.aitech.weartak_civ.provider.LocationVectorCalculator
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.withLock
 import com.aitech.weartak_civ.data.model.TakMission
 import com.aitech.weartak_civ.data.model.TakMissionState
 import com.aitech.weartak_civ.data.model.TakMissionStatus
@@ -188,11 +186,6 @@ import com.google.gson.JsonObject
 import kotlin.collections.plus
 import com.aitech.weartak_civ.service.SitxTakService
 import kotlinx.serialization.builtins.ListSerializer
-import com.aitech.weartak_civ.DEFAULT_ENABLE_IMMERSION_ALERTS
-import com.aitech.weartak_civ.DEFAULT_ENABLE_LOW_ATM_PRESSURE_ALERT
-import com.aitech.weartak_civ.DEFAULT_ENABLE_HIGH_ATM_PRESSURE_ALERT
-import com.aitech.weartak_civ.DEFAULT_HIGH_ATM_PRESSURE_THRESHOLD
-import com.aitech.weartak_civ.DEFAULT_LOW_ATM_PRESSURE_THRESHOLD
 import com.aitech.weartak_civ.NetworkUtils
 import com.aitech.weartak_civ.data.model.PressureReading
 import com.aitech.weartak_civ.cep.di.CepProvider
@@ -1195,6 +1188,13 @@ class DataRepository(
         }
     }
 
+    suspend fun resetMulticastEndpoint() {
+        context.dataStore.edit { prefs ->
+            prefs[MULTICAST_ADDRESS] = DEFAULT_MULTICAST_ADDRESS
+            prefs[MULTICAST_PORT] = DEFAULT_MULTICAST_PORT
+        }
+    }
+
     /*
      *  tracks the wifi connection state to start or stop multicasting.
      */
@@ -1232,6 +1232,8 @@ class DataRepository(
     val latestHeartRate: StateFlow<Int?> = _latestHeartRate
     private val selfStatusHeartRate = MutableStateFlow<PhysioSample<Int>?>(null)
     private val selfStatusSkinTemperature = MutableStateFlow<PhysioSample<Float>?>(null)
+    private val lastObservedHeartRate = MutableStateFlow<PhysioSample<Int>?>(null)
+    private val lastObservedSkinTemperature = MutableStateFlow<PhysioSample<Float>?>(null)
 
     fun selfStatusInputs(): Flow<SelfStatusInputs> = combine(
         combine(context.dataStore.data, com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.usable,
@@ -2025,6 +2027,8 @@ class DataRepository(
         val monitoredPhysio: PhysioData? = null,
         val moppGeneration: Long? = null,
         val laceGeneration: Long? = null,
+        val lastObservedVitals: PhysioData? = null,
+        val reportingGeneration: Long = 0L,
     )
 
     suspend fun snapshotPliLocation(): LocationSnapshot? =
@@ -2033,6 +2037,7 @@ class DataRepository(
         )
 
     suspend fun snapshotPli(): PliSnapshot {
+        val reportingGeneration = selfPliReportingState.first().generation
         val timeSnap = CotEventTimeFactory.now(
             startOffset = CotTimeOffset(),
             staleOffset = pliStaleOffset()
@@ -2043,23 +2048,35 @@ class DataRepository(
         val now = System.currentTimeMillis()
         val input = selfStatusInputs().first()
         val selfStatus = selfStatusSnapshot(input, now)
+        val lastObservedStatus = selfStatusSnapshot(
+            input.copy(heartRate = lastObservedHeartRate.value, skinTemperature = lastObservedSkinTemperature.value),
+            now, allowOlderSamples = true,
+        )
+        val lastObserved = lastObservedStatus.physio
         val policy = input.policy
         return PliSnapshot(
             loc = snapshotPliLocation(),
             time = timeSnap,
             physioData = physio,
             systemData = snapshotSystem(),
-            // Older readings are dated in remarks; structured metrics remain fresh-only.
-            remarks = selfStatusSnapshot(input, now, allowOlderSamples = true)
-                .remarksLine(now, allowOlderSamples = true),
+            remarks = lastObservedStatus.remarksLine(now, allowOlderSamples = true, includeCaptureTimes = false),
             moppGeneration = moppGeneration,
             laceGeneration = input.laceGeneration,
+            reportingGeneration = reportingGeneration,
             monitoredPhysio = physio.data.takeIf { policy.monitoring && policy.worn }?.let {
                 it.copy(
                     heartRateBpm = selfStatus.physio?.hr,
                     skinTempF = selfStatus.physio?.sktF,
                     exertion = selfStatus.physio?.exert,
                     exertionClass = selfStatus.physio?.exert?.let(Utils.PhysioUtils::classifyExertion),
+                )
+            },
+            lastObservedVitals = lastObserved?.let { observed ->
+                physio.data.copy(
+                    heartRateBpm = observed.hr,
+                    skinTempF = observed.sktF,
+                    exertion = observed.exert,
+                    exertionClass = observed.exert?.let(Utils.PhysioUtils::classifyExertion),
                 )
             },
         )
@@ -2349,6 +2366,10 @@ class DataRepository(
         }
     )
     val receivedUserList: StateFlow<List<ReceivedUser>> = receivedUserStore.visibleItems
+    internal val receivedUserCopies = receivedUserStore.allItems
+
+    internal fun receivedUsersOnSource(sourceId: String): List<ReceivedUser> =
+        receivedUserStore.snapshot().values.filter { it.sourceServerId == sourceId }
 
     init {
         passiveSaDemand.setOnDemand {
@@ -3475,6 +3496,9 @@ class DataRepository(
 
     fun recordHeartRateSample(heartRate: Int, measuredAtMillis: Long?) {
         selfStatusHeartRate.value = measuredAtMillis?.takeIf { it > 0 }?.let { PhysioSample(heartRate, it) }
+        if (heartRate in 20..250 && measuredAtMillis != null && measuredAtMillis > 0) {
+            lastObservedHeartRate.value = PhysioSample(heartRate, measuredAtMillis)
+        }
     }
 
     suspend fun storeLatestHeartRate(heartRate: Int, measuredAtMillis: Long? = null) {
@@ -3497,6 +3521,9 @@ class DataRepository(
 
     suspend fun storeLatestSkinTemp(skinTemp: Float, measuredAtMillis: Long? = null) {
         selfStatusSkinTemperature.value = measuredAtMillis?.takeIf { it > 0 }?.let { PhysioSample(skinTemp, it) }
+        if (skinTemp.isFinite() && skinTemp in 59f..113f && measuredAtMillis != null && measuredAtMillis > 0) {
+            lastObservedSkinTemperature.value = PhysioSample(skinTemp, measuredAtMillis)
+        }
         _latestSkinTemp.emit(skinTemp)
     }
 
@@ -6208,6 +6235,41 @@ class DataRepository(
         prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] ?: DEFAULT_ENABLE_DYNAMIC_REPORTING
     }
 
+    data class SelfPliReportingState(val enabled: Boolean, val generation: Long) {
+        fun permits(generation: Long): Boolean = enabled && this.generation == generation
+    }
+
+    val selfPliReportingState: Flow<SelfPliReportingState> = context.dataStore.data.map { prefs ->
+        SelfPliReportingState(prefs[SELF_PLI_REPORTING_ENABLED] ?: true,
+            prefs[SELF_PLI_REPORTING_GENERATION] ?: 0L)
+    }
+
+    val getSelfPliReportingEnabled: Flow<Boolean> = selfPliReportingState.map { it.enabled }
+
+    suspend fun storeSelfPliReportingEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            if ((prefs[SELF_PLI_REPORTING_ENABLED] ?: true) != enabled) {
+                prefs[SELF_PLI_REPORTING_GENERATION] = (prefs[SELF_PLI_REPORTING_GENERATION] ?: 0L) + 1L
+                prefs[SELF_PLI_REPORTING_ENABLED] = enabled
+            }
+        }
+    }
+
+    suspend fun storeReportingStrategy(dynamic: Boolean?) {
+        val enabled = dynamic != null
+        context.dataStore.edit { prefs ->
+            if ((prefs[SELF_PLI_REPORTING_ENABLED] ?: true) != enabled) {
+                prefs[SELF_PLI_REPORTING_GENERATION] = (prefs[SELF_PLI_REPORTING_GENERATION] ?: 0L) + 1L
+                prefs[SELF_PLI_REPORTING_ENABLED] = enabled
+            }
+            if (dynamic != null) {
+                prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] = dynamic
+                prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_DYNAMIC_REPORTING, dynamic, identity = false)
+            }
+        }
+        if (dynamic != null) _enableDynamicReportingStrategy.emit(dynamic)
+    }
+
     suspend fun storeEnableDynamicReportingStrategy(enableDynamicRS: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] = enableDynamicRS
@@ -7117,6 +7179,8 @@ class DataRepository(
         private val LOCALIZATION_BLE_BEACON_LIST_KEY = stringPreferencesKey("localization_ble_beacon_list")
         private val CUSTOM_DEVELOPER_CONFIG_JSON = stringPreferencesKey("custom_developer_config_json")
         private val ENABLE_DYNAMIC_REPORTING_STRATEGY = booleanPreferencesKey("enable_dynamic_reporting_strategy")
+        private val SELF_PLI_REPORTING_ENABLED = booleanPreferencesKey("self_pli_reporting_enabled")
+        private val SELF_PLI_REPORTING_GENERATION = longPreferencesKey("self_pli_reporting_generation")
         private val CONSTANT_REPORTING_INTERVAL = intPreferencesKey("constant_reporting_interval")
         private val PHONE_MANAGED_SETTINGS_ENABLED = booleanPreferencesKey("phone_managed_settings_enabled")
         private val PHONE_MANAGED_COMPANION_ADDRESS = stringPreferencesKey("phone_managed_companion_address")

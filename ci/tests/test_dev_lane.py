@@ -101,6 +101,35 @@ class DevLaneTests(unittest.TestCase):
         self.assertEqual(git.call_count, 1)
         network.assert_not_called()
 
+    def test_source_snapshot_captures_tracked_uncommitted_and_unmerged_changes(self):
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=self.root, text=True,
+                                           stderr=subprocess.PIPE).strip()
+        git("init", "--quiet")
+        (self.root / "source.txt").write_text("base\n")
+        git("add", "source.txt")
+        git("-c", "user.name=Dev Lane Test", "-c", "user.email=dev@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "base")
+        base = git("rev-parse", "HEAD")
+        (self.root / "source.txt").write_text("unmerged\n")
+        git("add", "source.txt")
+        git("-c", "user.name=Dev Lane Test", "-c", "user.email=dev@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "unmerged")
+        (self.root / "source.txt").write_text("uncommitted\n")
+        head, resolved, source_patch = d.source_snapshot(self.root, base)
+        self.assertEqual((head, resolved), (git("rev-parse", "HEAD"), base))
+        self.assertIn(b"+uncommitted", source_patch)
+        self.assertNotIn(b"+unmerged", source_patch)
+        checker = Path(self.temp.name) / "checker"
+        subprocess.run(["git", "clone", "--quiet", "--no-checkout", str(self.root), str(checker)],
+                       check=True)
+        subprocess.run(["git", "checkout", "--quiet", "--detach", base], cwd=checker, check=True)
+        subprocess.run(["git", "apply", "--binary", "-"], cwd=checker, input=source_patch, check=True)
+        self.assertEqual((checker / "source.txt").read_text(), "uncommitted\n")
+        (self.root / "untracked.txt").write_text("untracked\n")
+        with self.assertRaisesRegex(d.DevError, "Untracked files"):
+            d.source_snapshot(self.root, base)
+
     def release(self, sha):
         state = dict(project_id="6739", pipeline_iid=1087, source_sha=sha, sha256="d" * 64)
         return dict(tag_name=d.publisher.TAG, draft=False, prerelease=False,
@@ -255,6 +284,67 @@ class DevLaneTests(unittest.TestCase):
             with self.assertRaisesRegex(d.DevError, "Dev Gradle build"):
                 d.build(self.root)
         self.assertFalse((self.root / d.STATE / "verified-build.json").exists())
+
+    def test_clean_builds_stage_both_abis_and_dirty_rebuild_invalidates_one(self):
+        abi = "arm64-v8a"
+        apk = self.apk_fixture(abi)
+        metadata = apk.with_name("output-metadata.json")
+        (self.root / "gradle").mkdir()
+        (self.root / "gradle/libs.versions.toml").write_text("")
+        def verify(root, signer, aapt, pin, target, env):
+            apk.write_bytes(target.encode())
+            metadata.write_text(json.dumps({"abi": target}))
+            return dict(apk=str(apk), abi=target, apk_sha256=hashlib.sha256(apk.read_bytes()).hexdigest())
+
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(d, "sdk_inputs", return_value=(Path("sdk.aar"), "d" * 64)), \
+                patch.object(d, "signing_environment", return_value=({}, "a" * 64)), \
+                patch.object(d, "android_tools", return_value=("apksigner", "aapt")), \
+                patch.object(d.shutil, "which", return_value="java"), \
+                patch.object(d, "git", side_effect=lambda root, cmd, *args: "a" * 40 if cmd == "rev-parse" else ""), \
+                patch.object(d.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(d, "verify_apk", side_effect=verify), contextlib.redirect_stdout(io.StringIO()):
+            for target in d.PUBLISH_ABIS:
+                d.build(self.root, abi=target)
+            for target in d.PUBLISH_ABIS:
+                stage = self.root / d.STATE / target
+                receipt = json.loads((stage / "verified-build.json").read_text())
+                self.assertEqual(Path(receipt["apk"]).read_bytes(), target.encode())
+                self.assertEqual(json.loads((stage / metadata.name).read_text()), {"abi": target})
+            with patch.object(d, "git", side_effect=["a" * 40, " M tracked", "a" * 40, ""]):
+                d.build(self.root, abi=abi)
+        self.assertFalse((self.root / d.STATE / abi / "verified-build.json").exists())
+        self.assertTrue((self.root / d.STATE / "x86_64" / "verified-build.json").exists())
+        self.assertTrue(json.loads((self.root / d.STATE / "verified-build.json").read_text())["dirty"])
+
+    def test_patch_build_stages_dirty_source_and_rejects_changes_during_build(self):
+        abi = "arm64-v8a"
+        apk = self.apk_fixture(abi)
+        (self.root / "gradle").mkdir()
+        (self.root / "gradle/libs.versions.toml").write_text("")
+        head, base, content = "a" * 40, "b" * 40, b"tracked patch"
+        snapshot = (head, base, content)
+        actual = dict(apk=str(apk), abi=abi, apk_sha256=hashlib.sha256(apk.read_bytes()).hexdigest())
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(d, "sdk_inputs", return_value=(Path("sdk.aar"), "d" * 64)), \
+                patch.object(d, "signing_environment", return_value=({}, "a" * 64)), \
+                patch.object(d, "android_tools", return_value=("apksigner", "aapt")), \
+                patch.object(d.shutil, "which", return_value="java"), \
+                patch.object(d, "git", side_effect=lambda root, cmd, *args: head if cmd == "rev-parse" else " M source"), \
+                patch.object(d.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(d, "verify_apk", return_value=actual), \
+                patch.object(d, "source_snapshot", return_value=snapshot), contextlib.redirect_stdout(io.StringIO()):
+            d.build(self.root, abi=abi, source_base=base)
+            stage = self.root / d.STATE / abi
+            receipt = json.loads((stage / "verified-build.json").read_text())
+            self.assertTrue(receipt["dirty"])
+            self.assertEqual(receipt["source_base"], base)
+            self.assertEqual(receipt["patch_sha256"], hashlib.sha256(content).hexdigest())
+            self.assertEqual((stage / "source.patch").read_bytes(), content)
+            with patch.object(d, "source_snapshot", side_effect=[snapshot, (head, base, b"changed")]), \
+                    self.assertRaisesRegex(d.DevError, "Source changed during Dev build"):
+                d.build(self.root, abi=abi, source_base=base)
+            self.assertFalse((stage / "verified-build.json").exists())
 
 
 if __name__ == "__main__":

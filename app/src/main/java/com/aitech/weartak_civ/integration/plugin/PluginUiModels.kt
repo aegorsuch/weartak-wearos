@@ -33,6 +33,12 @@ data class PluginUI(
     val menuLabel: String?
         get() = when (pluginId) {
             "com.weartak.plugin.gotenna", "com.weartak.plugin.takcad" -> null
-            else -> menuSubtitle?.takeIf { it.isNotBlank() } ?: loadingStatus.toString()
+            else -> menuSubtitle?.takeIf {
+                it.isNotBlank() && it.trim().lowercase(java.util.Locale.ROOT) !in
+                    setOf("enabled", "disabled", "loaded", "not_loaded", "not loaded")
+            } ?: when (loadingStatus) {
+                PluginLoadingStatus.NOT_LOADED, PluginLoadingStatus.LOADED -> null
+                else -> loadingStatus.toString()
+            }
         }
 }

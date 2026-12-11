@@ -100,13 +100,13 @@ class EnrollmentCleanupTest {
         val companion = CompanionAppService()
         @Suppress("UNCHECKED_CAST")
         val pending = CompanionAppService::class.java.getDeclaredField("pendingJson").apply { isAccessible = true }
-            .get(companion) as ArrayDeque<String>
+            .get(companion) as ArrayDeque<CompanionAppService.PendingJson>
         val settings = """{"msgType":"settings_changed","payload":{"password":"fake-secret"}}"""
-        pending.add(settings)
-        pending.add(org.json.JSONObject().put("msgType", "chat")
-            .put("payload", org.json.JSONObject().put("msg", command)).toString())
+        pending.add(CompanionAppService.PendingJson(settings))
+        pending.add(CompanionAppService.PendingJson(org.json.JSONObject().put("msgType", "chat")
+            .put("payload", org.json.JSONObject().put("msg", command)).toString()))
         companion.onPurgeSensitiveEnrollments(PurgeSensitiveEnrollmentCopies())
-        assertEquals(listOf(settings), pending.toList())
+        assertEquals(listOf(settings), pending.map { it.json })
         val dispatch = CotDispatchService()
         @Suppress("UNCHECKED_CAST")
         val queue = CotDispatchService::class.java.getDeclaredField("pendingChatMsgQueue").apply { isAccessible = true }

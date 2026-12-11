@@ -5,7 +5,8 @@ param(
     [ValidateSet("armeabi-v7a", "arm64-v8a", "x86_64")]
     [string]$Abi = "arm64-v8a",
     [ValidateSet(1, 2)]
-    [int]$Repeat = 1
+    [int]$Repeat = 1,
+    [string]$SourceBase = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -91,7 +92,9 @@ try {
             & python (Join-Path $PSScriptRoot "publish_dev_release.py") --publish
             if ($LASTEXITCODE -ne 0) { throw "Dev publication incomplete; inspect reported failure." }
         } else {
-            & python (Join-Path $PSScriptRoot "dev_lane.py") build --abi $Abi --repeat $Repeat
+            $buildArgs = @("build", "--abi", $Abi, "--repeat", $Repeat)
+            if ($SourceBase) { $buildArgs += @("--source-base", $SourceBase) }
+            & python (Join-Path $PSScriptRoot "dev_lane.py") @buildArgs
             if ($LASTEXITCODE -ne 0) { throw "Dev build failed; no verified APK produced." }
         }
     } finally { Pop-Location }

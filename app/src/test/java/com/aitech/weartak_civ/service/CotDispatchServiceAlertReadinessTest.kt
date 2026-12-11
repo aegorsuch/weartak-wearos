@@ -1110,6 +1110,7 @@ class CotDispatchServiceAlertReadinessTest {
         init {
             every { companion.gateway } returns gateway
             every { companion.offerGatewayCot(any()) } answers { gatewaySent += firstArg<String>(); true }
+            every { companion.offerGatewayCot(any(), any(), any()) } answers { gatewaySent += firstArg<String>(); true }
             MainActivity.mainActivity = mockk {
                 every { applicationContext } returns RuntimeEnvironment.getApplication()
             }

@@ -110,7 +110,7 @@ does not import a client identity or private key.
    administrator, and its SHA-256 fingerprint over a separate trusted channel.
    Bundles, PKCS#12 truststores, private keys, expired certificates and non-CA
    certificates are not supported. Maximum size: 64 KiB.
-2. With authorized ADB access and ADB Test Controls explicitly enabled, stage
+2. With authorized ADB access and ADB Controls explicitly enabled, stage
    the public PEM certificate in app-private storage, avoiding external-file
    access restrictions on managed watches. For regular WearTAK:
 

@@ -219,6 +219,43 @@ class HostMoppPpeControlTest {
         assertTrue(saved.state!!.contributing)
     }
 
+    @Test fun moppPackageIsScopedToDevHost() {
+        assertEquals("com.weartak.plugin.mopp.dev",
+            MoppPluginAvailability.packageForHost(true, "com.weartak.wearos.dev"))
+        assertEquals("com.weartak.plugin.mopp",
+            MoppPluginAvailability.packageForHost(false, "com.weartak.wearos.dev"))
+        assertEquals("com.weartak.plugin.mopp",
+            MoppPluginAvailability.packageForHost(true, "com.weartak.wearos"))
+    }
+
+    @Test fun otherMoppVariantDoesNotReceivePpeControl() {
+        val otherPackage = if (MoppPluginAvailability.PACKAGE.endsWith(".dev")) {
+            "com.weartak.plugin.mopp"
+        } else {
+            "com.weartak.plugin.mopp.dev"
+        }
+        val app = mockk<WearTakApplication>(relaxed = true)
+        every { app.repo } returns repo
+        val ingress = mockk<PluginIngressPort>(relaxed = true)
+        every { ingress.packagesForUid(app, Process.myUid()) } returns setOf(otherPackage)
+        val manager = mockk<PluginManager>(relaxed = true)
+        every { manager.onConnectionReady(any()) } returns true
+        val component = ComponentName(otherPackage, ".PluginService")
+        val connection = PluginConnection(app, ingress, component, Process.myUid(), manager,
+            mockk<PluginTrust>(relaxed = true))
+        val plugin = FakeWearTakPlugin(otherPackage, apiVersion = 2)
+        try {
+            connection.onServiceConnected(component, plugin.asBinder())
+            awaitPluginLifecycle(otherPackage)
+            val extras = plugin.lastInit!!.hostExtras
+            assertFalse(extras.getBoolean(MoppPpeContract.EXTRA_CAPABILITY))
+            assertFalse(extras.containsKey(MoppPpeContract.EXTRA_CONTROL))
+        } finally {
+            connection.tearDownBinder("test")
+            awaitPluginLifecycle(otherPackage)
+        }
+    }
+
     @Test fun boundCompatiblePluginNeedsTypedReadAndDeathRevokesBeforeManagerCleanup() {
         verifyBoundPluginHandshakeAndDeath(2)
     }

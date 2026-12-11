@@ -1,0 +1,11 @@
+<resources>
+    <string name="diagnostics_delivery_no_local_recipient">Không có liên hệ khả dụng trên Wi-Fi cục bộ.</string>
+    <string name="diagnostics_delivery_select">Gửi nhật ký tới</string>
+    <string name="diagnostics_delivery_no_recipient">Không có liên hệ khả dụng trên máy chủ này.</string>
+    <string name="diagnostics_delivery_uploading">Đang tải nhật ký lên…</string>
+    <string name="diagnostics_delivery_waiting">Đã gửi đề nghị. Đang chờ người nhận…</string>
+    <string name="diagnostics_delivery_received">Người nhận báo đã nhận nhật ký.</string>
+    <string name="diagnostics_delivery_rejected">Người nhận không thể nhận nhật ký.</string>
+    <string name="diagnostics_delivery_unconfirmed">Không có xác nhận. Chưa xác nhận gửi thành công.</string>
+    <string name="diagnostics_delivery_failed">Gửi thất bại. Kiểm tra kết nối và thử lại.</string>
+</resources>

@@ -150,7 +150,24 @@ class CompanionSelfStatusTest {
         assertNull(selfStatusSnapshot(old.copy(policy = old.policy.copy(monitoring = false)), now, true).physio)
         assertNull(selfStatusSnapshot(old.copy(policy = old.policy.copy(heartRateEnabled = false)), now, true).physio!!.hr)
         assertNull(selfStatusSnapshot(old.copy(policy = old.policy.copy(skinTemperatureEnabled = false)), now, true).physio!!.sktF)
-        assertNull(selfStatusSnapshot(old.copy(heartRate = PhysioSample(72, now + 30_001)), now, true).physio!!.hr)
+        assertEquals(72, selfStatusSnapshot(old.copy(heartRate = PhysioSample(72, now + 30_001)), now, true).physio!!.hr)
+    }
+
+    @Test fun pliLastObservedKeepsOriginalTimesAndHonorsMonitoringControls() {
+        val old = now - 86_400_000L
+        val samples = input.copy(
+            heartRate = PhysioSample(72, old),
+            skinTemperature = PhysioSample(93.4f, old - 1000),
+        )
+        assertNull(selfStatusSnapshot(samples, now).physio)
+        val observed = selfStatusSnapshot(samples, now, allowOlderSamples = true).physio!!
+        assertEquals(72, observed.hr)
+        assertEquals(old, observed.measuredAt)
+        assertEquals(old - 1000, observed.sktFMeasuredAt)
+        assertNull(selfStatusSnapshot(samples.copy(policy = samples.policy.copy(worn = false)),
+            now, allowOlderSamples = true).physio)
+        assertNull(selfStatusSnapshot(samples.copy(policy = samples.policy.copy(monitoring = false)),
+            now, allowOlderSamples = true).physio)
     }
 
     @Test fun boundsFutureAndStaleSamplesAreRejectedIndividually() {

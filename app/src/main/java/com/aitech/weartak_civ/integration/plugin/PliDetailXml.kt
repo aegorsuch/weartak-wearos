@@ -13,7 +13,7 @@ internal object PliDetailXml {
     private val namePattern = Regex("[A-Za-z_][A-Za-z0-9._-]{0,63}")
     private val reservedTags = setOf(
         "event", "point", "detail", "takv", "status", "precisionlocation",
-        "weartak_location", "remarks", "_atmist_", "physiology", "contact",
+        "weartak_location", "remarks", "_atmist_", "physiology", "biometrics", "contact",
         "__group", "track", "ditto", "uid", "link", "emergency", "usericon",
         "color", "__chat", "marti", "__forcedelete",
     )

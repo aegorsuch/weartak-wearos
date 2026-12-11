@@ -3,6 +3,8 @@ package com.aitech.weartak_civ.integration.plugin
 import android.os.Bundle
 import android.os.RemoteException
 import android.util.Log
+import android.content.pm.PackageManager
+import com.weartak.plugin.sdk.mapoverlay.v1.IPluginMapOverlay
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.cot.TakServerCotEnvelope
 import com.aitech.weartak_civ.data.DataRepository
@@ -43,6 +45,8 @@ class PluginSettingsCoordinator(
     private val crmSettingsState = MutableStateFlow<CrmPluginSettings?>(null)
     internal val crmSettings = crmSettingsState.asStateFlow()
     private val pluginRefs = ConcurrentHashMap<String, IWearTakPlugin>()
+    private val pluginConnectionsState = MutableStateFlow<Map<String, IWearTakPlugin>>(emptyMap())
+    internal val pluginConnections = pluginConnectionsState.asStateFlow()
     private val transportHosts = ConcurrentHashMap<String, PluginTransportHostV1Impl>()
     private val syncMutex = Mutex()
     private var hostWatcherStarted = false
@@ -100,12 +104,14 @@ class PluginSettingsCoordinator(
     fun registerPlugin(pluginId: String, plugin: IWearTakPlugin) = synchronized(pluginRefs) {
         if (pluginId == TrustedCommunityPlugin.PACKAGE) ++dittoForwardingRevision
         pluginRefs[pluginId] = plugin
+        pluginConnectionsState.update { it + (pluginId to plugin) }
         updateOutboundCotAvailability()
     }
 
     fun unregisterPlugin(pluginId: String) = synchronized(pluginRefs) {
         if (pluginId == TrustedCommunityPlugin.PACKAGE) ++dittoForwardingRevision
         pluginRefs.remove(pluginId)
+        pluginConnectionsState.update { it - pluginId }
         transportHosts.remove(pluginId)
         cache.remove(pluginId)
         if (pluginId == CRM_PLUGIN_PACKAGE) crmSettingsState.value = null
@@ -128,6 +134,41 @@ class PluginSettingsCoordinator(
     }
 
     internal fun connectionToken(pluginId: String): IWearTakPlugin? = pluginRefs[pluginId]
+
+    internal fun getNativeMapOverlay(pluginId: String): NativeMapOverlay? {
+        val plugin = pluginRefs[pluginId] ?: return null
+        if (trafficAdmissionForPlugin(pluginId) != null) {
+            Log.w(TAG, "native map overlay is unavailable for traffic-managed plugin $pluginId")
+            return null
+        }
+        return try {
+            if (!advertisesNativeMapOverlay(getHostedMainUi(pluginId)) || pluginRefs[pluginId] !== plugin) return null
+            val binder = requireNotNull(plugin.mainUiState).getBinder(NATIVE_MAP_OVERLAY_KEY) ?: return null
+            val overlay = IPluginMapOverlay.Stub.asInterface(binder) ?: return null
+            val controls = parseNativeMapControls(requireNotNull(overlay.layout))
+            val uid = app.packageManager.getApplicationInfo(pluginId, 0).uid
+            if (pluginRefs[pluginId] !== plugin) null
+            else NativeMapOverlay(pluginId, uid, plugin, overlay, controls)
+        } catch (e: RemoteException) {
+            Log.w(TAG, "native map overlay query failed for $pluginId", e)
+            null
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "native map overlay contract rejected for $pluginId", e)
+            null
+        } catch (e: PackageManager.NameNotFoundException) {
+            Log.w(TAG, "native map overlay package unavailable for $pluginId", e)
+            null
+        } catch (e: SecurityException) {
+            Log.w(TAG, "native map overlay access denied for $pluginId", e)
+            null
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "native map overlay is no longer active for $pluginId", e)
+            null
+        } catch (e: android.os.BadParcelableException) {
+            Log.w(TAG, "native map overlay returned malformed data for $pluginId", e)
+            null
+        }
+    }
 
     internal fun supportsHostedMainUi(pluginId: String): Boolean {
         val plugin = pluginRefs[pluginId] ?: return false
@@ -328,6 +369,7 @@ class PluginSettingsCoordinator(
 
         scope.launch {
             for ((pluginId, plugin, token, trafficAdmission) in targets) {
+                if (eligible?.invoke() == false) continue
                 val state = cache[pluginId]
                 if (eligible?.invoke() == false || pluginRefs[pluginId] !== plugin || forwardingFenced(pluginId, fieldId) ||
                     (token != null && !isDittoForwardingTokenCurrent(token)) ||

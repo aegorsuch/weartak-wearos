@@ -21,7 +21,10 @@ import io.mockk.mockk
 import io.mockk.spyk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +44,15 @@ import org.xml.sax.InputSource
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class InteractionIdentityPliTest {
+    private lateinit var service: CotDispatchService
+
+    @After fun cleanup() {
+        if (::service.isInitialized) {
+            (CotDispatchService::class.java.getDeclaredField("serviceScope").apply { isAccessible = true }
+                .get(service) as CoroutineScope).cancel()
+        }
+    }
+
     @Test fun identityBurstPublishesLatestIdentityWithoutWaitingForNewFixAndPreservesFixTime() = runBlocking {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
         MainActivity.device_uid = "test-watch"
@@ -68,6 +80,8 @@ class InteractionIdentityPliTest {
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         }
         val repo = mockk<DataRepository>()
+        every { repo.getSelfPliReportingEnabled } returns realRepo.getSelfPliReportingEnabled
+        every { repo.selfPliReportingState } returns realRepo.selfPliReportingState
         val currentLocation = MutableStateFlow<Location?>(fix)
         every { repo.latestLocation } returns currentLocation
         every { repo.isCurrentLocationInput(any()) } answers { realRepo.isCurrentLocationInput(firstArg()) }
@@ -98,9 +112,9 @@ class InteractionIdentityPliTest {
             secondArg<suspend () -> Boolean>().invoke()
         }
         val hostApp = mockk<WearTakApplication>(relaxed = true)
-        every { hostApp.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } returns false
         every { hostApp.pluginManager.settingsCoordinator.outboundCotAvailable } returns MutableStateFlow(false)
-        val service = spyk(CotDispatchService())
+        every { hostApp.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } returns false
+        service = spyk(CotDispatchService())
         every { service.applicationContext } returns hostApp
         fun inject(name: String, value: Any) {
             CotDispatchService::class.java.getDeclaredField(name).apply {
@@ -147,7 +161,8 @@ class InteractionIdentityPliTest {
         every { companion.companionAppReady } returns MutableStateFlow(true)
         companionConnected.value = true
         val gatewaySent = mutableListOf<String>()
-        every { companion.offerGatewayCot(any(), any()) } answers { gatewaySent += firstArg<String>(); true }
+        every { companion.offerGatewayCot(any()) } answers { gatewaySent += firstArg<String>(); true }
+        every { companion.offerGatewayCot(any(), any(), any()) } answers { gatewaySent += firstArg<String>(); true }
         coEvery { repo.snapshotPli() } returns snapshot.copy(loc = null)
         service.buildAndSendPhysioLocationCotMsg()
         assertTrue(gatewaySent.isEmpty())

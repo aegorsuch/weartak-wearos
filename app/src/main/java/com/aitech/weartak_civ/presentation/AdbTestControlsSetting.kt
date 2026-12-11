@@ -23,7 +23,7 @@ internal fun AdbTestControlsSetting() {
     var changing by remember(context) { mutableStateOf(false) }
     WearTAKToggleChip(
         title = stringResource(R.string.adb_test_controls),
-        description = stringResource(R.string.adb_test_controls_description),
+        compactTitle = true,
         checkedLive = enabled,
         enabled = !changing,
         onCheckedChange = { value ->

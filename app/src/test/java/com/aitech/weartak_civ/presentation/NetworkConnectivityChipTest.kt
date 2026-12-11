@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.navigation.compose.rememberNavController
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -54,7 +55,62 @@ class NetworkConnectivityChipTest {
                     showNetworkLockedNotice = { lockNotices++ }
                 )
             }
+
         }
+    }
+
+    @Test fun switchedOffTakAndSitxHideSubtitleButOtherRowsKeepTheirs() {
+        render()
+        for (transport in listOf("tak", "sitx")) {
+            compose.runOnIdle { key.value = transport; checked.value = true; phoneManaged.value = false }
+            compose.onNodeWithText("Subtitle").assertIsDisplayed()
+            compose.runOnIdle { checked.value = false }
+            compose.onNodeWithText("Subtitle").assertDoesNotExist()
+            compose.runOnIdle { phoneManaged.value = true }
+            compose.onNodeWithText("Subtitle").assertDoesNotExist()
+            compose.onNodeWithText("Bonded").assertDoesNotExist()
+        }
+        compose.runOnIdle { key.value = "multicast"; phoneManaged.value = false }
+        compose.onNodeWithText("Subtitle").assertIsDisplayed()
+    }
+
+    @Test fun sitxRowsShowUnconfiguredWhenEnabledIncludingWhenPhoneManaged() {
+        var enabled by mutableStateOf(true)
+        var configured by mutableStateOf(false)
+        var hasGroup by mutableStateOf(false)
+        var managed by mutableStateOf(false)
+        compose.setContent {
+            WearTAKCIVTheme {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val checklistStatus = sitxNetworkStatus(enabled, configured, hasGroup, false, false)
+                    ?.let(context::getString).orEmpty()
+                val mainStatus = sitxMainNetworkStatus(enabled, configured, hasGroup)
+                    ?.let(context::getString).orEmpty()
+                androidx.compose.foundation.layout.Column {
+                    for (status in listOf(checklistStatus, mainStatus)) {
+                        NetworkConnectivityChip(
+                            row = NetworkConnectivityRow("sitx", "Sit(x) TAK", status, enabled, {},
+                                showSubtitleWhenPhoneManaged = enabled && (!configured || !hasGroup)),
+                            networkPreferencesLocked = false,
+                            phoneManagedSettings = managed,
+                            navigate = {},
+                            showPhoneManagedNotice = {},
+                            showNetworkLockedNotice = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.onAllNodesWithText("Unconfigured").assertCountEquals(2)
+        compose.runOnIdle { managed = true }
+        compose.onAllNodesWithText("Unconfigured").assertCountEquals(2)
+        compose.runOnIdle { configured = true }
+        compose.onAllNodesWithText("Unconfigured").assertCountEquals(2)
+        compose.runOnIdle { managed = false; hasGroup = true }
+        compose.onAllNodesWithText("Unconfigured").assertCountEquals(0)
+        compose.onNodeWithText("Enabled").assertExists()
+        compose.runOnIdle { configured = false; enabled = false }
+        compose.onAllNodesWithText("Unconfigured").assertCountEquals(0)
     }
 
     @Test fun everyBuiltInLabelRoutesWithoutTogglingAndSwitchOnlyToggles() {
@@ -132,12 +188,65 @@ class NetworkConnectivityChipTest {
             phoneManaged.value = false
             networkLocked.value = true
         }
+
         compose.onNodeWithText("Transport").performClick()
         compose.runOnIdle {
             assertEquals(1, lockNotices)
             assertTrue(routes.isEmpty())
             assertEquals(0, toggles)
         }
+    }
+
+    @Test fun outerServerControlKeepsDetailsAccessibleWhenNetworkIsLocked() {
+        compose.setContent {
+            WearTAKCIVTheme {
+                NetworkConnectivityChip(
+                    row = NetworkConnectivityRow("tak", "TAK Servers", "1 Connected", checked.value,
+                        { checked.value = it; toggles++ }),
+                    networkPreferencesLocked = networkLocked.value,
+                    phoneManagedSettings = phoneManaged.value,
+                    navigate = { routes += it },
+                    showPhoneManagedNotice = { phoneNotices++ },
+                    showNetworkLockedNotice = { lockNotices++ },
+                    blockTakSettingsWhenNetworkLocked = false,
+                )
+            }
+        }
+        compose.onNode(hasContentDescription("TAK Servers") and !isToggleable(), useUnmergedTree = true)
+            .assertExists()
+        compose.onNodeWithTag("network_tak_toggle").performClick().assertIsOff()
+        compose.runOnIdle { assertEquals(1, toggles); networkLocked.value = true }
+        compose.onNodeWithTag("network_tak_toggle").assertIsNotEnabled()
+        compose.onNodeWithTag("network_tak_settings").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("tak_servers"), routes)
+            assertEquals(0, lockNotices)
+            networkLocked.value = false
+            phoneManaged.value = true
+        }
+
+        compose.onNodeWithTag("network_tak_toggle").assertIsNotEnabled()
+        compose.onNodeWithTag("network_tak_settings").performClick()
+        compose.runOnIdle { assertEquals(1, phoneNotices); assertEquals(1, routes.size) }
+    }
+
+    @Test fun outerMulticastControlShowsChecklistIcon() {
+        compose.setContent {
+            WearTAKCIVTheme {
+                MulticastNetworkPreference(
+                    enabled = checked.value,
+                    phoneManagedSettings = phoneManaged.value,
+                    networkPreferencesLocked = false,
+                    onCheckedChange = { checked.value = it },
+                    navController = rememberNavController(),
+                    showPhoneManagedNotice = {}
+                )
+            }
+        }
+        val title = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+            .getString(com.aitech.weartak_civ.R.string.tak_sa_multicast)
+        compose.onNode(hasContentDescription(title) and !isToggleable(), useUnmergedTree = true)
+            .assertExists()
     }
 
     @Test fun pluginWithoutDestinationRetainsToggleOnlyAndLocks() {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="adb_test_controls">Contrôles de test ADB</string>
+    <string name="adb_test_controls">Contrôles ADB</string>
     <string name="adb_test_controls_description">Autoriser les commandes de test ADB shell lorsque cette option est activée</string>
-    <string name="adb_test_controls_failed">Impossible de modifier les contrôles de test ADB</string>
+    <string name="adb_test_controls_failed">Impossible de modifier les contrôles ADB</string>
 </resources>

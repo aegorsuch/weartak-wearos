@@ -2,6 +2,7 @@ package com.aitech.weartak_civ.data.takserver
 
 import android.app.Application
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -22,6 +23,7 @@ import java.util.zip.ZipOutputStream
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.StringReader
+import com.aitech.weartak_civ.data.takserver.TakDataPackageRequest.PackageAcknowledgement
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -61,6 +63,15 @@ class TakDataPackageTest {
     ) = """<event uid="offer" type="b-f-t-r"><detail>
         <fileshare filename="route.zip" sha256="$hash" sizeInBytes="$size" senderUrl="$url"/>
         </detail></event>"""
+
+    @Test fun diagnosticsOfferSupportsPeerHostedHttp() {
+        val url = "http://192.168.1.2:8080/getfile?file=sample".toHttpUrl()
+        val xml = TakDataPackageRequest.buildDiagnosticsOffer(
+            "recipient", "sender", "WearTAK", url, "a".repeat(64), 100, "ack", 1_000L)
+        assertTrue(xml.contains("b-f-t-r"))
+        assertTrue(xml.contains("senderUrl='${url}'"))
+        assertTrue(xml.contains("ackrequested='true'"))
+    }
 
     @Test fun localOfferDiagnosticsExcludeCredentialsQueriesAndHashValues() {
         val xml = request(
@@ -396,6 +407,62 @@ class TakDataPackageTest {
         assertEquals(expectedHash, uploadClient(expectedHash).upload(packageBytes, "watch-1"))
         assertThrows(IOException::class.java) { uploadClient("0".repeat(64)).upload(packageBytes, "watch-1") }
         assertThrows(IOException::class.java) { uploadClient(expectedHash, 302).upload(packageBytes, "watch-1") }
+    }
+
+    @Test fun deliveryOfferTargetsContactAndRequestsReceipt() {
+        val hash = "a".repeat(64)
+        val xml = TakDataPackageRequest.buildDiagnosticsOffer("recipient&1", "watch", "Watch & One",
+            "https://server.example:8443/Marti/sync/content?hash=$hash".toHttpUrl(),
+            hash, 123, "ack-1", 1_000L)
+        val parsed = TakDataPackageRequest.parse(xml)
+        assertEquals("ack-1", parsed.ackUid)
+        assertEquals("watch", parsed.senderUid)
+        assertEquals(hash, parsed.sha256)
+        assertTrue(xml.contains("<dest uid='recipient&amp;1'/>"))
+        assertTrue(xml.contains("senderCallsign='Watch &amp; One'"))
+        assertThrows(IllegalArgumentException::class.java) {
+            TakDataPackageRequest.buildDiagnosticsOffer("", "watch", "Watch",
+                "https://server.example:8443/Marti/sync/content?hash=$hash".toHttpUrl(),
+                hash, 123, "ack-1", 1_000L)
+        }
+    }
+
+    @Test fun acknowledgementsRequireValidFieldsAndEvent() {
+        val hash = "a".repeat(64)
+        val xml = """<event type="b-f-t-a"><detail><ackresponse uid="ack-1" senderUid="user-1" sha256="$hash" success="true"/></detail></event>"""
+        assertEquals(PackageAcknowledgement("ack-1", "user-1", hash, true), PackageAcknowledgement.parse(xml))
+        assertFalse(PackageAcknowledgement.parse(xml.replace("""success="true"""", """success="false"""")).success)
+        assertThrows(IllegalArgumentException::class.java) { PackageAcknowledgement.parse(xml.replace("b-f-t-a", "b-f-t-r")) }
+        assertThrows(IllegalArgumentException::class.java) { PackageAcknowledgement.parse(xml.replace("<detail>", "<other>").replace("</detail>", "</other>")) }
+        assertThrows(IllegalArgumentException::class.java) { PackageAcknowledgement.parse(xml.replace(hash, "bad")) }
+    }
+
+    @Test fun deliveryRequiresPrivateMetadataBeforeOffer() {
+        val bytes = sample()
+        val expected = hash(bytes)
+        var metadataStatus = 200
+        val requests = mutableListOf<String>()
+        val client = TakDataPackageClient("configured.example", OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requests.add("${request.method} ${request.url.encodedPath}")
+            val isMetadata = request.url.encodedPath.endsWith("/tool")
+            if (isMetadata) {
+                assertEquals("/Marti/api/sync/metadata/$expected/tool", request.url.encodedPath)
+                val body = Buffer()
+                requireNotNull(request.body).writeTo(body)
+                assertEquals("private", body.readUtf8())
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(if (isMetadata) metadataStatus else 200).message("test")
+                .body((if (isMetadata) "" else "https://configured.example/Marti/sync/content?hash=$expected")
+                    .toResponseBody("text/plain".toMediaType())).build()
+        }.build())
+        val (actualHash, url) = client.uploadForDelivery(bytes, "watch")
+        assertEquals(expected, actualHash)
+        assertEquals("configured.example", url.host)
+        assertEquals(listOf("POST /Marti/sync/missionupload", "PUT /Marti/api/sync/metadata/$expected/tool"), requests)
+        metadataStatus = 403
+        assertThrows(IOException::class.java) { client.uploadForDelivery(bytes, "watch") }
     }
 
     @Test fun importsOptionalLocalCaptureWithoutKeepingItInTheRepository() {

@@ -48,12 +48,14 @@ class ConnectionStatusPriorityUiTest {
                     priority = moveConnectionPriority(priority, available, key, offset)
                 }, onReset = { priority = defaultConnectionPriority }, onBack = {})
         }
+        compose.onNodeWithText("Network Prefs List").assertExists()
         val layouts = mutableListOf<TextLayoutResult>()
         val title = compose.onNodeWithText("Network Prefs List").fetchSemanticsNode()
         assertTrue(title.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
-        assertEquals(1, layouts.single().lineCount)
+        assertEquals("layout=${layouts.single()}", 1, layouts.single().lineCount)
         assertFalse(layouts.single().hasVisualOverflow)
         compose.onNodeWithContentDescription("Reset priority").assertExists().assertIsEnabled()
+        compose.onNodeWithText("First active entry supplies the home icon. Connected and connecting entries can be moved separately. Disconnected is always the fallback.").assertDoesNotExist()
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToKey("tak")
         compose.onNodeWithText("2. TAK Servers").assertExists()
@@ -80,18 +82,18 @@ class ConnectionStatusPriorityUiTest {
 
     @Test fun homePluginIconAnnouncesSelectedRouteInsteadOfCompanionAndChangesLive() {
         var status by mutableStateOf(HomeConnectionStatus(
-            "plugin:atom:mesh", R.drawable.tak_server_connected, R.string.network_preferences,
+            "plugin:atom:mesh", R.drawable.tak_server_connected, R.string.main_network_prefs,
             R.string.plugin_route_connected, "ATOM: Meshtastic", ColorDrawable(Color.RED)))
         compose.setContent { WearTAKCIVTheme { HomeConnectionIcon(status, Modifier.size(25.dp)) } }
-        compose.onNodeWithContentDescription("ATOM: Meshtastic, Connected. Open Network Preferences")
+        compose.onNodeWithContentDescription("ATOM: Meshtastic, Connected. Open Network Prefs")
             .assertIsDisplayed()
         compose.runOnIdle {
             status = HomeConnectionStatus("ditto", R.drawable.ic_integration_ditto,
                 R.string.ditto, R.string.ditto_sync_active)
         }
-        compose.onNodeWithContentDescription("Ditto Edge Sync, Sync active. Open Network Preferences")
+        compose.onNodeWithContentDescription("Ditto Edge Sync, Sync active. Open Network Prefs")
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("ATOM: Meshtastic, Connected. Open Network Preferences")
+        compose.onNodeWithContentDescription("ATOM: Meshtastic, Connected. Open Network Prefs")
             .assertDoesNotExist()
     }
 

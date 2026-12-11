@@ -274,6 +274,7 @@ feature-specific testing/acceptance instructions follow.
 
 #### 5.9.0
 
+- [Dev build 20261205T231753044206Z](https://github.com/aegorsuch/weartak-wearos/releases/tag/WearTAK-Dev) — Add opt-in ADB profile controls and improve Dev coexistence and alert cancellation.
 - [p1118](https://git.tak.gov/core/weartak-core/wearos-tak-civ/-/pipelines/1910950) (Posted 040653Z DEC 26) — Fixed Market catalog compatibility and Stable self-updates; preserved plugin access for older clients.
 
 #### 5.8.4

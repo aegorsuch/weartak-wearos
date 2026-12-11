@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.datastore.preferences.core.edit
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.DataRepository
@@ -55,12 +57,17 @@ class StayConnectedOffWristSettingTest {
             val enabled by repository.stayConnectedOffWrist.collectAsState(initial = false)
             val scope = rememberCoroutineScope()
             DebugInformationPage(
-                DebugDisplayInfo("test", 1, "release", "test", "test", "WIFI", "test", "N/A", 8000),
+                DebugDisplayInfo("release", "test", "test", "WIFI", "test", "N/A", 8000),
                 {}, {}, {}, stayConnectedOffWrist = enabled,
                 onStayConnectedOffWristChange = { scope.launch { repository.storeStayConnectedOffWrist(it) } })
         }
-        assertEquals("Stay Connected Off-Wrist", title)
+        assertEquals("Off-Wrist Connect", title)
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(title))
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(title, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().hasVisualOverflow)
         compose.onNodeWithText("TAK + Ditto", substring = true).assertDoesNotExist()
         compose.onNodeWithText(title).assertIsOff().performClick()
         compose.waitUntil {

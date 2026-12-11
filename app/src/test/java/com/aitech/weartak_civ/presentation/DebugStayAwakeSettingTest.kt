@@ -8,9 +8,15 @@ import android.os.BatteryManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.aitech.weartak_civ.data.DataRepository
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import com.aitech.weartak_civ.BuildConfig
+import com.aitech.weartak_civ.R
+import com.aitech.weartak_civ.integration.plugin.PluginTakServer
+import com.aitech.weartak_civ.service.AppDiagnostics
 import com.aitech.weartak_civ.service.DebugStayAwakePreferences
 import com.aitech.weartak_civ.service.DebugStayAwakeService
 import org.junit.Assert.*
@@ -44,44 +50,44 @@ class DebugStayAwakeSettingTest {
 
     @Test fun chargingToggleDefaultsOffAndPersistsIndependently() {
         compose.setContent { ChargingDeveloperSetting() }
-        compose.onNodeWithText("While charging").assertIsOff().performClick()
+        compose.onNodeWithText("Charging Debug").assertIsOff().performClick()
         compose.waitUntil { DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOn()
+        compose.onNodeWithText("Charging Debug").assertIsOn()
         compose.runOnIdle {
             assertFalse(DebugStayAwakePreferences(app).enabled)
             assertNull(shadowOf(app).nextStartedService)
         }
 
-        compose.onNodeWithText("While charging").performClick()
+        compose.onNodeWithText("Charging Debug").performClick()
         compose.waitUntil { !DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOff()
+        compose.onNodeWithText("Charging Debug").assertIsOff()
     }
 
     @Test fun missingPermissionPreservesEnabledChoiceAndShowsGrantSubtitle() {
         shadowOf(app).denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
         DebugStayAwakePreferences(app).setChargingEnabled(true)
         compose.setContent { ChargingDeveloperSetting() }
-        compose.onNodeWithText("While charging").assertIsOn().assertIsEnabled()
+        compose.onNodeWithText("Charging Debug").assertIsOn().assertIsEnabled()
         compose.onNodeWithText("Wireless debugging needs adb grant").assertExists()
         compose.onNodeWithText(
             "adb shell pm grant ${BuildConfig.APPLICATION_ID} android.permission.WRITE_SECURE_SETTINGS",
             substring = true
         ).assertExists()
         compose.runOnIdle { assertTrue(DebugStayAwakePreferences(app).chargingEnabled) }
-        compose.onNodeWithText("While charging").performClick()
+        compose.onNodeWithText("Charging Debug").performClick()
         compose.waitUntil { !DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOff().performClick()
+        compose.onNodeWithText("Charging Debug").assertIsOff().performClick()
         compose.waitUntil { DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOn()
+        compose.onNodeWithText("Charging Debug").assertIsOn()
     }
 
     @Test fun wirelessGrantedDefaultsOffAndPersistsIndependently() {
         shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
         compose.setContent { ChargingDeveloperSetting() }
-        compose.onNodeWithText("While charging").assertIsOff().assertIsEnabled().performClick()
+        compose.onNodeWithText("Charging Debug").assertIsOff().assertIsEnabled().performClick()
         compose.waitUntil { DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOn()
-        compose.onNodeWithText("Stay awake and wireless debugging").assertExists()
+        compose.onNodeWithText("Charging Debug").assertIsOn()
+        compose.onNodeWithText("Wi-Fi Awake and wireless debugging").assertDoesNotExist()
         compose.runOnIdle {
             assertFalse(DebugStayAwakePreferences(app).enabled)
             assertTrue(DebugStayAwakePreferences(app).chargingEnabled)
@@ -119,16 +125,18 @@ class DebugStayAwakeSettingTest {
         var changes = 0
         var openedLogs = 0
         compose.setContent {
-            DebugInformationPage(
-                DebugDisplayInfo("test", 1, "debug", "test", "test", "WIFI", "test", "N/A", 8000),
-                onBack = {}, onShowQrCode = {}, onShowLocationDiagnostics = {},
-                onShowDiagnostics = { openedLogs++ }, diagnosticsEnabled = enabled,
-                onDiagnosticsEnabledChange = { enabled = it; changes++ }
+            LoggingDeveloperSetting(
+                diagnosticsEnabled = enabled,
+                positionEnabled = enabled,
+                bondedEnabled = enabled,
+                positionFailed = false,
+                changing = false,
+                onShowDetails = { openedLogs++ },
+                onEnabledChange = { enabled = it; changes++ }
             )
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Logging"))
-        compose.onNodeWithText("Logging").assertIsOff().performClick()
-        compose.onNodeWithText("Logging").assertIsOn()
+        compose.onNodeWithText("Logging").performClick()
+        compose.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()
         compose.runOnIdle {
             assertTrue(enabled)
             assertEquals(1, changes)
@@ -136,24 +144,181 @@ class DebugStayAwakeSettingTest {
         }
         compose.onNodeWithText(app.getString(com.aitech.weartak_civ.R.string.app_diagnostics_description))
             .assertDoesNotExist()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Logs"))
-        compose.onNodeWithText("Logs").performClick()
+        compose.onNodeWithText(app.getString(com.aitech.weartak_civ.R.string.position_log_description))
+            .assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(1, openedLogs)
             assertEquals(1, changes)
         }
     }
 
+    @Test fun mixedLoggingDoesNotShowPartialWarning() {
+            var diagnostics by mutableStateOf(true)
+            var positions by mutableStateOf(false)
+            var bonded by mutableStateOf(false)
+            compose.setContent {
+                LoggingDeveloperSetting(diagnostics, positions, bonded, false, false,
+                    onEnabledChange = { diagnostics = it; positions = it; bonded = it },
+                    onShowDetails = {})
+            }
+            val warning = "Logging is partially enabled. Turn it off, then on to enable all diagnostics."
+            compose.onNode(isToggleable()).assertIsOn()
+            compose.onNodeWithText(warning).assertDoesNotExist()
+            compose.onNode(isToggleable()).performClick().assertIsOff()
+            compose.onNodeWithText(warning).assertDoesNotExist()
+            compose.onNode(isToggleable()).performClick().assertIsOn()
+            compose.runOnIdle { assertTrue(diagnostics && positions && bonded) }
+        }
+
+    @Test fun loggingDetailsExposesClearAndUploadActions() {
+            val diagnostics = AppDiagnostics(app)
+            val actions = mutableListOf<String>()
+            try {
+                compose.setContent {
+                    AppDiagnosticsPage(
+                        diagnostics = diagnostics,
+                        onShowPackageUpload = { actions.add("upload") },
+                        onBack = {}
+                    )
+                }
+                compose.onNodeWithText("Logging").assertExists()
+                compose.onNodeWithText("Logs").assertDoesNotExist()
+                listOf("Send Logs")
+                    .forEach { label ->
+                        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(label))
+                        compose.onNodeWithText(label).assertIsDisplayed().performClick()
+                    }
+                compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Clear Logs"))
+                compose.onNodeWithText("Clear Logs").assertIsDisplayed().assertIsEnabled()
+                compose.onNodeWithText("Export positions").assertDoesNotExist()
+                compose.onNodeWithText("Export log package").assertDoesNotExist()
+                compose.onNodeWithText("Export logs").assertDoesNotExist()
+                compose.runOnIdle { assertEquals(listOf("upload"), actions) }
+            } finally {
+                diagnostics.close()
+            }
+        }
+
+    @Test fun loggingDetailsRetainsExportAndCompanionActions() {
+        val diagnostics = AppDiagnostics(app)
+        val actions = mutableListOf<String>()
+        try {
+            compose.setContent {
+                AppDiagnosticsPage(
+                    diagnostics = diagnostics,
+                    onShowPackageUpload = {},
+                    onBack = {},
+                    onExportLogs = { actions.add("logs") },
+                    onExportPackage = { actions.add("package") },
+                    onExportPositions = { actions.add("positions") },
+                    onShowLocationDiagnostics = { actions.add("companion") },
+                )
+            }
+            listOf(
+                R.string.app_diagnostics_export to "logs",
+                R.string.diagnostics_package_export to "package",
+                R.string.position_log_export to "positions",
+                R.string.companion_location_diagnostics to "companion",
+            ).forEach { (label, _) ->
+                val text = app.getString(label)
+                compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text))
+                compose.onNodeWithText(text).assertIsDisplayed().performClick()
+            }
+            compose.runOnIdle { assertEquals(listOf("logs", "package", "positions", "companion"), actions) }
+        } finally {
+            diagnostics.close()
+        }
+    }
+
+    @Test fun uploadPageOmitsPrivacyHelper() {
+            compose.setContent {
+                DiagnosticsUploadPage(emptyList(), false, false, {}, {})
+            }
+            compose.onNodeWithText(app.getString(R.string.diagnostics_package_upload_warning)).assertDoesNotExist()
+            compose.onNodeWithText(app.getString(R.string.diagnostics_package_no_server)).assertExists()
+    }
+
+    @Test fun uploadPageOffersMulticastWithoutAServer() {
+        var selected = false
+        compose.setContent {
+            DiagnosticsUploadPage(emptyList(), false, false, {}, {},
+                localAvailable = true, onLocal = { selected = true })
+        }
+        compose.onNodeWithText(app.getString(R.string.diagnostics_package_no_server)).assertDoesNotExist()
+        compose.onAllNodes(hasScrollAction()).onFirst()
+            .performScrollToNode(hasText(app.getString(R.string.tak_sa_multicast)))
+        compose.onNodeWithText(app.getString(R.string.tak_sa_multicast)).performClick()
+        compose.runOnIdle { assertTrue(selected) }
+    }
+
+    @Test fun localRecipientPageExplainsWhenNoPeersAreAvailable() {
+        compose.setContent {
+            DiagnosticsRecipientsPage(PluginTakServer("", "Multicast"), emptyList(),
+                false, null, {}, {}, local = true)
+        }
+        compose.onNodeWithText(app.getString(R.string.diagnostics_delivery_no_local_recipient)).assertExists()
+        compose.onNodeWithText(app.getString(R.string.diagnostics_delivery_no_recipient)).assertDoesNotExist()
+    }
+
+    @Test fun uploadDestinationsAreAlphabeticalAcrossServersAndMulticast() {
+        val servers = listOf(
+            PluginTakServer("z", "Zulu"),
+            PluginTakServer("o", "ODIN-TAKX-SERVER"),
+            PluginTakServer("a", "Alpha")
+        )
+        val result = sortedDiagnosticsDestinations(servers, "Multicast", java.util.Locale.US)
+        assertEquals(listOf("Alpha", "Multicast", "ODIN-TAKX-SERVER", "Zulu"), result.map { it.name })
+        assertEquals(listOf("a", null, "o", "z"), result.map { it.serverId })
+        assertEquals(listOf("Alpha", "ODIN-TAKX-SERVER", "Zulu"),
+            sortedDiagnosticsDestinations(servers, null, java.util.Locale.US).map { it.name })
+    }
+
+    @Test fun uploadServerNameFitsOnOneLineAndSelectsServer() {
+        var selected: String? = null
+        compose.setContent {
+            DiagnosticsUploadPage(listOf(PluginTakServer("server-id", "ODIN-TAKX-SERVER")),
+                false, false, {}, { selected = it })
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        val name = compose.onNodeWithText("ODIN-TAKX-SERVER", useUnmergedTree = true)
+        val node = name.fetchSemanticsNode()
+        assertTrue(node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().hasVisualOverflow)
+        compose.onNodeWithContentDescription("Send via ODIN-TAKX-SERVER").performClick()
+        compose.runOnIdle { assertEquals("server-id", selected) }
+    }
+
+    @Test fun choosingContactSendsAndBusyStatePreventsDuplicateSend() {
+        var sends = 0
+        val person = DataRepository.ReceivedUser(
+            uid = "recipient", type = "a-f-G", team = "", title = "ODIN-ATAK", role = "",
+            timeReceived = 1, staleTime = Long.MAX_VALUE, location = null, source = "server",
+            sourceServerId = "server-id", chatEndpoint = "*:-1:stcp",
+        )
+        var busy by mutableStateOf(false)
+        compose.setContent {
+            DiagnosticsRecipientsPage(PluginTakServer("server-id", "Server"), listOf(person),
+                busy, null, {}, { sends++; busy = true })
+        }
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("ODIN-ATAK"))
+        compose.onNodeWithText("ODIN-ATAK").performClick()
+        compose.runOnIdle { assertEquals(1, sends) }
+        compose.onNodeWithText("ODIN-ATAK").assertIsNotEnabled()
+    }
+
     private fun verifyTopSplitChip() {
         compose.setContent {
             DebugInformationPage(
-                DebugDisplayInfo("test", 1, "debug", "test", "test", "WIFI", "test", "N/A", 8000),
+                DebugDisplayInfo("debug", "test", "test", "WIFI", "test", "N/A", 8000),
                 onBack = {}, onShowQrCode = {}, onShowLocationDiagnostics = {}
             )
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Stay awake"))
-        compose.onNodeWithText("Stay awake").assertIsDisplayed()
-        val stayAwake = compose.onNodeWithText("Stay awake")
+        compose.onNodeWithText("Developer Prefs").assertExists()
+        compose.onNodeWithText("Bonded Location Diagnostics").assertDoesNotExist()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Wi-Fi Awake"))
+        compose.onNodeWithText("Wi-Fi Awake").assertIsDisplayed()
+        val stayAwake = compose.onNodeWithText("Wi-Fi Awake")
         stayAwake.assertIsOff()
         compose.onNodeWithText("Resume after update").assertDoesNotExist()
         stayAwake.performClick()
@@ -169,8 +334,8 @@ class DebugStayAwakeSettingTest {
         stayAwake.assertIsOff()
         val stopped = shadowOf(app).nextStoppedService
         assertEquals(DebugStayAwakeService::class.java.name, stopped?.component?.className)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("While charging"))
-        compose.onNodeWithText("While charging").assertIsDisplayed().assertIsOff()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Charging Debug"))
+        compose.onNodeWithText("Charging Debug").assertIsDisplayed().assertIsOff()
         compose.onNodeWithText("Stay awake when charging").assertDoesNotExist()
         compose.onNodeWithText("Wireless debugging when charging").assertDoesNotExist()
     }
@@ -277,12 +442,13 @@ class DebugStayAwakeSettingTest {
 
     @Test fun screenAwakeToggleDefaultsOnAndPersistsIndependently() {
         compose.setContent { DebugStayAwakeScreenSetting() }
-        compose.onNodeWithText("Keep screen awake").assertIsOn().performClick()
+        compose.onNodeWithText("Screen Awake").assertIsOn().performClick()
         compose.waitUntil { !DebugStayAwakePreferences(app).screenAwake }
-        compose.onNodeWithText("Keep screen awake").assertIsOff()
+        compose.onNodeWithText("Screen Awake").assertIsOff()
 
-        compose.onNodeWithText("Keep screen awake").performClick()
+        compose.onNodeWithText("Screen Awake").performClick()
         compose.waitUntil { DebugStayAwakePreferences(app).screenAwake }
-        compose.onNodeWithText("Keep screen awake").assertIsOn()
+        compose.onNodeWithText("Screen Awake").assertIsOn()
+        compose.onNodeWithText("Works with Wi-Fi Awake or Charging Debug").assertDoesNotExist()
     }
 }

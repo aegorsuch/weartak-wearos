@@ -55,6 +55,16 @@ class ContactTransportArbitrationTest {
         assertEquals(101L, repo.receivedUserList.value.single().timeReceived)
     }
 
+    @Test fun serverContactRemainsAvailableWhenAnotherSourceWinsProjection() = runBlocking {
+        val repo = DataRepository(RuntimeEnvironment.getApplication())
+        repo.upsertReceivedUser(user("server").copy(chatEndpoint = "*:-1:stcp"))
+        repo.upsertReceivedUser(user("ditto:peer", time = 101))
+        assertEquals("ditto:peer", repo.receivedUserList.value.single().sourceServerId)
+        assertEquals("server", repo.receivedUsersOnSource("server").single().sourceServerId)
+        assertEquals("server", repo.receivedUserCopies.value.values.single { it.sourceServerId == "server" }.sourceServerId)
+        assertTrue(repo.receivedUsersOnSource("other").isEmpty())
+    }
+
     @Test fun equalTimeCompanionWinsWithoutDiscardingNewerMeshUpdates() = runBlocking {
         val repo = DataRepository(RuntimeEnvironment.getApplication())
         repo.upsertReceivedUser(user("ditto:peer"))

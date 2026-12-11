@@ -37,12 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.aitech.weartak_civ.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,8 +85,6 @@ import kotlinx.coroutines.withContext
 private const val DEBUG_SERVER_PORT = 8000
 
 internal data class DebugDisplayInfo(
-    val versionName: String,
-    val versionCode: Int,
     val buildType: String,
     val gitBranch: String,
     val gitCommit: String,
@@ -108,26 +108,18 @@ private data class DebugRow(
 )
 
 internal enum class DeveloperEntryId {
-    BUILD, DIAGNOSTICS, DIAGNOSTICS_LOGS, EXPORT_LOGS, GIT, IP, LOCATION, PORT, QR, SSID, STAY_AWAKE, STAY_AWAKE_SCREEN, TRANSPORT, VERSION, VERSION_CODE,
-    WHILE_CHARGING, NETWORK_CHECKLIST, CONNECTION_PRIORITY, STAY_CONNECTED_OFF_WRIST, POSITION_LOG, EXPORT_POSITIONS, EXPORT_PACKAGE, UPLOAD_PACKAGE
+    ADB, CHARGING, DIAGNOSTICS, NETWORK_CHECKLIST, QR, SCREEN_AWAKE,
+    STAY_AWAKE, STAY_CONNECTED_OFF_WRIST
 }
 
-internal data class DeveloperEntry(val id: DeveloperEntryId, val label: String, val value: String = "")
+internal data class DeveloperEntry(val id: DeveloperEntryId, val label: String)
+
+internal fun debugTransportLabel(transport: NetworkManager.NetworkTransport, wifiLabel: String): String =
+    if (transport == NetworkManager.NetworkTransport.WIFI) wifiLabel else transport.name
 
 internal fun sortedDeveloperEntries(entries: List<DeveloperEntry>, locale: Locale): List<DeveloperEntry> {
     val collator = Collator.getInstance(locale)
-    fun group(entry: DeveloperEntry) =
-        if (entry.id in setOf(DeveloperEntryId.DIAGNOSTICS, DeveloperEntryId.NETWORK_CHECKLIST,
-                DeveloperEntryId.STAY_AWAKE, DeveloperEntryId.STAY_CONNECTED_OFF_WRIST)) 0 else 1
-    val stayAwakeFollowers = listOf(DeveloperEntryId.WHILE_CHARGING, DeveloperEntryId.STAY_AWAKE_SCREEN)
-    val followers = entries.filter { it.id in stayAwakeFollowers }.sortedBy { stayAwakeFollowers.indexOf(it.id) }
-    val sorted = entries.filterNot { it.id in stayAwakeFollowers }.sortedWith { left, right ->
-        group(left).compareTo(group(right)).takeIf { it != 0 }
-            ?: collator.compare(left.label, right.label)
-    }.toMutableList()
-    val manualIndex = sorted.indexOfFirst { it.id == DeveloperEntryId.STAY_AWAKE }
-    sorted.addAll(if (manualIndex >= 0) manualIndex + 1 else sorted.size, followers)
-    return sorted
+    return entries.sortedWith { left, right -> collator.compare(left.label, right.label) }
 }
 
 @Composable
@@ -149,12 +141,22 @@ fun DebugScreen(
 }
 
 @Composable
+internal fun LoggingScreen(navController: NavController) {
+    DebugScreen(
+        dataRepository = dataRepository,
+        onExit = { navController.popBackStack() },
+        loggingOnly = true,
+    )
+}
+
+@Composable
 private fun DebugScreen(
     dataRepository: DataRepository,
-    onExit: () -> Unit
+    onExit: () -> Unit,
+    loggingOnly: Boolean = false,
 ) {
     val developerEnabled by dataRepository.getEnableWearTakDevMode.collectAsState(initial = true)
-    if (!developerEnabled) {
+    if (!loggingOnly && !developerEnabled) {
         LaunchedEffect(Unit) { onExit() }
         return
     }
@@ -162,12 +164,18 @@ private fun DebugScreen(
         mutableStateOf(false)
     }
     var showLocationDiagnostics by remember { mutableStateOf(false) }
-    var showAppDiagnostics by remember { mutableStateOf(false) }
+    var showAppDiagnostics by remember { mutableStateOf(loggingOnly) }
     var showConnectionPriority by remember { mutableStateOf(false) }
     var showPackageUpload by remember { mutableStateOf(false) }
     var uploadServers by remember { mutableStateOf(emptyList<PluginTakServer>()) }
-    var uploadHash by remember { mutableStateOf<String?>(null) }
     var uploadingPackage by remember { mutableStateOf(false) }
+    var selectedUploadServer by remember { mutableStateOf<PluginTakServer?>(null) }
+    var selectedLocalUpload by remember { mutableStateOf(false) }
+    var localUploadAvailable by remember { mutableStateOf(false) }
+    var deliveryStatus by remember { mutableStateOf<Int?>(null) }
+    val receivedUsers by dataRepository.receivedUserList.collectAsStateWithLifecycle()
+    val receivedUserCopies by dataRepository.receivedUserCopies.collectAsStateWithLifecycle()
+    val outboundRoutes by dataRepository.outboundReadyRoutes.collectAsStateWithLifecycle()
     var exportStatus by remember { mutableStateOf("") }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -177,6 +185,8 @@ private fun DebugScreen(
     val positionLog = (context.applicationContext as WearTakApplication).positionLog
     val positionLogEnabled by positionLog.enabled.collectAsStateWithLifecycle()
     val positionLogFailed by positionLog.storageFailed.collectAsStateWithLifecycle()
+    val diagnostics = (context.applicationContext as WearTakApplication).locationDiagnostics
+    var changingLogging by remember { mutableStateOf(false) }
     var exportingPackage by remember { mutableStateOf(false) }
     val packageExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -187,7 +197,7 @@ private fun DebugScreen(
                 try {
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openOutputStream(uri)?.use {
-                            DiagnosticsPackage.write(it, positionLog, appDiagnostics)
+                            DiagnosticsPackage.write(it, positionLog, appDiagnostics, diagnostics)
                         } ?: throw IOException("Cannot open diagnostics package destination")
                     }
                     Toast.makeText(context, if (positionLog.storageFailed.value)
@@ -317,8 +327,13 @@ private fun DebugScreen(
         if (positionLogFailed)
             Toast.makeText(context, R.string.position_log_failed, Toast.LENGTH_LONG).show()
     }
+    LaunchedEffect(showPackageUpload, outboundRoutes) {
+        if (showPackageUpload) {
+            uploadServers = TAKConnectService.pluginRestServers()
+            localUploadAvailable = TAKConnectService.localDiagnosticsAvailable()
+        }
+    }
     val diagnosticsEnabled by dataRepository.getBondedLocationDiagnosticsEnabled.collectAsState(initial = false)
-    val diagnostics = (context.applicationContext as WearTakApplication).locationDiagnostics
     val watchSample by diagnostics.watch.collectAsState()
     val phoneSample by diagnostics.phone.collectAsState()
     val exportLauncher = rememberLauncherForActivityResult(
@@ -347,12 +362,10 @@ private fun DebugScreen(
     val wearTakInfo = dataRepository.wearTakInfo
 
     val debugInfo = DebugDisplayInfo(
-        versionName = wearTakInfo.versionNumber,
-        versionCode = wearTakInfo.versionCode,
         buildType = wearTakInfo.buildType,
         gitBranch = wearTakInfo.gitBranch,
         gitCommit = wearTakInfo.gitCommit,
-        transport = networkSnapshot.type.name,
+        transport = debugTransportLabel(networkSnapshot.type, stringResource(R.string.debug_transport_wifi)),
         ssid = networkSnapshot.ssid ?: "N/A",
         ipAddress = networkSnapshot.ip ?: "N/A",
         port = DEBUG_SERVER_PORT
@@ -360,13 +373,17 @@ private fun DebugScreen(
 
     fun navigateBack() {
         if (showPackageUpload) {
-            showPackageUpload = false
+            if ((selectedUploadServer != null || selectedLocalUpload) && !uploadingPackage) {
+                selectedUploadServer = null
+                selectedLocalUpload = false
+            }
+            else showPackageUpload = false
         } else if (showConnectionPriority) {
             showConnectionPriority = false
-        } else if (showAppDiagnostics) {
-            showAppDiagnostics = false
         } else if (showLocationDiagnostics) {
             showLocationDiagnostics = false
+        } else if (showAppDiagnostics) {
+            if (loggingOnly) onExit() else showAppDiagnostics = false
         } else if (showQrCode) {
             showQrCode = false
         } else {
@@ -383,39 +400,79 @@ private fun DebugScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             if (showPackageUpload) {
-                DiagnosticsUploadPage(
-                    servers = uploadServers,
-                    uploading = uploadingPackage,
-                    hash = uploadHash,
-                    incomplete = positionLogFailed,
-                    onBack = { showPackageUpload = false },
-                    onUpload = { serverId ->
-                        if (!uploadingPackage) {
-                            uploadingPackage = true
-                            uploadHash = null
-                            scope.launch {
-                                try {
-                                    val hash = withContext(Dispatchers.IO) {
-                                        val bytes = DiagnosticsPackage.bytes(positionLog, appDiagnostics)
-                                        TAKConnectService.uploadDiagnosticsPackage(serverId, bytes)
+                val selected = selectedUploadServer
+                if (selected != null || selectedLocalUpload) {
+                    val localRecipientUids = if (selectedLocalUpload) TAKConnectService.localDiagnosticsRecipients()
+                        else emptySet()
+                    DiagnosticsRecipientsPage(
+                        server = selected ?: PluginTakServer("", stringResource(R.string.tak_sa_multicast)),
+                        people = (if (selectedLocalUpload) receivedUsers else receivedUserCopies.values.toList()).filter {
+                            (if (selectedLocalUpload) it.uid in localRecipientUids else it.sourceServerId == selected?.id) &&
+                                it.uid != MainActivity.device_uid &&
+                                it.staleTime > System.currentTimeMillis() && !it.chatEndpoint.isNullOrBlank()
+                        }.sortedBy { it.title.lowercase() },
+                        busy = uploadingPackage,
+                        status = deliveryStatus,
+                        local = selectedLocalUpload,
+                        onBack = {
+                            if (!uploadingPackage) {
+                                selectedUploadServer = null
+                                selectedLocalUpload = false
+                            } else showPackageUpload = false
+                        },
+                        onSend = { recipient ->
+                            if (!uploadingPackage) {
+                                uploadingPackage = true
+                                deliveryStatus = R.string.diagnostics_delivery_uploading
+                                scope.launch {
+                                    try {
+                                        val bytes = withContext(Dispatchers.IO) {
+                                            DiagnosticsPackage.bytes(positionLog, appDiagnostics, diagnostics)
+                                        }
+                                        val result = if (selectedLocalUpload) {
+                                            TAKConnectService.sendLocalDiagnosticsPackage(recipient.uid, bytes) {
+                                                deliveryStatus = R.string.diagnostics_delivery_waiting
+                                            }
+                                        } else {
+                                            TAKConnectService.sendDiagnosticsPackage(requireNotNull(selected).id, recipient.uid, bytes) {
+                                                deliveryStatus = R.string.diagnostics_delivery_waiting
+                                            }
+                                        }
+                                        deliveryStatus = when (result) {
+                                            TAKConnectService.DiagnosticsDeliveryResult.RECEIVED -> R.string.diagnostics_delivery_received
+                                            TAKConnectService.DiagnosticsDeliveryResult.REJECTED -> R.string.diagnostics_delivery_rejected
+                                            TAKConnectService.DiagnosticsDeliveryResult.UNCONFIRMED -> R.string.diagnostics_delivery_unconfirmed
+                                        }
+                                    } catch (error: IOException) {
+                                        android.util.Log.e("DevDebugActivity", "Diagnostics delivery failed", error)
+                                        deliveryStatus = R.string.diagnostics_delivery_failed
+                                    } catch (error: SecurityException) {
+                                        android.util.Log.e("DevDebugActivity", "Diagnostics delivery failed", error)
+                                        deliveryStatus = R.string.diagnostics_delivery_failed
+                                    } catch (error: IllegalArgumentException) {
+                                        android.util.Log.e("DevDebugActivity", "Diagnostics delivery rejected", error)
+                                        deliveryStatus = R.string.diagnostics_delivery_failed
+                                    } finally {
+                                        uploadingPackage = false
                                     }
-                                    uploadHash = hash
-                                } catch (error: IOException) {
-                                    android.util.Log.e("DevDebugActivity", "Diagnostics package upload failed", error)
-                                    Toast.makeText(context, R.string.diagnostics_package_upload_failed, Toast.LENGTH_LONG).show()
-                                } catch (error: SecurityException) {
-                                    android.util.Log.e("DevDebugActivity", "Diagnostics package upload failed", error)
-                                    Toast.makeText(context, R.string.diagnostics_package_upload_failed, Toast.LENGTH_LONG).show()
-                                } catch (error: IllegalArgumentException) {
-                                    android.util.Log.e("DevDebugActivity", "Diagnostics package upload rejected", error)
-                                    Toast.makeText(context, R.string.diagnostics_package_upload_failed, Toast.LENGTH_LONG).show()
-                                } finally {
-                                    uploadingPackage = false
                                 }
                             }
                         }
-                    }
+                    )
+                } else {
+                DiagnosticsUploadPage(
+                    servers = uploadServers,
+                    uploading = uploadingPackage,
+                    incomplete = positionLogFailed,
+                    onBack = { showPackageUpload = false },
+                    onUpload = { serverId ->
+                        selectedUploadServer = uploadServers.firstOrNull { it.id == serverId }
+                        deliveryStatus = null
+                    },
+                    localAvailable = localUploadAvailable,
+                    onLocal = { selectedLocalUpload = true; deliveryStatus = null }
                 )
+                }
             } else if (showConnectionPriority) {
                 ConnectionStatusPriorityPage(
                     priority = connectionPriority,
@@ -430,12 +487,27 @@ private fun DebugScreen(
                     onReset = { saveConnectionPriority { dataRepository.connectionStatusPreferences.reset() } },
                     onBack = { showConnectionPriority = false }
                 )
-            } else if (showAppDiagnostics) {
+            } else if (showAppDiagnostics && !showLocationDiagnostics) {
                 AppDiagnosticsPage(
                     diagnostics = appDiagnostics,
-                    onExport = ::exportLogs,
-                    exporting = exportingLogs,
-                    onBack = { showAppDiagnostics = false }
+                    onExportLogs = ::exportLogs,
+                    exportingLogs = exportingLogs,
+                    onExportPackage = ::exportPackage,
+                    exportingPackage = exportingPackage,
+                    onExportPositions = ::exportPositions,
+                    exportingPositions = exportingPositions,
+                    onShowLocationDiagnostics = { showLocationDiagnostics = true },
+                    onShowPackageUpload = {
+                        uploadServers = TAKConnectService.pluginRestServers()
+                        localUploadAvailable = TAKConnectService.localDiagnosticsAvailable()
+                        if (!uploadingPackage) {
+                            selectedUploadServer = null
+                            selectedLocalUpload = false
+                            deliveryStatus = null
+                        }
+                        showPackageUpload = true
+                    },
+                    onBack = { navigateBack() }
                 )
             } else if (showLocationDiagnostics) {
                 DebugLocationDiagnosticsPage(
@@ -468,34 +540,12 @@ private fun DebugScreen(
                     },
                     onShowLocationDiagnostics = { showLocationDiagnostics = true },
                     onShowDiagnostics = { showAppDiagnostics = true },
-                    onExportLogs = ::exportLogs,
-                    exportingLogs = exportingLogs,
-                    exportingPackage = exportingPackage,
-                    onExportPackage = ::exportPackage,
-                    onShowPackageUpload = {
-                        uploadServers = TAKConnectService.pluginRestServers()
-                        uploadHash = null
-                        showPackageUpload = true
-                    },
                     positionLogEnabled = positionLogEnabled,
                     positionLogFailed = positionLogFailed,
-                    exportingPositions = exportingPositions,
-                    onExportPositions = ::exportPositions,
-                    onPositionLogEnabledChange = { enabled ->
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) { positionLog.setEnabled(enabled) }
-                            } catch (error: IOException) {
-                                android.util.Log.e("DevDebugActivity", "Could not save position log preference", error)
-                                Toast.makeText(context, R.string.position_log_failed, Toast.LENGTH_LONG).show()
-                            } catch (error: SecurityException) {
-                                android.util.Log.e("DevDebugActivity", "Could not save position log preference", error)
-                                Toast.makeText(context, R.string.position_log_failed, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    },
+                    bondedDiagnosticsEnabled = diagnosticsEnabled,
                     onShowConnectionPriority = { showConnectionPriority = true },
                     diagnosticsEnabled = appDiagnosticsEnabled,
+                    changingLogging = changingLogging,
                     stayConnectedOffWrist = stayConnectedOffWrist,
                     onStayConnectedOffWristChange = { enabled ->
                         scope.launch {
@@ -508,13 +558,18 @@ private fun DebugScreen(
                         }
                     },
                     onDiagnosticsEnabledChange = { value ->
+                        changingLogging = true
                         scope.launch {
                             try {
-                                withContext(Dispatchers.IO) { appDiagnostics.setEnabled(value) }
+                                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                                    setCombinedLogging(value, positionLog::setEnabled, appDiagnostics::setEnabled,
+                                        dataRepository::storeBondedLocationDiagnosticsEnabled)
+                                }
                             } catch (error: IOException) {
-                                Toast.makeText(context, R.string.app_diagnostics_failed, Toast.LENGTH_LONG).show()
-                            } catch (error: SecurityException) {
-                                Toast.makeText(context, R.string.app_diagnostics_failed, Toast.LENGTH_LONG).show()
+                                android.util.Log.e("DevDebugActivity", "Could not update logging", error)
+                                Toast.makeText(context, R.string.logging_update_failed, Toast.LENGTH_LONG).show()
+                            } finally {
+                                changingLogging = false
                             }
                         }
                     }
@@ -524,15 +579,99 @@ private fun DebugScreen(
     }
 }
 
+internal suspend fun setCombinedLogging(
+    enabled: Boolean,
+    setPosition: suspend (Boolean) -> Unit,
+    setDiagnostics: suspend (Boolean) -> Unit,
+    setBondedDiagnostics: suspend (Boolean) -> Unit,
+) {
+    suspend fun attempt(action: suspend (Boolean) -> Unit): Exception? = try {
+        action(enabled)
+        null
+    } catch (error: IOException) {
+        error
+    } catch (error: SecurityException) {
+        error
+    }
+
+    val actions = if (enabled) listOf(setDiagnostics, setPosition, setBondedDiagnostics)
+        else listOf(setBondedDiagnostics, setPosition, setDiagnostics)
+    val failures = actions.mapNotNull { attempt(it) }
+    if (failures.isNotEmpty()) {
+        failures.drop(1).forEach(failures.first()::addSuppressed)
+        throw IOException("Could not update logging", failures.first())
+    }
+}
+
 @Composable
-private fun DeveloperSectionHeader(title: String) {
-    Text(
-        text = title,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        textAlign = TextAlign.Center,
-        color = MaterialTheme.colors.secondary,
-        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+internal fun NetworkChecklistDeveloperSetting(
+    onShowConnectionPriority: () -> Unit,
+) {
+    androidx.wear.compose.material.Chip(
+        onClick = onShowConnectionPriority,
+        label = { DeveloperMenuTitle(stringResource(R.string.connection_status_priority)) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+internal fun LoggingDeveloperSetting(
+    diagnosticsEnabled: Boolean,
+    positionEnabled: Boolean,
+    bondedEnabled: Boolean,
+    positionFailed: Boolean,
+    changing: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onShowDetails: () -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        WearTAKSplitToggleChip(
+            title = stringResource(R.string.app_diagnostics),
+            compactTitle = true,
+            label = null,
+            checked = diagnosticsEnabled || positionEnabled || bondedEnabled,
+            enabled = !changing,
+            onCheckedChange = onEnabledChange,
+            onClick = onShowDetails,
+        )
+        if (positionFailed) Text(stringResource(R.string.position_log_failed),
+            textAlign = TextAlign.Center, fontSize = 10.sp)
+    }
+}
+
+@Composable
+internal fun ReportingLoggingSetting(onShowDetails: () -> Unit) {
+    val context = LocalContext.current
+    val app = context.applicationContext as WearTakApplication
+    val diagnosticsEnabled by app.diagnostics.enabled.collectAsStateWithLifecycle()
+    val positionEnabled by app.positionLog.enabled.collectAsStateWithLifecycle()
+    val positionFailed by app.positionLog.storageFailed.collectAsStateWithLifecycle()
+    val bondedEnabled by dataRepository.getBondedLocationDiagnosticsEnabled.collectAsState(initial = false)
+    val scope = rememberCoroutineScope()
+    var changing by remember { mutableStateOf(false) }
+    LoggingDeveloperSetting(
+        diagnosticsEnabled = diagnosticsEnabled,
+        positionEnabled = positionEnabled,
+        bondedEnabled = bondedEnabled,
+        positionFailed = positionFailed,
+        changing = changing,
+        onShowDetails = onShowDetails,
+        onEnabledChange = { enabled ->
+            changing = true
+            scope.launch {
+                try {
+                    withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                        setCombinedLogging(enabled, app.positionLog::setEnabled, app.diagnostics::setEnabled,
+                            dataRepository::storeBondedLocationDiagnosticsEnabled)
+                    }
+                } catch (error: IOException) {
+                    android.util.Log.e("DevDebugActivity", "Could not update logging", error)
+                    Toast.makeText(context, R.string.logging_update_failed, Toast.LENGTH_LONG).show()
+                } finally {
+                    changing = false
+                }
+            }
+        },
     )
 }
 
@@ -543,22 +682,38 @@ internal fun DebugInformationPage(
     onShowQrCode: () -> Unit,
     onShowLocationDiagnostics: () -> Unit,
     onShowDiagnostics: () -> Unit = {},
-    onExportLogs: () -> Unit = {},
-    exportingLogs: Boolean = false,
-    exportingPackage: Boolean = false,
-    onExportPackage: () -> Unit = {},
-    onShowPackageUpload: () -> Unit = {},
     positionLogEnabled: Boolean = false,
     positionLogFailed: Boolean = false,
-    exportingPositions: Boolean = false,
-    onExportPositions: () -> Unit = {},
-    onPositionLogEnabledChange: (Boolean) -> Unit = {},
+    bondedDiagnosticsEnabled: Boolean = false,
     diagnosticsEnabled: Boolean = false,
+    changingLogging: Boolean = false,
     onDiagnosticsEnabledChange: (Boolean) -> Unit = {},
     onShowConnectionPriority: () -> Unit = {},
     stayConnectedOffWrist: Boolean = false,
     onStayConnectedOffWristChange: (Boolean) -> Unit = {}
 ) {
+    val locale = LocalLocale.current.platformLocale
+    val entries = sortedDeveloperEntries(
+        listOf(
+            DeveloperEntry(DeveloperEntryId.ADB, stringResource(R.string.adb_test_controls)),
+            DeveloperEntry(DeveloperEntryId.CHARGING, stringResource(R.string.debug_while_charging)),
+            DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, stringResource(R.string.app_diagnostics)),
+            DeveloperEntry(DeveloperEntryId.NETWORK_CHECKLIST, stringResource(R.string.connection_status_priority)),
+            DeveloperEntry(DeveloperEntryId.QR, stringResource(if (debugInfo.canShowQrCode) R.string.debug_show_qr else R.string.debug_no_ip)),
+            DeveloperEntry(DeveloperEntryId.SCREEN_AWAKE, stringResource(R.string.debug_stay_awake_screen)),
+            DeveloperEntry(DeveloperEntryId.STAY_AWAKE, stringResource(R.string.debug_stay_awake)),
+            DeveloperEntry(DeveloperEntryId.STAY_CONNECTED_OFF_WRIST, stringResource(R.string.debug_stay_connected_off_wrist)),
+        ), locale
+    )
+    val collator = Collator.getInstance(locale)
+    val infoRows = listOf(
+        DebugRow(stringResource(R.string.debug_build), debugInfo.buildType),
+        DebugRow(stringResource(R.string.debug_git), "${debugInfo.gitBranch}@${debugInfo.gitCommit}"),
+        DebugRow(stringResource(R.string.debug_transport), debugInfo.transport),
+        DebugRow(stringResource(R.string.debug_ip), debugInfo.ipAddress),
+        DebugRow(stringResource(R.string.debug_ssid), debugInfo.ssid),
+        DebugRow(stringResource(R.string.debug_port), debugInfo.port.toString()),
+    ).sortedWith { left, right -> collator.compare(left.label, right.label) }
     ScalingLazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -571,123 +726,57 @@ internal fun DebugInformationPage(
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         item {
-            Text(
-                text = stringResource(R.string.developer_preferences),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colors.primary
-            )
-        }
-
-        item { AdbTestControlsSetting() }
-
-        // Power & Stay Awake
-        item { DeveloperSectionHeader(stringResource(R.string.developer_section_power)) }
-        item { DebugStayAwakeSetting() }
-        item { DebugStayAwakeScreenSetting() }
-        item { ChargingDeveloperSetting() }
-        item {
-            WearTAKToggleChip(
-                title = stringResource(R.string.debug_stay_connected_off_wrist),
-                checkedLive = stayConnectedOffWrist,
-                onCheckedChange = onStayConnectedOffWristChange
-            )
-        }
-
-        // Network & Connectivity
-        item { DeveloperSectionHeader(stringResource(R.string.developer_section_connectivity)) }
-        item {
-            Button(
-                onClick = onShowConnectionPriority,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)
-            ) { Text(stringResource(R.string.connection_status_priority), textAlign = TextAlign.Center, fontSize = 11.sp) }
-        }
-        item {
-            Button(
-                onClick = onShowLocationDiagnostics,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)
-            ) { Text(stringResource(R.string.companion_location_diagnostics), textAlign = TextAlign.Center, fontSize = 11.sp) }
-        }
-        item {
-            Button(
-                onClick = onShowQrCode,
-                enabled = debugInfo.canShowQrCode,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)
-            ) {
-                Text(
-                    stringResource(if (debugInfo.canShowQrCode) R.string.debug_show_qr else R.string.debug_no_ip),
+            FittedTopMetricText(
+                stringResource(R.string.main_dev_prefs),
+                style = MaterialTheme.typography.body1.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
-                    fontSize = 11.sp
-                )
-            }
-        }
-
-        // Diagnostics & Logs
-        item { DeveloperSectionHeader(stringResource(R.string.developer_section_diagnostics)) }
-        item {
-            WearTAKToggleChip(
-                title = stringResource(R.string.app_diagnostics),
-                checkedLive = diagnosticsEnabled,
-                onCheckedChange = onDiagnosticsEnabledChange
+                    color = MaterialTheme.colors.primary,
+                ),
+                minFontSize = 8.sp,
             )
         }
-        item {
-            Button(
-                onClick = onShowDiagnostics,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)
-            ) { Text(stringResource(R.string.app_diagnostics_logs), textAlign = TextAlign.Center, fontSize = 11.sp) }
-        }
-        item {
-            Button(
-                onClick = onExportLogs,
-                enabled = !exportingLogs,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)
-            ) { Text(stringResource(R.string.app_diagnostics_export), textAlign = TextAlign.Center, fontSize = 11.sp) }
-        }
-        item {
-            Button(
-                onClick = onExportPackage,
-                enabled = !exportingPackage,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)
-            ) { Text(stringResource(R.string.diagnostics_package_export), textAlign = TextAlign.Center, fontSize = 11.sp) }
-        }
-        item {
-            Button(
-                onClick = onShowPackageUpload,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)
-            ) { Text(stringResource(R.string.diagnostics_package_upload), textAlign = TextAlign.Center, fontSize = 11.sp) }
-        }
-        item {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                WearTAKToggleChip(
-                    title = stringResource(R.string.position_log),
-                    checkedLive = positionLogEnabled,
-                    onCheckedChange = onPositionLogEnabledChange
+
+        items(entries, key = { it.id.name }) { entry ->
+            when (entry.id) {
+                DeveloperEntryId.ADB -> AdbTestControlsSetting()
+                DeveloperEntryId.CHARGING -> ChargingDeveloperSetting()
+                DeveloperEntryId.SCREEN_AWAKE -> DebugStayAwakeScreenSetting()
+                DeveloperEntryId.STAY_AWAKE -> DebugStayAwakeSetting()
+                DeveloperEntryId.STAY_CONNECTED_OFF_WRIST -> WearTAKToggleChip(
+                    title = stringResource(R.string.debug_stay_connected_off_wrist),
+                    singleLineTitle = true,
+                    checkedLive = stayConnectedOffWrist,
+                    onCheckedChange = onStayConnectedOffWristChange
                 )
-                Text(stringResource(R.string.position_log_description), textAlign = TextAlign.Center, fontSize = 10.sp)
-                if (positionLogFailed) Text(stringResource(R.string.position_log_failed),
-                    textAlign = TextAlign.Center, fontSize = 10.sp)
+                DeveloperEntryId.NETWORK_CHECKLIST -> NetworkChecklistDeveloperSetting(
+                    onShowConnectionPriority = onShowConnectionPriority,
+                )
+                DeveloperEntryId.QR -> Button(
+                    onClick = onShowQrCode,
+                    enabled = debugInfo.canShowQrCode,
+                    modifier = Modifier.size(width = 148.dp, height = 48.dp)
+                ) {
+                    Text(
+                        stringResource(if (debugInfo.canShowQrCode) R.string.debug_show_qr else R.string.debug_no_ip),
+                        textAlign = TextAlign.Center,
+                        fontSize = 11.sp
+                    )
+                }
+                DeveloperEntryId.DIAGNOSTICS -> LoggingDeveloperSetting(
+                    diagnosticsEnabled = diagnosticsEnabled,
+                    positionEnabled = positionLogEnabled,
+                    bondedEnabled = bondedDiagnosticsEnabled,
+                    positionFailed = positionLogFailed,
+                    changing = changingLogging,
+                    onEnabledChange = onDiagnosticsEnabledChange,
+                    onShowDetails = onShowDiagnostics,
+                )
             }
         }
-        item {
-            Button(
-                onClick = onExportPositions,
-                enabled = !exportingPositions,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)
-            ) { Text(stringResource(R.string.position_log_export), textAlign = TextAlign.Center, fontSize = 11.sp) }
-        }
 
-        // Device & Build Info
-        item { DeveloperSectionHeader(stringResource(R.string.developer_section_device_info)) }
-        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_version), debugInfo.versionName)) }
-        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_version_code), debugInfo.versionCode.toString())) }
-        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_build), debugInfo.buildType)) }
-        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_git), "${debugInfo.gitBranch}@${debugInfo.gitCommit}")) }
-        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_transport), debugInfo.transport)) }
-        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_ip), debugInfo.ipAddress)) }
-        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_ssid), debugInfo.ssid)) }
-        item { DebugInformationRow(DebugRow(stringResource(R.string.debug_port), debugInfo.port.toString())) }
+        items(infoRows) { DebugInformationRow(it) }
 
         item {
             WearTAKBackButton(onClick = onBack)
@@ -695,63 +784,142 @@ internal fun DebugInformationPage(
     }
 }
 
+internal data class DiagnosticsDestination(val name: String, val serverId: String?)
+
+internal fun sortedDiagnosticsDestinations(
+    servers: List<PluginTakServer>, localName: String?, locale: Locale
+): List<DiagnosticsDestination> {
+    val collator = Collator.getInstance(locale)
+    return (servers.map { DiagnosticsDestination(it.name, it.id) } +
+        listOfNotNull(localName?.let { DiagnosticsDestination(it, null) }))
+        .sortedWith { left, right -> collator.compare(left.name, right.name) }
+}
+
 @Composable
-private fun DiagnosticsUploadPage(
+internal fun DiagnosticsUploadPage(
     servers: List<PluginTakServer>,
     uploading: Boolean,
-    hash: String?,
     incomplete: Boolean,
     onBack: () -> Unit,
-    onUpload: (String) -> Unit
+    onUpload: (String) -> Unit,
+    localAvailable: Boolean = false,
+    onLocal: () -> Unit = {},
 ) {
-    val context = LocalContext.current
+    val destinations = sortedDiagnosticsDestinations(
+        servers, stringResource(R.string.tak_sa_multicast).takeIf { localAvailable },
+        LocalLocale.current.platformLocale
+    )
     ScalingLazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 40.dp, bottom = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        item { Text(stringResource(R.string.diagnostics_package_upload_warning), fontSize = 11.sp,
-            textAlign = TextAlign.Center) }
+        item {
+            Text(stringResource(R.string.diagnostics_package_upload), fontSize = 15.sp,
+                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        }
         if (incomplete) item { Text(stringResource(R.string.position_log_failed), fontSize = 11.sp,
             textAlign = TextAlign.Center) }
-        if (servers.isEmpty()) item { Text(stringResource(R.string.diagnostics_package_no_server),
+        if (destinations.isEmpty()) item { Text(stringResource(R.string.diagnostics_package_no_server),
             fontSize = 11.sp, textAlign = TextAlign.Center) }
-        items(servers, key = { it.id }) { server ->
-            Button(onClick = { onUpload(server.id) }, enabled = !uploading,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)) {
-                Text(stringResource(R.string.diagnostics_package_upload_server, server.name),
-                    fontSize = 11.sp, textAlign = TextAlign.Center)
+        items(destinations, key = { if (it.serverId == null) "local" else "server:${it.serverId}" }) { destination ->
+            val label = if (destination.serverId == null) destination.name
+                else stringResource(R.string.diagnostics_package_upload_server, destination.name)
+            Button(onClick = {
+                if (destination.serverId == null) onLocal() else onUpload(destination.serverId)
+            }, enabled = !uploading,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)
+                    .semantics { contentDescription = label }) {
+                DeveloperMenuTitle(destination.name, modifier = Modifier.fillMaxWidth(),
+                    textStyle = MaterialTheme.typography.body1.copy(textAlign = TextAlign.Center))
             }
         }
         if (uploading) item { Text(stringResource(R.string.diagnostics_package_uploading), fontSize = 11.sp) }
-        if (hash != null) {
-            item { Text(stringResource(R.string.diagnostics_package_uploaded), fontSize = 11.sp,
-                textAlign = TextAlign.Center) }
-            item { Text(hash, fontSize = 10.sp, textAlign = TextAlign.Center) }
-            item {
-                Button(onClick = {
-                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                        as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("SHA-256", hash))
-                    Toast.makeText(context, R.string.diagnostics_package_hash_copied, Toast.LENGTH_SHORT).show()
-                }, modifier = Modifier.size(width = 148.dp, height = 48.dp)) {
-                    Text(stringResource(R.string.diagnostics_package_copy_hash), fontSize = 11.sp)
-                }
+        item { WearTAKBackButton(onClick = onBack) }
+    }
+}
+
+@Composable
+internal fun DiagnosticsRecipientsPage(
+    server: PluginTakServer,
+    people: List<DataRepository.ReceivedUser>,
+    busy: Boolean,
+    status: Int?,
+    onBack: () -> Unit,
+    onSend: (DataRepository.ReceivedUser) -> Unit,
+    local: Boolean = false,
+) {
+    ScalingLazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 40.dp, bottom = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        item { Text(stringResource(R.string.diagnostics_delivery_select), fontSize = 15.sp,
+            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+        item { DeveloperMenuTitle(server.name, textStyle = MaterialTheme.typography.body1.copy(textAlign = TextAlign.Center)) }
+        if (people.isEmpty() && !busy) item {
+            Text(stringResource(if (local) R.string.diagnostics_delivery_no_local_recipient
+                else R.string.diagnostics_delivery_no_recipient), fontSize = 11.sp,
+                textAlign = TextAlign.Center)
+        }
+        if (status != null) item { Text(stringResource(status), fontSize = 11.sp, textAlign = TextAlign.Center) }
+        items(people, key = { it.uid }) { person ->
+            Button(onClick = { onSend(person) }, enabled = !busy,
+                modifier = Modifier.size(width = 148.dp, height = 48.dp)) {
+                DeveloperMenuTitle(person.title.ifBlank { person.uid },
+                    textStyle = MaterialTheme.typography.body1.copy(textAlign = TextAlign.Center))
             }
         }
         item { WearTAKBackButton(onClick = onBack) }
     }
 }
 
+internal enum class LoggingAction { CLEAR, UPLOAD, EXPORT_LOGS, EXPORT_PACKAGE, EXPORT_POSITIONS, COMPANION }
+
+internal fun sortedLoggingActions(
+    clearLabel: String, uploadLabel: String, locale: Locale,
+    extraLabels: Map<LoggingAction, String> = emptyMap(),
+): List<LoggingAction> {
+    val collator = Collator.getInstance(locale)
+    return (listOf(LoggingAction.CLEAR to clearLabel, LoggingAction.UPLOAD to uploadLabel) + extraLabels.toList())
+        .sortedWith { left, right -> collator.compare(left.second, right.second) }
+        .map { it.first }
+}
+
 @Composable
-private fun AppDiagnosticsPage(diagnostics: AppDiagnostics, onExport: () -> Unit, exporting: Boolean, onBack: () -> Unit) {
+internal fun AppDiagnosticsPage(
+    diagnostics: AppDiagnostics,
+    onShowPackageUpload: () -> Unit,
+    onBack: () -> Unit,
+    onExportLogs: (() -> Unit)? = null,
+    exportingLogs: Boolean = false,
+    onExportPackage: (() -> Unit)? = null,
+    exportingPackage: Boolean = false,
+    onExportPositions: (() -> Unit)? = null,
+    exportingPositions: Boolean = false,
+    onShowLocationDiagnostics: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val failed by diagnostics.storageFailed.collectAsState()
     var statusResource by remember { mutableStateOf<Int?>(null) }
     val status = statusResource?.let { stringResource(it) }.orEmpty()
     val failedMessage = stringResource(R.string.app_diagnostics_failed)
+    val clearLabel = stringResource(R.string.app_diagnostics_clear)
+    val uploadLabel = stringResource(R.string.diagnostics_package_upload)
+    val exportLogsLabel = stringResource(R.string.app_diagnostics_export)
+    val exportPackageLabel = stringResource(R.string.diagnostics_package_export)
+    val exportPositionsLabel = stringResource(R.string.position_log_export)
+    val companionLabel = stringResource(R.string.companion_location_diagnostics)
+    val extraLabels = buildMap {
+        if (onExportLogs != null) put(LoggingAction.EXPORT_LOGS, exportLogsLabel)
+        if (onExportPackage != null) put(LoggingAction.EXPORT_PACKAGE, exportPackageLabel)
+        if (onExportPositions != null) put(LoggingAction.EXPORT_POSITIONS, exportPositionsLabel)
+        if (onShowLocationDiagnostics != null) put(LoggingAction.COMPANION, companionLabel)
+    }
+    val actions = sortedLoggingActions(clearLabel, uploadLabel, LocalLocale.current.platformLocale, extraLabels)
     var busy by remember { mutableStateOf(false) }
     fun action(success: Int, exclusive: Boolean = true, block: suspend () -> Unit) {
         if (exclusive && busy) return
@@ -778,22 +946,51 @@ private fun AppDiagnosticsPage(diagnostics: AppDiagnostics, onExport: () -> Unit
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         item {
-            Text(stringResource(R.string.app_diagnostics_logs), fontSize = 15.sp,
+            Text(stringResource(R.string.app_diagnostics), fontSize = 15.sp,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
         if (failed || status.isNotEmpty()) item {
             Text(if (failed) stringResource(R.string.app_diagnostics_failed) else status,
                 fontSize = 11.sp, textAlign = TextAlign.Center)
         }
-        item {
-            Button(onClick = onExport, enabled = !busy && !exporting, modifier = Modifier.size(width = 148.dp, height = 48.dp)) {
-                Text(stringResource(R.string.app_diagnostics_export), textAlign = TextAlign.Center, fontSize = 11.sp)
-            }
-        }
-        item {
-            Button(onClick = { action(R.string.app_diagnostics_cleared) { diagnostics.clear() } }, enabled = !busy && !exporting,
-                modifier = Modifier.size(width = 148.dp, height = 48.dp)) {
-                Text(stringResource(R.string.app_diagnostics_clear), textAlign = TextAlign.Center, fontSize = 11.sp)
+        items(actions, key = { it.name }) { entry ->
+            when (entry) {
+                LoggingAction.CLEAR -> Button(
+                    onClick = { action(R.string.app_diagnostics_cleared) { diagnostics.clear() } },
+                    enabled = !busy,
+                    modifier = Modifier.size(width = 148.dp, height = 48.dp),
+                ) {
+                    Text(clearLabel, textAlign = TextAlign.Center, fontSize = 11.sp)
+                }
+                LoggingAction.UPLOAD -> Button(
+                    onClick = onShowPackageUpload,
+                    modifier = Modifier.size(width = 148.dp, height = 48.dp),
+                ) {
+                    Text(uploadLabel, textAlign = TextAlign.Center, fontSize = 11.sp)
+                }
+                LoggingAction.EXPORT_LOGS, LoggingAction.EXPORT_PACKAGE,
+                LoggingAction.EXPORT_POSITIONS, LoggingAction.COMPANION -> {
+                    val callback = when (entry) {
+                        LoggingAction.EXPORT_LOGS -> onExportLogs
+                        LoggingAction.EXPORT_PACKAGE -> onExportPackage
+                        LoggingAction.EXPORT_POSITIONS -> onExportPositions
+                        LoggingAction.COMPANION -> onShowLocationDiagnostics
+                        else -> null
+                    }
+                    val exporting = when (entry) {
+                        LoggingAction.EXPORT_LOGS -> exportingLogs
+                        LoggingAction.EXPORT_PACKAGE -> exportingPackage
+                        LoggingAction.EXPORT_POSITIONS -> exportingPositions
+                        else -> false
+                    }
+                    Button(
+                        onClick = { requireNotNull(callback).invoke() },
+                        enabled = !exporting,
+                        modifier = Modifier.size(width = 148.dp, height = 48.dp),
+                    ) {
+                        Text(requireNotNull(extraLabels[entry]), textAlign = TextAlign.Center, fontSize = 11.sp)
+                    }
+                }
             }
         }
         item { WearTAKBackButton(onClick = onBack) }
@@ -1047,12 +1244,10 @@ private fun PreviewDebugInformationPage() {
     WearTAKCIVTheme {
         DebugInformationPage(
             debugInfo = DebugDisplayInfo(
-                versionName = "5.7.5",
-                versionCode = 60,
                 buildType = "release",
                 gitBranch = "develop",
                 gitCommit = "abc1234",
-                transport = "WIFI",
+                transport = "Wi-Fi",
                 ssid = "Ascent-Lab",
                 ipAddress = "192.168.1.84",
                 port = DEBUG_SERVER_PORT

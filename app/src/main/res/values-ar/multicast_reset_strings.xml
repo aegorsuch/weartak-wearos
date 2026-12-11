@@ -1,0 +1,4 @@
+<resources>
+    <string name="multicast_reset">إعادة تعيين عنوان ومنفذ البث المتعدد</string>
+    <string name="multicast_reset_failed">تعذرت إعادة تعيين عنوان ومنفذ البث المتعدد.</string>
+</resources>

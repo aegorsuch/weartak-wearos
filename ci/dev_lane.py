@@ -167,8 +167,12 @@ def gradle_args(root, abi, aar):
     ]
 
 
-def verify_apk(root, apksigner, aapt, expected, abi, env):
-    directory = root / "app/build/outputs/apk/debug"
+PUBLISH_ABIS = ("arm64-v8a", "x86_64", "armeabi-v7a")
+
+
+def verify_apk(root, apksigner, aapt, expected, abi, env, *, directory=None):
+    if directory is None:
+        directory = root / "app/build/outputs/apk/debug"
     metadata = json.loads((directory / "output-metadata.json").read_text(encoding="utf-8"))
     elements = metadata.get("elements", [])
     if (metadata.get("applicationId") != "com.weartak.wearos.dev"
@@ -204,7 +208,21 @@ def verify_apk(root, apksigner, aapt, expected, abi, env):
     }
 
 
-def build(root=ROOT, *, abi="arm64-v8a", aar=None, repeat=1):
+def source_snapshot(root, base):
+    head = git(root, "rev-parse", "HEAD")
+    resolved = git(root, "rev-parse", "--verify", f"{base}^{{commit}}")
+    if not re.fullmatch(r"[0-9a-f]{40}", resolved) or not ancestry(root, resolved, head):
+        raise DevError("Dev source base must be an ancestor of the build HEAD.")
+    if git(root, "ls-files", "--others", "--exclude-standard"):
+        raise DevError("Untracked files cannot be included in the Dev source patch; track them before publication.")
+    patch = command(["git", "diff", "--binary", "--full-index", "--no-ext-diff",
+                     "--no-textconv", resolved, "--"], root, binary=True)
+    if git(root, "rev-parse", "HEAD") != head:
+        raise DevError("Source HEAD changed while capturing Dev source.")
+    return head, resolved, patch
+
+
+def build(root=ROOT, *, abi="arm64-v8a", aar=None, repeat=1, source_base=None):
     if os.environ.get("CI"):
         raise DevError("Dev lane is local-only; use existing gated CI for releases.")
     build_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -212,6 +230,9 @@ def build(root=ROOT, *, abi="arm64-v8a", aar=None, repeat=1):
     directory.mkdir(parents=True, exist_ok=True)
     report_path = directory / "verified-build.json"
     report_path.unlink(missing_ok=True)
+    if abi in PUBLISH_ABIS:
+        stage = directory / abi
+        (stage / report_path.name).unlink(missing_ok=True)
     # Check immutable inputs before invoking any build or provisioning software.
     sdk, sdk_hash = sdk_inputs(root, aar)
     env, cert = signing_environment(root, os.environ)
@@ -223,6 +244,10 @@ def build(root=ROOT, *, abi="arm64-v8a", aar=None, repeat=1):
     if not (root / "gradle/libs.versions.toml").is_file():
         raise DevError("Restore authorized gradle/libs.versions.toml dependency catalog before building.")
     head = git(root, "rev-parse", "HEAD")
+    started_dirty = bool(git(root, "status", "--porcelain", "--untracked-files=all"))
+    snapshot = source_snapshot(root, source_base) if source_base is not None else None
+    if snapshot is not None and snapshot[0] != head:
+        raise DevError("Source HEAD changed before Dev build.")
     timings = []
     for index in range(repeat):
         started = time.monotonic()
@@ -238,10 +263,29 @@ def build(root=ROOT, *, abi="arm64-v8a", aar=None, repeat=1):
     baseline = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.exists() else None
     if baseline is not None and not ancestry(root, baseline["source_sha"], head):
         raise DevError("Recorded production baseline is not an ancestor of this build; no aligned receipt.")
+    finished_dirty = bool(git(root, "status", "--porcelain", "--untracked-files=all"))
+    if snapshot is not None and source_snapshot(root, snapshot[1]) != snapshot:
+        raise DevError("Source changed during Dev build; verification receipt not written.")
     report.update(build_id=build_id, source_sha=head,
-                  dirty=bool(git(root, "status", "--porcelain", "--untracked-files=all")),
+                  dirty=started_dirty or finished_dirty,
                   production_baseline=baseline, sdk_sha256=sdk_hash,
                   gradle_seconds=timings)
+    if snapshot is not None:
+        report.update(source_base=snapshot[1], patch_sha256=hashlib.sha256(snapshot[2]).hexdigest())
+    if abi in PUBLISH_ABIS and (not report["dirty"] or snapshot is not None):
+        stage.mkdir(exist_ok=True)
+        apk = Path(report["apk"])
+        staged = stage / apk.name
+        shutil.copyfile(apk, staged)
+        shutil.copyfile(apk.parent / "output-metadata.json", stage / "output-metadata.json")
+        if hashlib.sha256(staged.read_bytes()).hexdigest() != report["apk_sha256"]:
+            raise DevError("Dev APK changed during publication staging; no verified receipt.")
+        if snapshot is not None:
+            (stage / "source.patch").write_bytes(snapshot[2])
+        stage_receipt = stage / report_path.name
+        temporary = stage_receipt.with_suffix(".tmp")
+        temporary.write_text(json.dumps(dict(report, apk=str(staged)), indent=2) + "\n", encoding="utf-8")
+        temporary.replace(stage_receipt)
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 
@@ -255,12 +299,13 @@ def main(argv=None):
     builder.add_argument("--sdk-aar", type=Path, help="Reuse reviewed platform-pinned AAR; notices still required")
     builder.add_argument("--repeat", type=int, choices=(1, 2), default=1,
                          help="Use 2 to measure first invocation and warm no-change invocation")
+    builder.add_argument("--source-base", help="Capture an exact patch against this public ancestor for Dev publication")
     args = parser.parse_args(argv)
     try:
         if args.action == "sync":
             sync()
         else:
-            build(abi=args.abi, aar=args.sdk_aar, repeat=args.repeat)
+            build(abi=args.abi, aar=args.sdk_aar, repeat=args.repeat, source_base=args.source_base)
     except (DevError, publisher.PublishError, OSError, ValueError, KeyError, RuntimeError) as error:
         message = str(error) if isinstance(error, DevError) else type(error).__name__
         print(f"ERROR: {message}", file=sys.stderr)

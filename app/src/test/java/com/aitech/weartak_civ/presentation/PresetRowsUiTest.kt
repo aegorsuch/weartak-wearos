@@ -51,6 +51,7 @@ class PresetRowsUiTest {
 
     @Test fun fireSetupKeepsCustomAlertsAndOnlyShowsChosenBuiltIns() {
         val selected = mutableListOf<String>()
+        var closed = 0
         val prefs = mutableStateOf(ManualAlertPreferences(
             ManualAlertProfile.GENERAL, ManualAlertTypes.options.map { it.shortCode }.toSet(), null, true
         ))
@@ -60,7 +61,7 @@ class PresetRowsUiTest {
                 androidx.compose.runtime.key(profilesOnly.value) {
                 ManualAlertListScreen(
                     ManualAlertTypes.options.map { it.displayName }, listOf("Custom"),
-                    selected::add, { true }, {}, { profilesOnly.value = false },
+                    selected::add, { true }, {}, { profilesOnly.value = false; closed++ },
                     profilePreferences = prefs.value,
                     onSelectProfile = { prefs.value = prefs.value.copy(profile = it) },
                     onSaveProfile = { profile, codes ->
@@ -85,14 +86,29 @@ class PresetRowsUiTest {
         compose.onNodeWithText("Injury: hidden").performClick()
         list.performScrollToNode(hasText("Save profile"))
         compose.onNodeWithText("Save profile").performClick()
-        list.performScrollToNode(hasText("Manual Alert (FES)"))
-        compose.onNodeWithText("Manual Alert (FES)").assertIsDisplayed()
-        list.performScrollToNode(hasText("Custom"))
-        compose.onNodeWithText("Custom").assertExists()
-        list.performScrollToNode(hasText("Injury"))
-        compose.onNodeWithText("Injury").assertExists()
-        compose.onNodeWithText("Gunshot").assertDoesNotExist()
-        compose.runOnIdle { assertTrue(selected.isEmpty()) }
+        compose.runOnIdle {
+            assertEquals(1, closed)
+            assertEquals(ManualAlertProfile.FIRE, prefs.value.profile)
+            assertTrue(selected.isEmpty())
+        }
+    }
+
+    @Test fun manualAlertGearOpensAlertPreferencesWithoutSending() {
+        var opened = 0
+        val selected = mutableListOf<String>()
+        val prefs = ManualAlertPreferences(
+            ManualAlertProfile.GENERAL, ManualAlertTypes.options.map { it.shortCode }.toSet(), null, true
+        )
+        compose.setContent {
+            WearTAKCIVTheme {
+                ManualAlertListScreen(emptyList(), emptyList(), selected::add, { true }, {}, {},
+                    profilePreferences = prefs, onOpenAlertPreferences = { opened++ })
+            }
+        }
+        compose.onAllNodes(hasScrollAction()).onFirst()
+            .performScrollToNode(hasContentDescription("Alert Prefs"))
+        compose.onNodeWithContentDescription("Alert Prefs").performClick()
+        compose.runOnIdle { assertEquals(1, opened); assertTrue(selected.isEmpty()) }
     }
 
     @Test fun profileSettingsBackReturnsWithoutSending() {

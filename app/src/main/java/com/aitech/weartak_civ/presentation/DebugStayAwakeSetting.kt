@@ -38,6 +38,7 @@ fun DebugStayAwakeSetting() {
     }
     WearTAKToggleChip(
         title = stringResource(R.string.debug_stay_awake),
+        compactTitle = true,
         description = if (enabled && !active) stringResource(R.string.debug_stay_awake_waiting) else "",
         checkedLive = enabled,
         onCheckedChange = { DebugStayAwakeService.setEnabled(context, it) })
@@ -51,7 +52,7 @@ fun DebugStayAwakeScreenSetting() {
         .collectAsState(initial = preferences.screenAwake)
     WearTAKToggleChip(
         title = stringResource(R.string.debug_stay_awake_screen),
-        description = stringResource(R.string.debug_stay_awake_screen_description),
+        compactTitle = true,
         checkedLive = screenAwake,
         onCheckedChange = { DebugStayAwakeService.setScreenAwake(context, it) })
 }
@@ -78,9 +79,8 @@ fun ChargingDeveloperSetting() {
     Column {
         WearTAKToggleChip(
             title = stringResource(R.string.debug_while_charging),
-            description = stringResource(
-                if (permitted) R.string.debug_while_charging_description
-                else R.string.debug_while_charging_needs_grant),
+            compactTitle = true,
+            description = if (permitted) "" else stringResource(R.string.debug_while_charging_needs_grant),
             checkedLive = enabled,
             onCheckedChange = { ChargingStayAwake.setEnabled(context, it) })
         if (!permitted) Text(stringResource(R.string.debug_wireless_grant, BuildConfig.APPLICATION_ID))

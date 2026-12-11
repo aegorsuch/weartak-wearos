@@ -51,6 +51,52 @@ class PhoneManagedSettingsTest {
         assertEquals("test-password", payload.takServerList.single().p12CertPassword)
     }
 
+    @Test fun selfPliPreferencePersistsAcrossPhoneManagementAndRepositoryRecreation() = runBlocking {
+        assertTrue(repo.getSelfPliReportingEnabled.first())
+        val originalGeneration = repo.selfPliReportingState.first().generation
+        repo.storeSelfPliReportingEnabled(false)
+        assertFalse(repo.selfPliReportingState.first().permits(originalGeneration))
+        repo.enablePhoneManagedSettings("AA:BB")
+        repo.applyPhoneManagedSettings("PHONE", "Cyan", "Team Lead", 15)
+        assertFalse(repo.getSelfPliReportingEnabled.first())
+        repo.restorePhoneManagedSnapshot()
+        val recreated = DataRepository(RuntimeEnvironment.getApplication())
+        assertFalse(recreated.getSelfPliReportingEnabled.first())
+        recreated.storeSelfPliReportingEnabled(true)
+        assertTrue(repo.getSelfPliReportingEnabled.first())
+        assertFalse(repo.selfPliReportingState.first().permits(originalGeneration))
+        val current = repo.selfPliReportingState.first()
+        assertTrue(current.permits(current.generation))
+        recreated.storeSelfPliReportingEnabled(true)
+        assertEquals(current.generation, repo.selfPliReportingState.first().generation)
+    }
+
+    @Test fun snapshotsRetainGenerationAcrossDisableAndReenable() = runBlocking {
+        val before = repo.snapshotPli()
+        repo.storeSelfPliReportingEnabled(false)
+        val whileDisabled = repo.snapshotPli()
+        repo.storeSelfPliReportingEnabled(true)
+        val current = repo.selfPliReportingState.first()
+        assertFalse(current.permits(before.reportingGeneration))
+        assertFalse(current.permits(whileDisabled.reportingGeneration))
+        assertTrue(current.permits(repo.snapshotPli().reportingGeneration))
+    }
+
+    @Test fun reportingStrategyTransitionsPreserveModeAndInvalidateOldSnapshots() = runBlocking {
+        val initial = repo.selfPliReportingState.first()
+        repo.storeReportingStrategy(null)
+        assertFalse(repo.getSelfPliReportingEnabled.first())
+        assertTrue(repo.getEnableDynamicReportingStrategy.first())
+        repo.storeReportingStrategy(false)
+        val restored = repo.selfPliReportingState.first()
+        assertTrue(restored.enabled)
+        assertFalse(restored.permits(initial.generation))
+        assertFalse(repo.getEnableDynamicReportingStrategy.first())
+        repo.storeReportingStrategy(true)
+        assertTrue(repo.getEnableDynamicReportingStrategy.first())
+        assertEquals(restored.generation, repo.selfPliReportingState.first().generation)
+    }
+
     private suspend fun storeWatchIdentity() {
         repo.storeCallsign("ODIN-WEARTAK")
         repo.storeTeam("Dark Green")

@@ -1,0 +1,4 @@
+<resources>
+    <string name="multicast_reset">Đặt lại địa chỉ và cổng multicast</string>
+    <string name="multicast_reset_failed">Không thể đặt lại địa chỉ và cổng multicast.</string>
+</resources>

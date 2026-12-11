@@ -146,11 +146,11 @@ import com.aitech.weartak_civ.complication.StatusIconsComplicationService
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.data.CrmThresholdRanges
 import com.aitech.weartak_civ.integration.plugin.PluginActivityLauncher
+import com.aitech.weartak_civ.integration.plugin.PluginViewModel
 import com.aitech.weartak_civ.data.takserver.TakServerEndpointIdentity
 import com.aitech.weartak_civ.data.takserver.TakServerManagedReconciler
 import com.aitech.weartak_civ.events.MessageEvent
 import com.aitech.weartak_civ.events.MessageEvent.Companion.CALLSIGN_TEAM_ROLE_CHANGED
-import com.aitech.weartak_civ.integration.plugin.PluginViewModel
 import com.aitech.weartak_civ.events.MessageEvent.Companion.CUSTOM_DEVELOPER_CONFIG_JSON_CHANGED
 import com.aitech.weartak_civ.events.MessageEvent.Companion.HR_ALERT_THRESHOLDS_CHANGED
 import com.aitech.weartak_civ.events.MessageEvent.Companion.LOCALIZATION_BEACONS_CHANGED
@@ -3096,6 +3096,7 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
             contentAlignment = Alignment.TopCenter
     ) {
         val locationCheckedLive by settingsVm.savedEnableLocationService.collectAsState()
+        val reportingEnabled by dataRepository.getSelfPliReportingEnabled.collectAsStateWithLifecycle(initialValue = true)
         val battery by dataRepository.nonNullBatteryPercentage.collectAsState(initial = 100)
         //val takServer by remember{ mutableStateOf(enableTAKConnectService)}
         val anyTakServerConnected by TAKConnectService.isAnyTakConnectedLiveData.observeAsState()
@@ -3138,7 +3139,7 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
                 pluginRouteStatuses[plugin.packageName].orEmpty().values.forEach { route ->
                     if (pluginRouteIsActive(route.state)) {
                         add(HomeConnectionStatus(pluginRoutePriorityKey(plugin.packageName, route.routeId),
-                            R.drawable.tak_server_connected, R.string.network_preferences,
+                            R.drawable.tak_server_connected, R.string.main_network_prefs,
                             pluginRouteStatusLabel(route.state), "${plugin.title}: ${route.label}", plugin.icon))
                     }
                 }
@@ -3178,7 +3179,7 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
 //         Icon on the bottom left curve
         Icon(
             painter = wirelessConnPainter,
-            contentDescription = stringResource(R.string.network_preferences),
+            contentDescription = stringResource(R.string.main_network_prefs),
             modifier = Modifier
                 .align(if (compact) Alignment.Center else Alignment.CenterStart)
                 .offset(x = if (compact) (-30).dp else 15.dp, y = if (compact) 8.dp else 10.dp)
@@ -3203,7 +3204,8 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
 
         // Icon on the top right curve
         ReportingRateLocationIcon(
-            enabled = locationCheckedLive == true,
+            locationEnabled = locationCheckedLive == true,
+            reportingEnabled = reportingEnabled,
             targetSize = if (compact) 20.dp else 48.dp,
             iconSize = if (compact) 16.dp else 20.dp,
             modifier = Modifier

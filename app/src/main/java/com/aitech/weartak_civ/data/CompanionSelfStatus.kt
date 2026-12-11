@@ -40,8 +40,8 @@ internal data class SelfStatusSnapshot(
 )
 
 internal fun selfStatusSnapshot(input: SelfStatusInputs, now: Long, allowOlderSamples: Boolean = false): SelfStatusSnapshot {
-    fun eligible(time: Long) = time > 0 && time <= now + 30_000L &&
-        (allowOlderSamples || time >= now - 120_000L)
+    fun eligible(time: Long) = time > 0 &&
+        (allowOlderSamples || time in (now - 120_000L)..(now + 30_000L))
     val policy = input.policy
     val mayMeasure = policy.monitoring && policy.worn
     val hr = input.heartRate?.takeIf {

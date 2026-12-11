@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Switch
+import androidx.wear.compose.material.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,34 +56,19 @@ import androidx.navigation.NavController
 internal fun MulticastNetworkPreference(
     enabled: Boolean,
     phoneManagedSettings: Boolean,
+    networkPreferencesLocked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
     navController: NavController,
     showPhoneManagedNotice: () -> Unit
 ) {
     val title = stringResource(R.string.tak_sa_multicast)
-    if (phoneManagedSettings) {
-        WearTAKLockedTitleChip(title, stringResource(R.string.network_control_bonded), showPhoneManagedNotice)
-    } else {
-        WearTAKTitleChipWithState(
-            route = "tak_sa_multicast", title = title, state = enabled, navController = navController,
-            formatState = { stringResource(if (enabled) R.string.enabled else R.string.disabled) }
-        )
-    }
-}
-
-@Composable
-internal fun MulticastNetworkToggle(
-    enabled: Boolean,
-    phoneManagedSettings: Boolean,
-    networkPreferencesLocked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    WearTAKToggleChip(
-        testTag = "settings_multicast",
-        checkedLive = enabled,
-        onCheckedChange = onCheckedChange,
-        title = stringResource(R.string.tak_sa_multicast),
-        description = networkControlSubtitle(stringResource(R.string.service_on_off), phoneManagedSettings),
-        enabled = !networkPreferencesLocked && !phoneManagedSettings
+    NetworkConnectivityChip(
+        row = NetworkConnectivityRow("multicast", title, "", enabled, onCheckedChange),
+        networkPreferencesLocked = networkPreferencesLocked,
+        phoneManagedSettings = phoneManagedSettings,
+        navigate = { if (phoneManagedSettings) showPhoneManagedNotice() else navController.navigate(it) },
+        showPhoneManagedNotice = showPhoneManagedNotice,
+        showNetworkLockedNotice = {},
     )
 }
 
@@ -99,12 +84,14 @@ internal fun NetworkConnectivityChip(
     navigate: (String) -> Unit,
     showPhoneManagedNotice: () -> Unit,
     showNetworkLockedNotice: () -> Unit,
-    appIcon: @Composable () -> Unit = { NetworkConnectivityIcon(row) }
+    appIcon: @Composable () -> Unit = { NetworkConnectivityIcon(row) },
+    blockTakSettingsWhenNetworkLocked: Boolean = true,
 ) {
     val bondLocked = phoneManagedSettings && row.key != "companion"
     val toggleEnabled = !networkPreferencesLocked && !bondLocked
-    val subtitle = networkControlSubtitle(row.subtitle, bondLocked)
-    val statusDescription = networkControlSubtitle(row.statusDescription, bondLocked)
+    val overrideSubtitle = bondLocked && !row.showSubtitleWhenPhoneManaged
+    val subtitle = visibleNetworkSubtitle(row, networkControlSubtitle(row.subtitle, overrideSubtitle))
+    val statusDescription = networkControlSubtitle(row.statusDescription, overrideSubtitle)
     val route = row.settingsRoute
     if (!row.toggleAvailable) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
@@ -149,7 +136,8 @@ internal fun NetworkConnectivityChip(
                 .clickable(role = Role.Button, onClickLabel = openSettings) {
                     when {
                         row.key == "tak" && phoneManagedSettings -> showPhoneManagedNotice()
-                        row.key == "tak" && networkPreferencesLocked -> showNetworkLockedNotice()
+                        row.key == "tak" && networkPreferencesLocked && blockTakSettingsWhenNetworkLocked ->
+                            showNetworkLockedNotice()
                         else -> navigate(route)
                     }
                 }
@@ -182,12 +170,19 @@ internal fun NetworkConnectivityChip(
                 } else {
                     Text(row.title, modifier = titleModifier, style = MaterialTheme.typography.button,
                         color = colors.contentColor(enabled = true).value,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        maxLines = if (row.key == "tak") 1 else 3, overflow = TextOverflow.Ellipsis)
                 }
                 if (subtitle.isNotEmpty()) {
-                    Text(subtitle, style = MaterialTheme.typography.caption2,
-                        color = colors.secondaryContentColor(enabled = true).value,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (row.key == "tak") {
+                        FittedTopMetricText(subtitle,
+                            style = MaterialTheme.typography.caption2.copy(
+                                color = colors.secondaryContentColor(enabled = true).value),
+                            minFontSize = 3.sp)
+                    } else {
+                        Text(subtitle, style = MaterialTheme.typography.caption2,
+                            color = colors.secondaryContentColor(enabled = true).value,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -203,8 +198,7 @@ internal fun NetworkConnectivityChip(
                     onValueChange = row.toggle),
             contentAlignment = Alignment.Center
         ) {
-            Switch(checked = row.checked, onCheckedChange = null, enabled = toggleEnabled,
-                modifier = Modifier.size(25.dp))
+            Switch(checked = row.checked, onCheckedChange = null, enabled = toggleEnabled)
         }
     }
 }

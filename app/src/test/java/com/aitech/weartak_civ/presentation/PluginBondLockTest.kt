@@ -45,6 +45,29 @@ class PluginBondLockTest {
         assertEquals(lockedKinds, BuiltInPlugin.entries.filter { it.locksDuringPhoneManagement }.toSet())
     }
 
+    @Test fun disabledDataSyncEsriAndTabletCommandHideSubtitles() {
+        var kind by mutableStateOf(BuiltInPlugin.DATA_SYNC)
+        var checked by mutableStateOf(true)
+        var bonded by mutableStateOf(false)
+        compose.setContent {
+            WearTAKCIVTheme {
+                BuiltInPluginToggleChip(kind, bonded, "Plugin", "Original status", checked,
+                    { checked = it }, {})
+            }
+        }
+        for (next in listOf(BuiltInPlugin.DATA_SYNC, BuiltInPlugin.ESRI, BuiltInPlugin.TABLET_COMMAND)) {
+            compose.runOnIdle { kind = next; checked = true; bonded = false }
+            compose.onNodeWithText("Original status").assertIsDisplayed()
+            compose.runOnIdle { checked = false }
+            compose.onNodeWithText("Original status").assertDoesNotExist()
+            compose.runOnIdle { bonded = true }
+            compose.onNodeWithText("Bonded").assertDoesNotExist()
+            compose.runOnIdle { checked = true }
+            compose.onNodeWithText(if (next == BuiltInPlugin.DATA_SYNC) "Bonded" else "Original status")
+                .assertIsDisplayed()
+        }
+    }
+
     @Test fun dataSyncCountUpdatesWithoutMistakingUnloadedServersForZero() {
         fun server(id: String, status: TakMissionStatus, vararg subscribed: Boolean) =
             TakServerMissions(id, id, "$id.example", subscribed.mapIndexed { index, joined ->
@@ -94,23 +117,6 @@ class PluginBondLockTest {
         compose.runOnIdle { enabled = true; bonded = true }
         compose.onNodeWithText("Bonded").assertExists()
         compose.onNode(isToggleable()).assertIsNotEnabled()
-    }
-
-    @Test fun disabledEsriAndTabletCommandHideSubtitles() {
-        var kind by mutableStateOf(BuiltInPlugin.ESRI)
-        var enabled by mutableStateOf(false)
-        compose.setContent {
-            WearTAKCIVTheme {
-                BuiltInPluginToggleChip(kind, false, "Integration", "Status", enabled,
-                    { enabled = it }, {})
-            }
-        }
-        for (next in listOf(BuiltInPlugin.ESRI, BuiltInPlugin.TABLET_COMMAND)) {
-            compose.runOnIdle { kind = next; enabled = false }
-            compose.onNodeWithText("Status").assertDoesNotExist()
-            compose.onNode(isToggleable()).performClick()
-            compose.onNodeWithText("Status").assertExists()
-        }
     }
 
     @Test fun dataSyncServerHeadingOmitsUnknownCount() {
@@ -248,7 +254,7 @@ class PluginBondLockTest {
             val configuration = android.content.res.Configuration(context.resources.configuration)
             configuration.setLocale(Locale.forLanguageTag(language))
             val localized = context.createConfigurationContext(configuration)
-            assertEquals(language, "Bloodhound", localized.getString(R.string.bloodhound_compass))
+            assertEquals(language, "Bloodhound Proximity", localized.getString(R.string.bloodhound_compass))
         }
     }
 

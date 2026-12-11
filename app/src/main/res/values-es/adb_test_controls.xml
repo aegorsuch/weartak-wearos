@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="adb_test_controls">Controles de prueba ADB</string>
+    <string name="adb_test_controls">Controles ADB</string>
     <string name="adb_test_controls_description">Permitir comandos de prueba de ADB shell mientras estén activados</string>
-    <string name="adb_test_controls_failed">No se pudieron cambiar los controles de prueba ADB</string>
+    <string name="adb_test_controls_failed">No se pudieron cambiar los controles ADB</string>
 </resources>

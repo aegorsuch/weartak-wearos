@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="main_prefs_title">WearTAK 설정</string>
+    <string name="main_alerting_prefs">알림 설정</string>
+    <string name="main_callsign_device_prefs">호출 부호 및 기기 설정</string>
+    <string name="main_network_prefs">네트워크 설정</string>
+    <string name="main_tool_prefs">도구 설정</string>
     <string name="bloodhound_remove_all">모두 삭제</string>
     <string name="chat_empty_message">보낼 메시지를 입력하세요.</string>
     <string name="chat_all_rooms">모든 채팅방</string>
@@ -15,7 +20,9 @@
     <string name="chat_select_map">지도에서 사용자 선택</string>
     <string name="chat_no_users">연결된 사용자가 없습니다</string>
     <string name="companion_bloodhound_sync_failed">Bloodhound 추적 정보를 휴대전화와 동기화할 수 없습니다. 컴패니언 앱 연결을 확인하세요.</string>
-    <string name="debug_stay_awake">화면 켜짐 유지</string>
+    <string name="debug_stay_awake">Wi-Fi 활성 유지</string>
+    <string name="debug_stay_awake_screen">화면 켜짐 유지</string>
+    <string name="debug_stay_awake_screen_description">Wi-Fi 활성 유지 또는 충전 디버그와 함께 작동</string>
     <string name="debug_stay_awake_warning">배터리 사용량이 증가합니다. 시계가 뜨거워질 수 있습니다.</string>
     <string name="debug_stay_awake_active">직접 끌 때까지 설정이 유지됩니다. Android가 허용하면 업데이트 및 재시작 후 복원됩니다.</string>
     <string name="debug_stay_awake_channel">디버그 화면 켜짐 유지</string>
@@ -34,10 +41,12 @@
     <string name="duplicate_tak_server">중복 TAK 서버</string>
     <string name="remove">삭제</string>
     <string name="remove_sitx_configuration_confirmation">저장된 Sit(x) 구성을 삭제하고 서비스를 끌까요? 나중에 다시 사용 설정하고 구성할 수 있습니다.</string>
-    <string name="network_settings_lock">네트워크 환경설정 잠금</string>
+    <string name="network_settings_lock">네트워크 잠금</string>
     <string name="network_settings_locked">네트워크 환경설정이 잠겼습니다</string>
     <string name="admin_preferences">관리자 환경설정</string>
     <string name="developer_preferences">개발자 환경설정</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
     <string name="locked">잠김</string>
     <string name="phone_managed">페어링됨</string>
     <string name="phone_managed_by_paired_phone">페어링된 휴대전화에서 이 설정을 관리합니다</string>
@@ -77,7 +86,7 @@
     <string name="tak_enrollment_connectivity_failed">서버에 연결할 수 없습니다. 네트워크와 서버 주소를 확인하세요.</string>
     <string name="tak_enrollment_certificate_failed">인증서 데이터가 잘못되었거나 없습니다.</string>
     <string name="tak_enrollment_failure">%1$s - %2$s</string>
-    <string name="market_admin_lock">TAKwerx Market 잠금</string>
+    <string name="market_admin_lock">업데이트 잠금</string>
     <string name="market_locked">관리자가 TAKwerx Market을 잠갔습니다</string>
     <string name="market_lock_save_error">Market 잠금을 저장할 수 없습니다. 관리자 설정을 확인하세요.</string>
 </resources>

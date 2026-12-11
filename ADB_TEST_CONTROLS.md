@@ -1,9 +1,9 @@
-# ADB Test Controls
+# ADB Controls
 
 **Work in progress:** point, alert, and server management commands still require
 device verification.
 
-ADB Test Controls are included in release and Dev builds and are **off by default**.
+ADB Controls are included in release and Dev builds and are **off by default**.
 Enable them explicitly in WearTAK's Debug Menu. Turn them off when finished.
 The receiver checks the broadcast's original UID and rejects callers other than
 the ADB shell. Stock `am broadcast` does not share its sender identity, so use
@@ -77,7 +77,7 @@ or activate trust. Confirm the full fingerprint and approve it on the watch.
 App-private staging takes precedence over the external `trust/ca.crt` file;
 `ca-stage-clear` removes only the private candidate, restoring external-file
 review. Neither command changes an approved server CA. Both require enabled
-ADB Test Controls and an authenticated shell sender.
+ADB Controls and an authenticated shell sender.
 `server-remove` requires the existing server's name, host, and port to match.
 It respects managed settings and removes that server's associated approved CA.
 Its success means the change was saved and any running TAK service refreshed.
@@ -119,7 +119,7 @@ compare the profile before retrying.
 For server enrollment, enter credentials in the secure prompt and send them over
 standard input, not command arguments. This creates or updates an exact matching
 server and requests normal registration. Saved server settings and connection
-retries remain after ADB Test Controls are disabled.
+retries remain after ADB Controls are disabled.
 
 ```powershell
 $credential = Get-Credential
@@ -141,7 +141,7 @@ Chat inbox diagnostics report aggregate counts without room or message details.
 waiting. `route_offered` means the normal dispatcher invoked a route, **not**
 that a remote peer received it. Confirm end-to-end delivery on the recipient.
 For ADB test chat, the sender's request ID is also the wire message ID. With
-ADB Test Controls enabled on the receiving watch, `chat-received id=CHAT_REQUEST_ID`
+ADB Controls enabled on the receiving watch, `chat-received id=CHAT_REQUEST_ID`
 returns JSON `received=true` only when a non-self message with that ID is in its
 current inbox. `false` does not prove delivery failed: the message may be delayed,
 removed, or not yet restored. It does not report message content or prove the user
@@ -153,7 +153,7 @@ The launcher waits for the matching result; an enqueue alone is not success.
 
 ## Read TAK endpoint setting
 
-With ADB Test Controls enabled, this release command returns one JSON object
+With ADB Controls enabled, this release command returns one JSON object
 on standard output. Replace `<SERIAL>` with the device serial:
 
 ```powershell

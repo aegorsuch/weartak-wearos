@@ -7,6 +7,15 @@ the required host-services SDK library, not external plugin APK builds.
 No TPC pipeline, upload, install, runner registration or OS service is
 created by this lane.
 
+Dev is for core testing. Its manifest neither declares nor requests the
+signature-protected plugin binding permission, so it can coexist with
+production-signed plugins but cannot bind to them. Release retains its existing
+plugin permission and caller checks.
+
+Plugin map previews open only through the host's Home and Settings UI, using
+the non-exported `PluginMapPreviewActivity`. The exported `MapActivity` ignores
+preview extras; ordinary map focus and SDK target/Bloodhound actions are unchanged.
+
 ## Signing once, then incremental builds
 
 Windows helper, from the repository root:
@@ -188,10 +197,15 @@ Dev uses distinct fixed tag `WearTAK-Dev`, titled
 `make_latest: false`. GitHub supports one native Latest badge; the two channel
 names are separate release entries, not two native badges.
 
-After explicit publication authorization, approved signing setup and an actual
-verified Dev APK:
+After publication authorization and approved signing setup, choose a public
+GitHub commit that is an ancestor of the build HEAD, then build all three Dev
+ABIs against that same base and unchanged source:
 
 ```powershell
+$base = "<public-ancestor-commit>"
+.\ci\dev-lane.ps1 -Action Build -Abi arm64-v8a -SourceBase $base
+.\ci\dev-lane.ps1 -Action Build -Abi x86_64 -SourceBase $base
+.\ci\dev-lane.ps1 -Action Build -Abi armeabi-v7a -SourceBase $base
 .\ci\dev-lane.ps1 -Action Publish
 ```
 
@@ -202,10 +216,19 @@ created while no verified APK exists. Initial staging drafts are created only
 after local APK re-verification, and become public only after uploaded bytes
 pass download/hash verification.
 
-Public Dev requires a **clean** build receipt, unchanged clean checkout and full
-source SHA already accessible through the approved personal GitHub mirror's
-commit API, preserving corresponding-source/provenance requirements. Dirty
-rapid local iteration remains supported, but cannot be publicly published.
+`-SourceBase` (or Python `build --source-base <commit>`) captures a binary patch
+from the public base to the exact tracked working tree, including unpublished
+commits and uncommitted changes. All three builds must have identical source
+patches, HEAD, SDK, signing and version metadata. Untracked files are rejected
+for this publication mode because the patch cannot represent them; ordinary
+local builds without `--source-base` remain available. Source changes during
+the build or upload stop publication. The publisher verifies the base is
+accessible through the approved personal GitHub mirror, uploads the patch with
+the APKs, and verifies all downloads before promotion or retention. Clean builds
+without a source patch remain supported when their exact source commit is public.
+Dev does not require the base or build HEAD to be current main.
+Review the patch for sensitive or unpublished third-party material before
+authorizing a public Dev release.
 The publisher never commits, pushes/mirrors source or substitutes a production
 APK. It rechecks the approved SDK hash/notices, dedicated Dev certificate,
 actual package/version/ABI and build receipt/APK hash before API writes.
@@ -236,7 +259,7 @@ publication approval. See [GitHub CLI authentication](https://cli.github.com/man
 
 Keep a single serialized publisher per channel; no scheduler/runner is installed.
 Dev orders builds by recorded UTC build-start identity, preserves higher/equal
-owned assets, and retains only the newest verified versioned Dev APK after
-metadata readback. Unrelated assets and production releases are untouched;
+owned assets, and retains the newest verified APK for each ABI after all three
+downloads and metadata readback succeed. Unrelated assets and production releases are untouched;
 Dev never dispatches the production Market refresh. Receipts go to
 `.gradle\dev-lane\published-dev.json`, separate from production publication.

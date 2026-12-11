@@ -37,8 +37,9 @@ object CotMessageBuilder {
         val heartRate = rectifiedInt(physio.heartRateBpm)
         val skinTemp = rectifiedNumber(physio.skinTempF, "%.1f", negIsInvalid = false, zeroIsInvalid = false)
         val batdok = if (options.includeBatdok) batdokDetail(physio, time, heartRate, skinTemp) else ""
-        val physiology = CotDetailBuilder.physiology(uid, snapshot.monitoredPhysio, snapshot.systemData.batteryPercent)
-        val biometrics = CotDetailBuilder.biometrics(uid, snapshot.monitoredPhysio, snapshot.systemData.batteryPercent)
+        val telemetry = snapshot.lastObservedVitals ?: snapshot.monitoredPhysio
+        val physiology = CotDetailBuilder.physiology(uid, telemetry, snapshot.systemData.batteryPercent)
+        val biometrics = CotDetailBuilder.biometrics(uid, telemetry, snapshot.systemData.batteryPercent)
 
         val status = CotDetailBuilder.status(snapshot.systemData.batteryPercent, readiness = true)
 
@@ -140,23 +141,22 @@ object CotMessageBuilder {
         )
         val physio = snapshot.physio?.data
         val standardType = StandardEmergencyType.fromDisplayName(snapshot.description)
-        val alertPhysiology = CotXml.element(
-            "physiology",
-            listOf(
+        val alertAttributes = listOf(
                 "alertUid" to snapshot.uid,
                 "alertState" to snapshot.alertState.name,
                 "alertCategory" to snapshot.category,
                 "alertPriority" to snapshot.priority,
                 "alertDescription" to snapshot.description,
-            ),
-            CotXml.element("device", content =
+            )
+        val alertDevice = CotXml.element("device", content =
                 CotXml.element("model", content = "WEAROS") +
                         CotXml.element("uid", content = snapshot.system.deviceId) +
                         CotXml.element("hr", content = rectifiedInt(physio?.heartRateBpm)) +
                         CotXml.element("skt", content = rectifiedNumber(physio?.skinTempF, "%.1f", negIsInvalid = false, zeroIsInvalid = false)) +
                         CotXml.element("exert", content = rectifiedNumber(physio?.exertion, "%.2f", zeroIsInvalid = false))
             )
-        )
+        val alertPhysiology = CotXml.element("physiology", alertAttributes, alertDevice) +
+            CotXml.element("biometrics", alertAttributes, alertDevice)
         val locationDetail = CotXml.element("weartak_location", listOf("timeMillis" to location.timeMillis))
         val detail = locationDetail + if (snapshot.alertState == DataRepository.AlertState.CANCEL) {
             alertPhysiology + CotXml.element("emergency", listOf("cancel" to "true"), snapshot.system.callsign)

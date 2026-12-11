@@ -86,6 +86,7 @@ import com.aitech.weartak_civ.data.takgov.TakGovDeviceAuthorizationPoll
 import com.aitech.weartak_civ.data.takgov.TakGovDeviceAuthorizationRepository
 import com.aitech.weartak_civ.data.takgov.isTakGovAccessLevelCheckDue
 import com.aitech.weartak_civ.presentation.MainActivity
+import com.aitech.weartak_civ.presentation.sitxTokenAuthorized
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.TAG
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.allergyList
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.birthYearValue
@@ -174,6 +175,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -735,11 +737,11 @@ class WearTAKSettingsViewModel : ViewModel() {
             initialValue = false
         )
 
-    fun storeEnableDynamicReporting(enableDynamicRS: Boolean) {
+    fun storeReportingStrategy(dynamic: Boolean?) {
         if (isPhoneManagedSettingsActive()) return
         viewModelScope.launch {
-            dataRepository.storeEnableDynamicReportingStrategy(enableDynamicRS)
-            enableDynamicReportingStrategy = enableDynamicRS
+            dataRepository.storeReportingStrategy(dynamic)
+            if (dynamic != null) enableDynamicReportingStrategy = dynamic
         }
     }
 
@@ -830,6 +832,9 @@ class WearTAKSettingsViewModel : ViewModel() {
         viewModelScope.launch {
             dataRepository.storeEnableWifiBatteryOptimization(enable)
             enableWifiBatteryOptimization = enable
+            org.greenrobot.eventbus.EventBus.getDefault().post(
+                com.aitech.weartak_civ.events.MessageEvent(
+                    com.aitech.weartak_civ.events.MessageEvent.OPTIMIZE_BATTERY_ON_WIFI_DETAILS_CHANGED, 0))
         }
     }
 
@@ -844,6 +849,9 @@ class WearTAKSettingsViewModel : ViewModel() {
         viewModelScope.launch {
             dataRepository.storeEnableAllWifiBatteryOptimization(enable)
             enableAllWifiBatteryOptimization = enable
+            org.greenrobot.eventbus.EventBus.getDefault().post(
+                com.aitech.weartak_civ.events.MessageEvent(
+                    com.aitech.weartak_civ.events.MessageEvent.OPTIMIZE_BATTERY_ON_WIFI_DETAILS_CHANGED, 0))
         }
     }
 
@@ -858,6 +866,9 @@ class WearTAKSettingsViewModel : ViewModel() {
         viewModelScope.launch {
             dataRepository.storeWifiSsidList(newList)
             wifiSsidList = newList
+            org.greenrobot.eventbus.EventBus.getDefault().post(
+                com.aitech.weartak_civ.events.MessageEvent(
+                    com.aitech.weartak_civ.events.MessageEvent.OPTIMIZE_BATTERY_ON_WIFI_DETAILS_CHANGED, 0))
         }
     }
 
@@ -1109,6 +1120,19 @@ class WearTAKSettingsViewModel : ViewModel() {
         }
     }
 
+    fun resetMulticastEndpoint(onFailure: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                dataRepository.resetMulticastEndpoint()
+                multicastAddress = DEFAULT_MULTICAST_ADDRESS
+                multicastPort = DEFAULT_MULTICAST_PORT
+            } catch (error: java.io.IOException) {
+                android.util.Log.e("WearTAKSettings", "Unable to reset multicast endpoint", error)
+                onFailure()
+            }
+        }
+    }
+
     val savedEnableSitx: StateFlow<Boolean> =
         dataRepository.getEnableSitxService.stateIn(
             scope = viewModelScope,
@@ -1145,6 +1169,16 @@ class WearTAKSettingsViewModel : ViewModel() {
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = ""
         )
+
+    val sitxAuthorized: StateFlow<Boolean?> =
+        combine(sitxRepo.refreshToken, sitxRepo.refreshTokenExpiresAtEpochSec, flow {
+            while (true) {
+                emit(System.currentTimeMillis() / 1000L)
+                kotlinx.coroutines.delay(30_000)
+            }
+        }) { token, expiresAt, now ->
+            sitxTokenAuthorized(token, expiresAt, now)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun storeSitxTakUrl(url: String) {
         viewModelScope.launch {
@@ -1258,17 +1292,6 @@ fun displaySitxGroupDialog(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = DEFAULT_ENABLE_CHAT_COMMANDS
         )
-
-    val savedBondedLocationDiagnosticsEnabled: StateFlow<Boolean> =
-        dataRepository.getBondedLocationDiagnosticsEnabled.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = false
-        )
-
-    fun storeBondedLocationDiagnosticsEnabled(enabled: Boolean) {
-        viewModelScope.launch { dataRepository.storeBondedLocationDiagnosticsEnabled(enabled) }
-    }
 
     fun storeEnableChatCommands(enable: Boolean) {
         viewModelScope.launch { dataRepository.storeEnableChatCommands(enable) }

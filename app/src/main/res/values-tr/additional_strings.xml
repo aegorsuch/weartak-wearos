@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="main_prefs_title">WearTAK ayarları</string>
+    <string name="main_alerting_prefs">Uyarı ayarları</string>
+    <string name="main_callsign_device_prefs">Çağrı işareti ve cihaz ayarları</string>
+    <string name="main_network_prefs">Ağ ayarları</string>
+    <string name="main_tool_prefs">Araç ayarları</string>
     <string name="bloodhound_remove_all">Tümünü kaldır</string>
     <string name="chat_empty_message">Göndermek için bir mesaj girin.</string>
     <string name="chat_all_rooms">Tüm sohbet odaları</string>
@@ -15,7 +20,9 @@
     <string name="chat_select_map">Haritadan kullanıcı seçin</string>
     <string name="chat_no_users">Bağlı kullanıcı yok</string>
     <string name="companion_bloodhound_sync_failed">Bloodhound takibi telefonla eşitlenemedi. Eşlikçi uygulama bağlantısını kontrol edin.</string>
-    <string name="debug_stay_awake">Ekranı açık tut</string>
+    <string name="debug_stay_awake">Wi-Fi açık kalsın</string>
+    <string name="debug_stay_awake_screen">Ekranı açık tut</string>
+    <string name="debug_stay_awake_screen_description">Wi-Fi açık kalsın veya Şarj Hata Ayıklama ile çalışır</string>
     <string name="debug_stay_awake_warning">Pil kullanımı artar. Saat ısınabilir.</string>
     <string name="debug_stay_awake_active">Siz kapatana kadar etkin kalır. Android izin verirse güncelleme ve yeniden başlatma sonrası devam eder.</string>
     <string name="debug_stay_awake_channel">Hata ayıklama: ekranı açık tut</string>
@@ -34,10 +41,12 @@
     <string name="duplicate_tak_server">Yinelenen TAK sunucusu</string>
     <string name="remove">Kaldır</string>
     <string name="remove_sitx_configuration_confirmation">Kaydedilen Sit(x) yapılandırması kaldırılsın ve hizmet kapatılsın mı? Daha sonra yeniden etkinleştirip yapılandırabilirsiniz.</string>
-    <string name="network_settings_lock">Ağ tercihleri kilidi</string>
+    <string name="network_settings_lock">Ağ kilidi</string>
     <string name="network_settings_locked">Ağ tercihleri kilitli</string>
     <string name="admin_preferences">Yönetici tercihleri</string>
     <string name="developer_preferences">Geliştirici tercihleri</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
     <string name="locked">Kilitli</string>
     <string name="phone_managed">Eşlendi</string>
     <string name="phone_managed_by_paired_phone">Bu ayarlar eşleştirilmiş telefon tarafından yönetiliyor</string>
@@ -77,7 +86,7 @@
     <string name="tak_enrollment_connectivity_failed">Sunucuya ulaşılamıyor. Ağı ve sunucu adresini kontrol edin.</string>
     <string name="tak_enrollment_certificate_failed">Sertifika verileri geçersiz veya eksik.</string>
     <string name="tak_enrollment_failure">%1$s — %2$s</string>
-    <string name="market_admin_lock">TAKwerx Market kilidi</string>
+    <string name="market_admin_lock">Güncelleme kilidi</string>
     <string name="market_locked">TAKwerx Market yönetici tarafından kilitlendi</string>
     <string name="market_lock_save_error">Market kilidi kaydedilemedi. Yönetici ayarlarını kontrol edin.</string>
 </resources>

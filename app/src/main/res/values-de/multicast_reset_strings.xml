@@ -1,0 +1,4 @@
+<resources>
+    <string name="multicast_reset">Multicast-Adresse und Port zurücksetzen</string>
+    <string name="multicast_reset_failed">Multicast-Adresse und Port konnten nicht zurückgesetzt werden.</string>
+</resources>

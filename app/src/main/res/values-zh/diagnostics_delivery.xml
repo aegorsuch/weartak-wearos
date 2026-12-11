@@ -1,0 +1,11 @@
+<resources>
+    <string name="diagnostics_delivery_no_local_recipient">本地 Wi-Fi 上没有可用联系人。</string>
+    <string name="diagnostics_delivery_select">发送日志至</string>
+    <string name="diagnostics_delivery_no_recipient">此服务器上没有可用联系人。</string>
+    <string name="diagnostics_delivery_uploading">正在上传日志…</string>
+    <string name="diagnostics_delivery_waiting">已发送文件请求，正在等待接收方…</string>
+    <string name="diagnostics_delivery_received">接收方报告已收到日志。</string>
+    <string name="diagnostics_delivery_rejected">接收方无法接收日志。</string>
+    <string name="diagnostics_delivery_unconfirmed">未收到回执，无法确认送达。</string>
+    <string name="diagnostics_delivery_failed">发送失败，请检查连接后重试。</string>
+</resources>

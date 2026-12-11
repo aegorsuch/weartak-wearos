@@ -315,7 +315,7 @@ or physical-radio acceptance evidence. The flag is rejected for release tasks.
   report bedtime through this path (deep idle and other gates still apply).
   Ordinary screen-off/ambient display is not treated as sleep. Local storage,
   chat history and subscriptions remain intact while paused.
-- Developer Preferences' **Stay connected off-wrist** switch (debug and release,
+- Dev Prefs' **Stay connected off-wrist** switch (debug and release,
   default **OFF**) bypasses only the wrist gate for both native Ditto Edge Sync
   and TAK servers. A saved choice applies before initial sync and changes apply
   live while already off-wrist. Ditto sync, dependent BLE discovery and outbound
@@ -328,9 +328,9 @@ or physical-radio acceptance evidence. The flag is rejected for release tasks.
   resumed beyond that period. This never bypasses Companion ownership, identity
   reconfiguration or user disablement. The Ditto route icon uses a gray
   **suppressed** slash while power-gated, not an error indicator. The later
-  Network Preferences checklist merge removed MR532's home route strip; this
+  Network Prefs checklist merge removed MR532's home route strip; this
   indication follows its per-route checklist icon instead (visible when the
-  developer's Network Preferences Checklist option is enabled).
+  developer's Network Prefs List option is enabled).
 
 ## Mesh identity is a separate prerequisite
 

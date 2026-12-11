@@ -17,7 +17,6 @@ import io.mockk.mockk
 import io.mockk.verify
 import androidx.datastore.preferences.core.edit
 import com.aitech.weartak_civ.data.DataRepository
-import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.presentation.viewmodel.updateCompanionServiceSetting
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -38,7 +37,7 @@ class NetworkMulticastBondTest {
     val compose = createComposeRule()
     @get:Rule val composeRules = org.junit.rules.RuleChain.outerRule(registerComposeTestActivity()).around(compose)
 
-    @Test fun companionOffReleasesBondAndUnlocksMulticastWithOriginalSubtitle() {
+    @Test fun companionOffReleasesBondAndUnlocksMulticastWithoutSubtitle() {
         MainActivity.device_uid = "network-companion-exit-test"
         val repo = DataRepository(RuntimeEnvironment.getApplication())
         runBlocking {
@@ -49,6 +48,7 @@ class NetworkMulticastBondTest {
             repo.setPhoneManagementSessionActive(true)
         }
         var showCompanion by mutableStateOf(false)
+        val navigation = mockk<NavController>(relaxed = true)
         compose.setContent {
             val bonded by repo.phoneManagedSettingsLocked.collectAsState(initial = true)
             val enabled by repo.getEnableCompanionAppService.collectAsState(initial = true)
@@ -58,7 +58,7 @@ class NetworkMulticastBondTest {
                     NetworkConnectivityRow("companion", "WearTAK Companion", "Connected", enabled,
                         { scope.launch { updateCompanionServiceSetting(repo, it) } }),
                     false, bonded, {}, {}, {})
-                else MulticastNetworkToggle(true, bonded, false) {}
+                else MulticastNetworkPreference(true, bonded, false, {}, navigation) {}
             }
         }
         compose.onNodeWithText("Bonded").assertIsDisplayed()
@@ -76,8 +76,7 @@ class NetworkMulticastBondTest {
         }
         compose.runOnIdle { showCompanion = false }
         compose.onNodeWithText("Bonded").assertDoesNotExist()
-        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.service_on_off))
-            .assertIsDisplayed()
+        compose.onNodeWithText("Service ON/OFF").assertDoesNotExist()
         compose.onNode(isToggleable()).assertIsEnabled().assertIsOn()
     }
 
@@ -97,47 +96,65 @@ class NetworkMulticastBondTest {
 
     @Test fun bondedEntryBlocksNavigationAndRestoresOriginalStateOnRelease() {
         var bonded by mutableStateOf(true)
+        var locked by mutableStateOf(false)
         var enabled by mutableStateOf(true)
         var notices = 0
+        var changes = 0
         val navigation = mockk<NavController>(relaxed = true)
         compose.setContent {
             WearTAKCIVTheme {
-                MulticastNetworkPreference(enabled, bonded, navigation) { notices++ }
+                MulticastNetworkPreference(enabled, bonded, locked, { enabled = it; changes++ }, navigation) { notices++ }
             }
         }
         compose.onNodeWithText("Bonded").assertIsDisplayed()
-        compose.onNodeWithText("TAK SA Multicast").performClick()
+        compose.onNodeWithText("Multicast").performClick()
+        compose.onNode(isToggleable()).assertIsOn().assertIsNotEnabled()
         assertEquals(1, notices)
         verify(exactly = 0) { navigation.navigate(any<String>()) }
-        compose.runOnIdle { bonded = false }
+        compose.runOnIdle { bonded = false; locked = true }
         compose.onNodeWithText("Bonded").assertDoesNotExist()
-        compose.onNodeWithText("Enabled").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Enabled").assertDoesNotExist()
+        compose.onNodeWithText("Multicast").performClick()
         verify(exactly = 1) { navigation.navigate("tak_sa_multicast") }
+        compose.onNode(isToggleable()).assertIsNotEnabled()
+        compose.runOnIdle { locked = false }
+        compose.onNode(isToggleable()).assertIsOn().performClick().assertIsOff()
+        compose.runOnIdle { assertEquals(1, changes) }
         compose.runOnIdle { enabled = false; bonded = true }
         compose.onNodeWithText("Bonded").assertIsDisplayed()
         compose.runOnIdle { bonded = false }
-        compose.onNodeWithText("Disabled").assertIsDisplayed()
+        compose.onNodeWithText("Disabled").assertDoesNotExist()
     }
 
-    @Test fun detailTogglePreservesStateWhileBondedAndPolicyLockAloneDoesNotSayBonded() {
-        var bonded by mutableStateOf(true)
-        var locked by mutableStateOf(false)
-        var enabled by mutableStateOf(true)
-        var changes = 0
+    @Test fun resetButtonRespectsLocks() {
+        var available by mutableStateOf(false)
+        var resets = 0
         compose.setContent {
             WearTAKCIVTheme {
-                MulticastNetworkToggle(enabled, bonded, locked) { enabled = it; changes++ }
+                MulticastEndpointResetButton(available) { resets++ }
             }
         }
-        compose.onNodeWithText("Bonded").assertIsDisplayed()
-        compose.onNode(isToggleable()).assertIsOn().assertIsNotEnabled().performTouchInput { click() }
-        assertEquals(0, changes)
-        compose.runOnIdle { bonded = false; locked = true }
-        compose.onNodeWithText("Bonded").assertDoesNotExist()
-        compose.onNode(isToggleable()).assertIsOn().assertIsNotEnabled()
-        compose.runOnIdle { locked = false }
-        compose.onNode(isToggleable()).assertIsEnabled().assertIsOn().performClick().assertIsOff()
-        assertEquals(1, changes)
+        compose.onNodeWithTag("multicast_reset").assertIsNotEnabled()
+        compose.runOnIdle { available = true }
+        compose.onNodeWithTag("multicast_reset").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, resets) }
+    }
+
+    @Test fun multicastResetSharesTitleRowAndKeepsTouchTarget() {
+        val navigation = mockk<NavController>(relaxed = true)
+        compose.setContent {
+            WearTAKPageWithBackArrow(
+                title = "Multicast",
+                columnContent = {},
+                navController = navigation,
+                titleAction = { MulticastEndpointResetButton(true) {} },
+            )
+        }
+        val title = compose.onNodeWithText("Multicast").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val button = compose.onNodeWithTag("multicast_reset").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(title.top < button.bottom && button.top < title.bottom)
+        assertTrue(title.right <= button.left)
+        assertTrue((button.right - button.left).value >= 48f && (button.bottom - button.top).value >= 48f)
     }
 
     @Test fun bondedMulticastControlsFit192dpRound() = verifyRound(192)
@@ -147,7 +164,6 @@ class NetworkMulticastBondTest {
     fun bondedMulticastControlsFit227dpRound() = verifyRound(227)
 
     private fun verifyRound(size: Int) {
-        var detail by mutableStateOf(false)
         var density = 1f
         val navigation = mockk<NavController>(relaxed = true)
         compose.setContent {
@@ -155,14 +171,11 @@ class NetworkMulticastBondTest {
             WearTAKCIVTheme {
                 Box(Modifier.requiredSize(size.dp).padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center) {
-                    if (detail) MulticastNetworkToggle(true, true, false) {}
-                    else MulticastNetworkPreference(true, true, navigation) {}
+                    MulticastNetworkPreference(true, true, false, {}, navigation) {}
                 }
             }
         }
-        for (isDetail in listOf(false, true)) {
-            compose.runOnIdle { detail = isDetail }
-            for (label in listOf("TAK SA Multicast", "Bonded")) {
+            for (label in listOf("Multicast", "Bonded")) {
                 val node = compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
                 val layouts = mutableListOf<TextLayoutResult>()
                 node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -173,7 +186,6 @@ class NetworkMulticastBondTest {
                     val dx = corner.x - radius
                     val dy = corner.y - radius
                     assertTrue("$label outside round face: $bounds", dx * dx + dy * dy <= radius * radius + 1)
-                }
             }
         }
     }

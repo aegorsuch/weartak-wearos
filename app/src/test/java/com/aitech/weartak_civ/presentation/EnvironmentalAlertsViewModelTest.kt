@@ -10,6 +10,7 @@ import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.cep.di.CepProvider
 import com.aitech.weartak_civ.cep.engine.CepEngine
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.data.ManualAlertPreferencesStore
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import com.aitech.weartak_civ.presentation.viewmodel.WearTAKSettingsViewModel
 import io.mockk.*
@@ -46,7 +47,10 @@ class EnvironmentalAlertsViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val app = RuntimeEnvironment.getApplication()
         MainActivity.device_uid = "test-watch"
-        WearTakApplication.AppCtx.init(app)
+        val host = mockk<WearTakApplication>()
+        every { host.applicationContext } returns app
+        every { host.manualAlertPreferences } returns ManualAlertPreferencesStore(app)
+        WearTakApplication.AppCtx.init(host)
         MainActivity.mainActivity = mockk<MainActivity>(relaxed = true).also {
             every { it.applicationContext } returns app
         }
@@ -61,6 +65,7 @@ class EnvironmentalAlertsViewModelTest {
     }
 
     @After fun cleanup() {
+        WearTakApplication.AppCtx.init(RuntimeEnvironment.getApplication())
         Dispatchers.resetMain()
         unmockkObject(CepProvider)
     }

@@ -51,6 +51,7 @@ internal class PluginOnlyPliProducer(
     private val policyLock = Any()
     private val powerPolicy = DittoPowerPolicy()
     private val gate = DittoTrackPublicationGate()
+    private var reportingGeneration: Long? = null
     private var powerMonitor: DittoPowerMonitor? = null
     @Volatile private var locationEnabled = false
     @Volatile private var suppressed = true
@@ -83,6 +84,7 @@ internal class PluginOnlyPliProducer(
                     }
                 }
                 launch { repo.latestLocation.collect { triggers.trySend(Unit) } }
+                launch { repo.getSelfPliReportingEnabled.collect { triggers.trySend(Unit) } }
                 launch { repo.selfStatusInputs().collect { triggers.trySend(Unit) } }
                 launch { repo.latestBatteryPercentage.collect { triggers.trySend(Unit) } }
                 launch { CotDispatchService.actualReportingIntervalSecsFlow.collect { triggers.trySend(Unit) } }
@@ -143,6 +145,12 @@ internal class PluginOnlyPliProducer(
             return
         }
         if (!baseEligible()) return
+        val reporting = repo.selfPliReportingState.first()
+        if (reportingGeneration != reporting.generation) {
+            reportingGeneration = reporting.generation
+            gate.reset()
+        }
+        if (!reporting.enabled) return
         val location = repo.bestKnownLocation() ?: return
         if (!repo.isCurrentLocationInput(location) ||
             !OutboundPliAnnouncementGate.fresh(location, SystemClock.elapsedRealtimeNanos())) return
@@ -156,13 +164,17 @@ internal class PluginOnlyPliProducer(
         val now = SystemClock.elapsedRealtime()
         if (!gate.due(sample, now)) return
         app.positionLog.recordUntracked(snapshot.uid, snapshot.location, PositionUntrackedRoute.PLUGIN)
-        if (transport.offerPluginPli(snapshot) { eligible(snapshot) }) gate.published(sample, now)
+        if (transport.offerPluginPli(snapshot) {
+                eligible(snapshot) && runBlocking { repo.selfPliReportingState.first().permits(reporting.generation) }
+            }) gate.published(sample, now)
     }
 
     private fun baseEligible(): Boolean {
         if (!active.get() || !locationEnabled || suppressed || !powerAllowed ||
             !ownershipActive() || repo.shouldSuppressWatchTransportNow()) return false
-        return runBlocking { repo.getEnableLocationService.first() } &&
+        return runBlocking {
+            repo.getSelfPliReportingEnabled.first() && repo.getEnableLocationService.first()
+        } &&
             (ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
     }

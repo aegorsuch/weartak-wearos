@@ -66,6 +66,7 @@ object CotDetailBuilder {
         dittoDeviceName: String?,
         endpoint: String = "*:-1:stcp",
         remarks: String = "",
+        observed: DataRepository.PhysioData? = null,
     ): String {
         require((dittoA == null && dittoVersion == null && dittoDeviceName == null) ||
             (dittoA != null && dittoVersion != null && dittoDeviceName != null))
@@ -79,8 +80,8 @@ object CotDetailBuilder {
             CotXml.element("__group", listOf("role" to CotXml.escape(role), "name" to CotXml.escape(team))) +
             status(battery) +
             "<remarks>${CotXml.escape(remarks)}</remarks>" +
-            physiology(uid, monitoredPhysio, battery) +
-            biometrics(uid, monitoredPhysio, battery) +
+            physiology(uid, observed ?: monitoredPhysio, battery) +
+            biometrics(uid, observed ?: monitoredPhysio, battery) +
             CotXml.element("track", listOf("course" to course, "speed" to speed)) +
             (if (dittoA != null && dittoDeviceName != null && dittoVersion != null)
                 ditto(DittoMetadata(dittoA, dittoDeviceName, dittoVersion), dittoIp) else ""),

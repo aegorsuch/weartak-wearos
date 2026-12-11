@@ -37,7 +37,7 @@ class DevBadgeInitializer : ContentProvider() {
             text = "DEV"
             setTextColor(Color.RED)
             setBackgroundColor(Color.argb(160, 0, 0, 0))
-            textSize = 16f
+            textSize = if (activity is MainActivity) 10f else 16f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setPadding((6 * density).toInt(), 0, (6 * density).toInt(), 0)
             isClickable = false
@@ -47,10 +47,10 @@ class DevBadgeInitializer : ContentProvider() {
         val params = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            (if (activity is MainActivity) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL
         ).apply {
-            // Leave room for the curved clock on the home screen.
-            bottomMargin = ((if (activity is MainActivity) 20 else 10) * density).toInt()
+            if (activity is MainActivity) topMargin = (2 * density).toInt()
+            else bottomMargin = (10 * density).toInt()
         }
         (decor as? FrameLayout)?.addView(badge, params)
         badge.elevation = 100f

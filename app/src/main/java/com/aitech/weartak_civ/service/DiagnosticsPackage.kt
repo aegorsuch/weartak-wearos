@@ -8,18 +8,18 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal object DiagnosticsPackage {
-    suspend fun bytes(positionLog: PositionLog, diagnostics: AppDiagnostics): ByteArray {
+    suspend fun bytes(positionLog: PositionLog, diagnostics: AppDiagnostics, bonded: BondedLocationDiagnostics): ByteArray {
         val output = LimitedPackageBuffer()
-        write(output, positionLog, diagnostics)
+        write(output, positionLog, diagnostics, bonded)
         return output.toByteArray()
     }
 
     suspend fun write(
         output: OutputStream,
         positionLog: PositionLog,
-        diagnostics: AppDiagnostics
+        diagnostics: AppDiagnostics,
+        bonded: BondedLocationDiagnostics,
     ) {
-        val events = diagnostics.exportJson()
         val packageId = UUID.randomUUID().toString()
         val manifest = """
             <MissionPackageManifest version="2">
@@ -30,8 +30,7 @@ internal object DiagnosticsPackage {
                 <Parameter name="onReceiveDelete" value="false"/>
               </Configuration>
               <Contents>
-                <Content zipEntry="FILES/positions.csv" ignore="false"><Parameter name="isCOT" value="false"/></Content>
-                <Content zipEntry="FILES/diagnostics.json" ignore="false"><Parameter name="isCOT" value="false"/></Content>
+                <Content zipEntry="FILES/log.json" ignore="false"><Parameter name="isCOT" value="false"/></Content>
                 <Content zipEntry="FILES/README.txt" ignore="false"><Parameter name="isCOT" value="false"/></Content>
               </Contents>
             </MissionPackageManifest>
@@ -43,11 +42,9 @@ internal object DiagnosticsPackage {
                 zip.closeEntry()
             }
             writeEntry("MANIFEST/manifest.xml", manifest)
-            zip.putNextEntry(ZipEntry("FILES/positions.csv"))
-            val writer = zip.writer(Charsets.UTF_8)
-            positionLog.export(writer)
+            zip.putNextEntry(ZipEntry("FILES/log.json"))
+            CombinedDiagnosticsLog.write(zip, positionLog, diagnostics, bonded)
             zip.closeEntry()
-            writeEntry("FILES/diagnostics.json", events)
             writeEntry("FILES/README.txt", """
                 Sensitive location history. Limit distribution.
                 Accuracy is Android Location.accuracy: estimated 68% horizontal radius in metres.

@@ -21,7 +21,11 @@ internal data class NetworkConnectivityRow(
     val suppressed: Boolean = false,
     @StringRes val suppressionLabel: Int = R.string.connection_route_suppressed,
     val toggleAvailable: Boolean = true,
+    val showSubtitleWhenPhoneManaged: Boolean = false,
 )
+
+internal fun visibleNetworkSubtitle(row: NetworkConnectivityRow, subtitle: String): String =
+    if (!row.checked && row.key in setOf("tak", "sitx")) "" else subtitle
 
 @DrawableRes
 internal fun networkConnectivityIcon(key: String): Int? = when (key) {
@@ -41,10 +45,37 @@ internal fun networkSettingsRoute(key: String): String? = when (key) {
     else -> null
 }
 
+@StringRes
+internal fun sitxNetworkStatus(enabled: Boolean, configured: Boolean, hasGroup: Boolean, connected: Boolean, authorized: Boolean?): Int? = when {
+    !enabled -> null
+    !configured || !hasGroup -> R.string.network_unconfigured
+    authorized == false -> R.string.network_unauthorized
+    connected -> R.string.network_connected_group
+    else -> R.string.network_disconnected_group
+}
+
+@StringRes
+internal fun sitxMainNetworkStatus(enabled: Boolean, configured: Boolean, hasGroup: Boolean): Int? = when {
+    !enabled -> null
+    !configured || !hasGroup -> R.string.network_unconfigured
+    else -> R.string.enabled
+}
+
+internal fun sitxTokenAuthorized(token: String?, expiresAt: Long, now: Long): Boolean =
+    !token.isNullOrBlank() && expiresAt > now + 30L
+
 internal fun List<NetworkConnectivityRow>.alphabetizedConnections(locale: Locale): List<NetworkConnectivityRow> {
     val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
     return sortedWith { a, b ->
         collator.compare(a.title, b.title).takeIf { it != 0 } ?: a.key.compareTo(b.key)
+    }
+}
+
+internal fun <T> List<T>.serversBeforeSitx(key: (T) -> String): List<T> {
+    val server = firstOrNull { key(it) == "tak" } ?: return this
+    if (none { key(it) == "sitx" }) return this
+    return filterNot { key(it) == "tak" }.toMutableList().apply {
+        add(indexOfFirst { key(it) == "sitx" }, server)
     }
 }
 

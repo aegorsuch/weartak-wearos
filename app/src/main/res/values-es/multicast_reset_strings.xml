@@ -1,0 +1,4 @@
+<resources>
+    <string name="multicast_reset">Restablecer dirección y puerto de multidifusión</string>
+    <string name="multicast_reset_failed">No se pudo restablecer la dirección y el puerto de multidifusión.</string>
+</resources>

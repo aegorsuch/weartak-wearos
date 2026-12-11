@@ -30,6 +30,7 @@ class PliDetailXmlTest {
 
     @Test fun rejectsReservedUnregisteredAndDuplicateTags() {
         assertFalse(PliDetailXml.validTag("contact"))
+        assertFalse(PliDetailXml.validTag("biometrics"))
         assertFalse(PliDetailXml.validTag("XMLtest"))
         assertThrows(IllegalArgumentException::class.java) {
             PliDetailXml.encode(listOf(detail("contact")), setOf("contact"))

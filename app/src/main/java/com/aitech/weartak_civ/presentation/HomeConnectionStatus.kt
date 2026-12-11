@@ -49,7 +49,7 @@ internal fun resolveHomeConnectionStatus(
     val byKey = candidates.associateBy { it.key }
     return connectionPriority(priority, byKey.keys.toList()).firstNotNullOfOrNull { byKey[it] }
         ?: HomeConnectionStatus("disconnected", R.drawable.tak_server_disconnected,
-            R.string.network_preferences, R.string.server_disconnected)
+            R.string.main_network_prefs, R.string.server_disconnected)
 }
 
 @Composable

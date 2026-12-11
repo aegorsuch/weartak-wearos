@@ -1,0 +1,4 @@
+<resources>
+    <string name="multicast_reset">重置组播地址和端口</string>
+    <string name="multicast_reset_failed">无法重置组播地址和端口。</string>
+</resources>

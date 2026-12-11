@@ -9,9 +9,11 @@ import android.content.pm.PackageInfo
 import android.content.pm.Signature
 import android.content.pm.SigningInfo
 import android.os.Bundle
+import com.aitech.weartak_civ.BuildConfig
 import com.weartak.plugin.sdk.WearTakPluginContract
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -142,5 +144,95 @@ class PluginServiceQueryTest {
         assertTrue(PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.PRODUCTION_HOST).isEmpty())
         every { signing.apkContentsSigners } returns arrayOf(Signature(byteArrayOf(1, 2, 3)))
         assertTrue(PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.DEV_HOST).isEmpty())
+    }
+
+    @Test
+    fun devPermission_rejectedInReleaseWithoutCheckingSigner() {
+        val pm = mockk<PackageManager>()
+        assertEquals(false, PluginServiceQuery.acceptsPermission(
+            pm, PluginServiceQuery.DEV_HOST_PACKAGE, component.packageName,
+            PluginServiceQuery.DEV_BIND_PERMISSION, devHostEnabled = false,
+        ))
+        verify(exactly = 0) { pm.checkSignatures(any<String>(), any<String>()) }
+    }
+
+    @Test
+    fun devHostOnlyDiscoversProductionServicesWhenPermissionGranted() {
+        val host = PluginServiceQuery.DEV_HOST_PACKAGE
+        val permission = WearTakPluginContract.PERMISSION_BIND_PLUGIN
+        val pm = mockk<PackageManager>()
+        every { pm.checkPermission(permission, host) } returns PackageManager.PERMISSION_DENIED
+        assertEquals(false, PluginServiceQuery.acceptsPermission(pm, host, component.packageName, permission, true))
+        every { pm.checkPermission(permission, host) } returns PackageManager.PERMISSION_GRANTED
+        assertTrue(PluginServiceQuery.acceptsPermission(pm, host, component.packageName, permission, true))
+        every { pm.checkPermission(permission, host) } throws SecurityException("Denied")
+        assertEquals(false, PluginServiceQuery.acceptsPermission(pm, host, component.packageName, permission, true))
+        assertTrue(PluginServiceQuery.acceptsPermission(pm, host, component.packageName, permission, false))
+    }
+
+    @Test
+    fun discover_filtersInaccessibleProductionServiceForDevHost() {
+        val host = PluginServiceQuery.DEV_HOST_PACKAGE
+        val pm = packageManager(resolveInfo(component.packageName, component.className))
+        every {
+            pm.checkPermission(WearTakPluginContract.PERMISSION_BIND_PLUGIN, host)
+        } returns PackageManager.PERMISSION_DENIED
+        val found = PluginServiceQuery.discoverPluginComponents(pm, host)
+        assertEquals(!(BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.endsWith(".dev")), found.isNotEmpty())
+    }
+
+    @Test
+    fun devPermission_requiresMatchingHostSigner() {
+        val host = PluginServiceQuery.DEV_HOST_PACKAGE
+        val plugin = component.packageName
+        val pm = mockk<PackageManager>()
+        every { pm.checkSignatures(host, plugin) } returns PackageManager.SIGNATURE_MATCH
+        assertTrue(PluginServiceQuery.acceptsPermission(
+            pm, host, plugin, PluginServiceQuery.DEV_BIND_PERMISSION, devHostEnabled = true,
+        ))
+        every { pm.checkSignatures(host, plugin) } returns PackageManager.SIGNATURE_NO_MATCH
+        assertEquals(false, PluginServiceQuery.acceptsPermission(
+            pm, host, plugin, PluginServiceQuery.DEV_BIND_PERMISSION, devHostEnabled = true,
+        ))
+        every { pm.checkSignatures(host, plugin) } returns PackageManager.SIGNATURE_UNKNOWN_PACKAGE
+        assertEquals(false, PluginServiceQuery.acceptsPermission(
+            pm, host, plugin, PluginServiceQuery.DEV_BIND_PERMISSION, devHostEnabled = true,
+        ))
+        every { pm.checkSignatures(host, plugin) } throws SecurityException("Denied")
+        assertEquals(false, PluginServiceQuery.acceptsPermission(
+            pm, host, plugin, PluginServiceQuery.DEV_BIND_PERMISSION, devHostEnabled = true,
+        ))
+        assertEquals(false, PluginServiceQuery.acceptsPermission(
+            pm, "com.aitech.weartak_civ", plugin,
+            PluginServiceQuery.DEV_BIND_PERMISSION, devHostEnabled = true,
+        ))
+    }
+
+    @Test
+    fun discover_devPermissionUsesBuildVariantAndHostSigner() {
+        val host = PluginServiceQuery.DEV_HOST_PACKAGE
+        val ri = resolveInfo(component.packageName, component.className, PluginServiceQuery.DEV_BIND_PERMISSION)
+        val pm = packageManager(ri)
+        every { pm.checkSignatures(host, component.packageName) } returns PackageManager.SIGNATURE_MATCH
+        val found = PluginServiceQuery.discoverPluginComponents(pm, host)
+        val expected = BuildConfig.DEBUG && BuildConfig.APPLICATION_ID.endsWith(".dev")
+        assertEquals(expected, found.isNotEmpty())
+        every { pm.checkSignatures(host, component.packageName) } returns PackageManager.SIGNATURE_NO_MATCH
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, host).isEmpty())
+    }
+
+    @Test
+    fun discover_rejectsDevPermissionForOtherHostPackage() {
+        val host = BuildConfig.APPLICATION_ID
+        val otherHost = if (host == "com.weartak.wearos.dev") {
+            "com.aitech.weartak_civ.dev"
+        } else {
+            "com.weartak.wearos.dev"
+        }
+        val ri = resolveInfo(component.packageName, component.className, "$otherHost.permission.BIND_PLUGIN")
+        val pm = packageManager(ri)
+
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, host).isEmpty())
+        verify(exactly = 0) { pm.checkSignatures(any<String>(), any<String>()) }
     }
 }

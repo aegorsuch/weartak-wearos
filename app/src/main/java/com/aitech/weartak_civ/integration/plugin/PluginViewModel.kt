@@ -103,6 +103,9 @@ class PluginViewModel(
     internal suspend fun supportsHostedMainUi(pluginId: String): Boolean =
         withContext(Dispatchers.IO) { coordinator.supportsHostedMainUi(pluginId) }
 
+    internal suspend fun supportsNativeMapOverlay(pluginId: String): Boolean =
+        withContext(Dispatchers.IO) { advertisesNativeMapOverlay(coordinator.getHostedMainUi(pluginId)) }
+
     internal fun refreshHostedMainUi(pluginId: String) {
         val connection = coordinator.connectionToken(pluginId)
         viewModelScope.launch {

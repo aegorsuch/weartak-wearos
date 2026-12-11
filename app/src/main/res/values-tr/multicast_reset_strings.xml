@@ -1,0 +1,4 @@
+<resources>
+    <string name="multicast_reset">Çoklu yayın adresini ve bağlantı noktasını sıfırla</string>
+    <string name="multicast_reset_failed">Çoklu yayın adresi ve bağlantı noktası sıfırlanamadı.</string>
+</resources>

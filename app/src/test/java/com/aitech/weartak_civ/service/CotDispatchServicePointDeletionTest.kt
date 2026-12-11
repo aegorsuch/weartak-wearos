@@ -43,7 +43,7 @@ class CotDispatchServicePointDeletionTest {
         val repo = DataRepository(app)
         val companion = CompanionAppRepository(app)
         val calls = mutableListOf<Pair<String, String>>()
-        var pluginAvailable = false
+        val pluginAvailable = MutableStateFlow(false)
         val preferences = object : DataStore<Preferences> {
             override val data = MutableStateFlow(emptyPreferences())
             private val mutex = Mutex()
@@ -58,8 +58,8 @@ class CotDispatchServicePointDeletionTest {
         init {
             MainActivity.Constants.bhRepo = bloodhounds
             val host = mockk<WearTakApplication>(relaxed = true)
-            every { host.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } answers { pluginAvailable }
-            every { host.pluginManager.settingsCoordinator.outboundCotAvailable } answers { MutableStateFlow(pluginAvailable) }
+            every { host.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } answers { pluginAvailable.value }
+            every { host.pluginManager.settingsCoordinator.outboundCotAvailable } returns pluginAvailable
             service = spyk(Robolectric.buildService(CotDispatchService::class.java).get())
             every { service.applicationContext } returns host
             field("dataRepository").set(service, repo)
@@ -110,7 +110,7 @@ class CotDispatchServicePointDeletionTest {
                 val uid = if (shared) "shared" else "unshared"
                 f.add(uid)
                 if (shared) {
-                    f.pluginAvailable = true
+                    f.pluginAvailable.value = true
                     f.repo.storeEnableCompanionAppService(true)
                     f.repo.setCompanionAppConnected()
                     f.repo.companionPointGeneration = 7
@@ -138,7 +138,7 @@ class CotDispatchServicePointDeletionTest {
     @Test fun individualAndClearAllSendOnlyOwnedOriginalUidsAndNeverReceivedOrUnprovenRestoredPins() = runBlocking {
         val f = Fixture()
         try {
-            f.pluginAvailable = true
+            f.pluginAvailable.value = true
             f.add("one")
             f.add("two")
             val restored = DataRepository.DroppedMarker(DataRepository.MarkerCotType.DROP,
@@ -174,7 +174,7 @@ class CotDispatchServicePointDeletionTest {
             f.repo.pointDeletionRequests.collect { mirrors += it }
         }
         try {
-            f.pluginAvailable = true
+            f.pluginAvailable.value = true
             f.repo.storeEnableCompanionAppService(true)
             f.repo.setCompanionAppConnected()
             f.companion.gateway.negotiate(JSONObject("""{"version":1,"session":"current-session"}"""))

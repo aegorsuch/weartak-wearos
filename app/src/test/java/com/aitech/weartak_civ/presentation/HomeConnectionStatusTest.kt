@@ -7,7 +7,7 @@ import org.junit.Test
 
 class HomeConnectionStatusTest {
     private fun candidate(key: String) = HomeConnectionStatus(key, R.drawable.tak_server_connected,
-        R.string.network_preferences, R.string.plugin_route_connected)
+        R.string.main_network_prefs, R.string.plugin_route_connected)
 
     @Test fun defaultsPreserveCompanionTakSitxMulticastOrder() {
         val order = listOf("companion", "tak", "sitx", "multicast", "ditto")
