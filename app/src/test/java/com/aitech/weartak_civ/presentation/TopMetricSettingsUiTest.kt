@@ -58,6 +58,7 @@ class TopMetricSettingsUiTest {
         val app = RuntimeEnvironment.getApplication()
         val expected = mapOf(
             "alerting_preferences" to listOf(
+                "manual_alert_profiles" to R.string.manual_alert_list,
                 "battery_alerts" to R.string.battery_alerts,
                 "environmental_alerts" to R.string.environmental_alerts,
                 "physiological_alerts" to R.string.physiological_alerts,
@@ -79,7 +80,7 @@ class TopMetricSettingsUiTest {
                 assertTrue(result.zipWithNext().all { (a, b) -> collator.compare(a.second, b.second) <= 0 })
             }
         }
-        assertEquals(listOf("battery_alerts", "environmental_alerts", "physiological_alerts", "incoming_alert_vibration"),
+        assertEquals(listOf("manual_alert_profiles", "battery_alerts", "environmental_alerts", "physiological_alerts", "incoming_alert_vibration"),
             alertPreferenceEntries(app, "alerting_preferences").map { it.first })
         assertEquals(listOf("exertion_alerts", "heart_rate_alerts"),
             alertPreferenceEntries(app, "physiological_alerts").map { it.first })
@@ -155,6 +156,7 @@ class TopMetricSettingsUiTest {
         assertNull(shadowOf(app).nextStartedActivity)
         assertEquals("physiological_alerts", settingsShortcutRoute(settingsShortcutIntent(app, "physiological_alerts")))
         assertEquals("environmental_alerts", settingsShortcutRoute(settingsShortcutIntent(app, "environmental_alerts")))
+        assertEquals("alerting_preferences", settingsShortcutRoute(settingsShortcutIntent(app, "alerting_preferences")))
     }
 
     @Test fun everyMetricAndAlertStateKeepsThePickerDestination() {
