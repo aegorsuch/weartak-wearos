@@ -17,6 +17,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,10 +46,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -159,9 +162,15 @@ internal class HomeShortcutPreferences(private val preferences: SharedPreference
             HomeShortcut.fromKey(preferences.getString(shortcutKey(it), null), plugins)
         }
 
-    fun save(index: Int, shortcut: HomeShortcut?) {
+    fun save(index: Int, shortcut: HomeShortcut?): Boolean {
         require(index in 0 until slotCount())
+        if (shortcut != null && (0 until slotCount()).any { otherIndex ->
+                otherIndex != index && preferences.getString(shortcutKey(otherIndex), null)
+                    .let { it == shortcut.key || (shortcut == HomeShortcut.ALERTS && it == "sos") }
+            }
+        ) return false
         preferences.edit().putString(shortcutKey(index), shortcut?.key).apply()
+        return true
     }
 
     fun slotLayout(devGrid: Boolean): SlotLayout {
@@ -254,7 +263,7 @@ internal fun HomeShortcutLayoutToggle() {
 }
 
 private data class HomeShortcutActions(
-    val setSlot: (Int, HomeShortcut?) -> Unit,
+    val setSlot: (Int, HomeShortcut?) -> Boolean,
     val addSlot: (Int, SlotDirection) -> Unit,
     val removeSlot: (Int) -> Unit,
 )
@@ -293,7 +302,6 @@ private fun HomeShortcutPicker(
     assignedElsewhere: Set<String>,
     onSelect: (HomeShortcut?) -> Unit,
     onAddRight: () -> Unit,
-    canAddRight: Boolean,
     onAddBelow: () -> Unit,
     canRemoveSlot: Boolean,
     onRemoveSlot: () -> Unit,
@@ -315,12 +323,8 @@ private fun HomeShortcutPicker(
             item {
                 Chip(
                     onClick = onAddRight,
-                    enabled = canAddRight,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     label = { Text(stringResource(R.string.home_shortcut_add_right)) },
-                    secondaryLabel = if (!canAddRight) ({
-                        Text(stringResource(R.string.home_shortcut_not_enough_width))
-                    }) else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -355,7 +359,9 @@ private fun HomeShortcutPicker(
                         shortcut == selected -> ({ Text(stringResource(R.string.home_shortcut_selected)) })
                         else -> null
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("home-shortcut-option-${shortcut.key}"))
+                    modifier = Modifier.fillMaxWidth()
+                        .alpha(if (alreadyAssigned) 0.45f else 1f)
+                        .testTag("home-shortcut-option-${shortcut.key}"))
             }
         }
     }
@@ -522,7 +528,6 @@ internal fun HomeShortcutGrid(
     val hasTimeShortcut = slots.any { it == HomeShortcut.TIME_LOCAL || it == HomeShortcut.TIME_UTC }
     val currentInstant = rememberHomeShortcutInstant(hasTimeShortcut)
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
-    var canSplitRight by rememberSaveable { mutableStateOf(false) }
     val editHint = stringResource(R.string.home_shortcut_edit_hint)
     BoxWithConstraints(Modifier.fillMaxSize().clip(CircleShape)) {
         val outerPadding = minOf(maxWidth, maxHeight) * 0.08f
@@ -532,26 +537,35 @@ internal fun HomeShortcutGrid(
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val verticalPadding = outerPadding
-                val gridWidth = maxWidth - outerPadding * 2
                 val gridHeight = maxOf(
                     maxHeight - verticalPadding * 2,
                     slotLayout.minimumHeight().dp,
+                )
+                val viewportWidth = maxWidth - outerPadding * 2
+                val maxColumns = slotLayout.maxColumns()
+                val columnWidth = ((viewportWidth - 8.dp) / 3f).coerceAtLeast(0.dp)
+                val gridWidth = maxOf(
+                    viewportWidth,
+                    columnWidth * maxColumns.toFloat() + 4.dp * (maxColumns - 1).toFloat(),
+                    slotLayout.minimumWidth().dp,
                 )
                 Column(
                     modifier = Modifier.fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = outerPadding, vertical = verticalPadding),
                 ) {
-                    SlotLayoutContent(
-                        slotLayout,
-                        Modifier.fillMaxWidth().height(gridHeight),
-                        gridHeight,
-                    ) { index ->
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("home-shortcut-grid-scroll"),
+                    ) {
+                        SlotLayoutContent(
+                            slotLayout,
+                            Modifier.width(gridWidth).height(gridHeight),
+                            gridHeight,
+                        ) { index ->
                                 BoxWithConstraints(Modifier.fillMaxSize()) {
                                     val compactCells = maxHeight < 60.dp || maxWidth < 60.dp
-                                    val canSplit = slotLayout
-                                        .split(index, SlotDirection.RIGHT, slots.size)
-                                        .minimumWidth().dp <= gridWidth
                                     val iconSize = if (compactCells) 16.dp else 22.dp
                                     val labelSize = if (compactCells) 10.sp else 13.sp
                                     val shortcut = slots[index]
@@ -576,10 +590,10 @@ internal fun HomeShortcutGrid(
                                                 role = Role.Button,
                                                 onClickLabel = label,
                                                 onLongClickLabel = editHint,
-                                                onLongClick = { canSplitRight = canSplit; editing = index },
+                                                onLongClick = { editing = index },
                                                 onClick = {
                                                     when (shortcut) {
-                                                        null -> { canSplitRight = canSplit; editing = index }
+                                                        null -> editing = index
                                                         HomeShortcut.STATUS -> if (warnings.isNotEmpty()) {
                                                             onReviewWarnings()
                                                         } else {
@@ -767,9 +781,10 @@ internal fun HomeShortcutGrid(
             assignedElsewhere = slots.mapIndexedNotNull { slotIndex, shortcut ->
                 shortcut?.key?.takeIf { slotIndex != index }
             }.toSet(),
-            onSelect = { selected -> actions.setSlot(index, selected); editing = null },
+            onSelect = { selected ->
+                if (actions.setSlot(index, selected)) editing = null
+            },
             onAddRight = { actions.addSlot(index, SlotDirection.RIGHT); editing = null },
-            canAddRight = canSplitRight,
             onAddBelow = { actions.addSlot(index, SlotDirection.BELOW); editing = null },
             canRemoveSlot = slots.size > 1,
             onRemoveSlot = { actions.removeSlot(index); editing = null },
@@ -779,8 +794,7 @@ internal fun HomeShortcutGrid(
 }
 @Composable
 internal fun HomeShortcutSettingsPage(navController: androidx.navigation.NavController, plugins: List<PluginUI>) {
-    val (slots, slotLayout, actions) = rememberHomeShortcuts(plugins, true)
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp * 0.84f
+    val (slots, _, actions) = rememberHomeShortcuts(plugins, true)
     val choices = remember(plugins) { HomeShortcut.options(plugins) }
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     WearTAKPageWithBackArrow(
@@ -808,9 +822,10 @@ internal fun HomeShortcutSettingsPage(navController: androidx.navigation.NavCont
             assignedElsewhere = slots.mapIndexedNotNull { slotIndex, shortcut ->
                 shortcut?.key?.takeIf { slotIndex != index }
             }.toSet(),
-            onSelect = { selected -> actions.setSlot(index, selected); editing = null },
+            onSelect = { selected ->
+                if (actions.setSlot(index, selected)) editing = null
+            },
             onAddRight = { actions.addSlot(index, SlotDirection.RIGHT); editing = null },
-            canAddRight = slotLayout.split(index, SlotDirection.RIGHT, slots.size).minimumWidth().dp <= screenWidth,
             onAddBelow = { actions.addSlot(index, SlotDirection.BELOW); editing = null },
             canRemoveSlot = slots.size > 1,
             onRemoveSlot = { actions.removeSlot(index); editing = null },

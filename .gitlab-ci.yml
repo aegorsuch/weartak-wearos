@@ -178,6 +178,7 @@ android_host_regression:
       --tests '*DiagnosticsPackageTest' --tests '*TakDataPackageTest'
       --tests '*PluginOnlyPliProducerTest' --tests '*StationaryLocationServiceTest'
       --tests '*HomeBloodhoundLayoutTest'
+      --tests '*HomeShortcutGridTest' --tests '*HomeShortcutPreferencesTest'
       --tests '*AccessibilitySemanticsTest' --tests '*ServerFormValidationTest'
       --tests '*ManualAlertListScreenTest' --tests '*ManualAlertTypesTest' --tests '*PresetRowsUiTest'
       --tests '*ManualAlertPreferencesTest' --tests '*IncomingAlertHapticsTest' --tests '*BloodhoundRemoteAlertTest'

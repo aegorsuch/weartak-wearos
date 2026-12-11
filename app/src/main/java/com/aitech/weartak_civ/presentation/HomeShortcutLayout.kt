@@ -69,6 +69,15 @@ internal fun SlotLayout.widthFraction(index: Int, width: Float = 1f): Float? = w
     }
 }
 
+internal fun SlotLayout.maxColumns(): Int = when (this) {
+    is SlotLayout.Slot -> 1
+    is SlotLayout.Split -> if (direction == SlotDirection.RIGHT) {
+        first.maxColumns() + second.maxColumns()
+    } else {
+        maxOf(first.maxColumns(), second.maxColumns())
+    }
+}
+
 internal fun SlotLayout.minimumHeight(): Int = when (this) {
     is SlotLayout.Slot -> 48
     is SlotLayout.Split -> if (direction == SlotDirection.BELOW) {
