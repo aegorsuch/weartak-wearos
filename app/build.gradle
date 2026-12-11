@@ -318,6 +318,16 @@ android {
         debug {
             def dittoUiDemo = providers.gradleProperty("weartakDittoUiDemo").orElse("false").get() == "true"
             applicationIdSuffix dittoUiDemo ? ".ditto.diagnostics.fixture" : ".dev"
+            def configuredMarketUrl = (System.getenv("WEARTAK_MARKET_CATALOG_URL") ?:
+                    providers.gradleProperty("weartakMarketCatalogUrl").orElse("").get()).trim()
+            def configuredMarketKey = (System.getenv("WEARTAK_MARKET_CATALOG_PUBLIC_KEY") ?:
+                    providers.gradleProperty("weartakMarketCatalogPublicKey").orElse("").get()).trim()
+            if (configuredMarketUrl.isEmpty() && configuredMarketKey.isEmpty()) {
+                buildConfigField "String", "TAKWERX_MARKET_CATALOG_URL",
+                        groovy.json.JsonOutput.toJson("https://aegorsuch.github.io/weartak-takwerx-market/catalog.json")
+                buildConfigField "String", "TAKWERX_MARKET_CATALOG_PUBLIC_KEY",
+                        groovy.json.JsonOutput.toJson("MCowBQYDK2VwAyEAms/nsV4cD2f8/AIHevQ88pKGhHiZlTHCIDKU3tqX5G4=")
+            }
             manifestPlaceholders.debugApplication = dittoUiDemo
                     ? "com.aitech.weartak_civ.debug.InertIpcFixtureApplication"
                     : "com.aitech.weartak_civ.WearTakApplication"
