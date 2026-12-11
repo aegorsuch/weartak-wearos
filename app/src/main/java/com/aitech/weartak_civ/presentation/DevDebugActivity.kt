@@ -293,7 +293,6 @@ private fun DebugScreen(
             Toast.makeText(context, R.string.app_diagnostics_failed, Toast.LENGTH_LONG).show()
         }
     }
-    val checklistEnabled by dataRepository.networkPreferencesChecklistEnabled.collectAsStateWithLifecycle(initialValue = false)
     val stayConnectedOffWrist by dataRepository.stayConnectedOffWrist.collectAsStateWithLifecycle(initialValue = false)
     val connectionPriority by dataRepository.connectionStatusPreferences.priority
         .collectAsStateWithLifecycle(initialValue = com.aitech.weartak_civ.data.defaultConnectionPriority)
@@ -497,7 +496,6 @@ private fun DebugScreen(
                     },
                     onShowConnectionPriority = { showConnectionPriority = true },
                     diagnosticsEnabled = appDiagnosticsEnabled,
-                    networkChecklistEnabled = checklistEnabled,
                     stayConnectedOffWrist = stayConnectedOffWrist,
                     onStayConnectedOffWristChange = { enabled ->
                         scope.launch {
@@ -506,16 +504,6 @@ private fun DebugScreen(
                             } catch (error: IOException) {
                                 android.util.Log.e("DevDebugActivity", "Could not save off-wrist connection preference", error)
                                 Toast.makeText(context, R.string.debug_stay_connected_off_wrist_save_failed, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    },
-                    onNetworkChecklistEnabledChange = { enabled ->
-                        scope.launch {
-                            try {
-                                dataRepository.storeNetworkPreferencesChecklistEnabled(enabled)
-                            } catch (error: IOException) {
-                                android.util.Log.e("DevDebugActivity", "Could not save network checklist preference", error)
-                                Toast.makeText(context, R.string.network_preferences_checklist_save_failed, Toast.LENGTH_LONG).show()
                             }
                         }
                     },
@@ -567,8 +555,6 @@ internal fun DebugInformationPage(
     onPositionLogEnabledChange: (Boolean) -> Unit = {},
     diagnosticsEnabled: Boolean = false,
     onDiagnosticsEnabledChange: (Boolean) -> Unit = {},
-    networkChecklistEnabled: Boolean = false,
-    onNetworkChecklistEnabledChange: (Boolean) -> Unit = {},
     onShowConnectionPriority: () -> Unit = {},
     stayConnectedOffWrist: Boolean = false,
     onStayConnectedOffWristChange: (Boolean) -> Unit = {}
@@ -611,13 +597,6 @@ internal fun DebugInformationPage(
 
         // Network & Connectivity
         item { DeveloperSectionHeader(stringResource(R.string.developer_section_connectivity)) }
-        item {
-            WearTAKToggleChip(
-                title = stringResource(R.string.network_preferences_checklist),
-                checkedLive = networkChecklistEnabled,
-                onCheckedChange = onNetworkChecklistEnabledChange
-            )
-        }
         item {
             Button(
                 onClick = onShowConnectionPriority,
