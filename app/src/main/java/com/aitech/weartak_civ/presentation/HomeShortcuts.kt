@@ -774,6 +774,7 @@ internal fun HomeShortcutGrid(
             }
         }
     }
+    }
     editing?.let { index ->
         HomeShortcutPicker(
             choices = choices,
