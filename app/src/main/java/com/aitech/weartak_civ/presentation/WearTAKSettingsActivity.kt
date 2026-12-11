@@ -1456,15 +1456,12 @@ fun WearTAKSettingsNav(
 
         //Network Settings vvv
         composable("network_preferences") {
-            val checklistEnabled by dataRepository.networkPreferencesChecklistEnabled
-                .collectAsStateWithLifecycle(initialValue = false)
             val runtimeDetails by settingsVm.takServerRuntimeDetails.collectAsStateWithLifecycle()
             val offBodyWaiting by TAKConnectService.offBodyTakWaiting.collectAsStateWithLifecycle()
             val statuses = runtimeDetails.associate { detail ->
                 val status by detail.connectionStatusLiveData.observeAsState(TAK_SERVER_DISCONNECTED_STRING)
                 detail.serverId to status
             }
-            val connected = statuses.filterValues { it == TAK_SERVER_CONNECTED_STRING }.keys
             val takStatusOverride = takNetworkStatusOverride(enableTakEndpoint,
                 takServerList.filter { it.isEnabled }.map {
                     statuses[it.serverId] ?: TAK_SERVER_DISCONNECTED_STRING
@@ -1478,34 +1475,7 @@ fun WearTAKSettingsNav(
             val companionStatus = companionPluginStatus(enableCompanionAppService)
             val enabledLabel = stringResource(R.string.enabled)
             val disabledLabel = stringResource(R.string.disabled)
-            val takIndicator = TakServerIndicator.resolve(
-                hasServer = takServerList.isNotEmpty(),
-                masterEnabled = enableTakEndpoint,
-                anyConnected = takServerList.any { it.isEnabled && it.serverId in connected }
-            )
-            val takConnectedCount = if (enableTakEndpoint) takServerList.count { it.isEnabled && it.serverId in connected } else 0
-            val rows = (listOf(
-                NetworkConnectivityRow("tak", stringResource(R.string.tak_servers),
-                    takSubtitleOverride ?: stringResource(R.string.network_server_ratio, takConnectedCount, takServerList.size),
-                    enableTakEndpoint, settingsVm::storeEnableTakEndpoint,
-                    statusDescription = stringResource(R.string.tak_status_with_count,
-                        takSubtitleOverride ?: stringResource(takIndicator.label),
-                        androidx.compose.ui.res.pluralStringResource(R.plurals.network_server_count,
-                            takServerList.size, takConnectedCount, takServerList.size)),
-                    iconRes = takIndicator.drawable),
-                NetworkConnectivityRow("multicast", stringResource(R.string.tak_sa_multicast),
-                    "", enableMulticast, settingsVm::storeEnableMulticast),
-                NetworkConnectivityRow("sitx", stringResource(R.string.sitx_tak),
-                    when {
-                        sitxGroupStatus == SitxGroupStatus.CONNECTED && sitxGroup != null ->
-                            stringResource(R.string.network_connected_group, sitxGroup!!.name)
-                        sitxGroup != null -> stringResource(R.string.network_disconnected_group, sitxGroup!!.name)
-                        else -> stringResource(R.string.network_no_group)
-                    }, enableSitx, settingsVm::storeEnableSitx),
-                NetworkConnectivityRow("companion", stringResource(R.string.companion_app),
-                    "", enableCompanionAppService, settingsVm::storeEnableCompanionAppService,
-                    statusDescription = companionStatus)
-            ) + pluginList.mapNotNull { plugin ->
+            val pluginRows = pluginList.mapNotNull { plugin ->
                val isDitto = plugin.packageName == TrustedCommunityPlugin.PACKAGE
                if (!plugin.isLoaded && !(isDitto && plugin.isEnabled)) return@mapNotNull null
                 val toggle = pluginToggles[plugin.packageName]
@@ -1536,22 +1506,10 @@ fun WearTAKSettingsNav(
                     ), enabled,
                     { if (toggle != null) pluginVm.setConnectivityEnabled(plugin.packageName, toggle, it) },
                     pluginIcon = plugin.icon, toggleAvailable = toggle != null)
-            }).alphabetizedConnections(LocalConfiguration.current.locales[0])
+            }.alphabetizedConnections(LocalConfiguration.current.locales[0])
             WearTAKPageWithBackArrow(
                 "Network Preferences",
                 columnContent = {
-                    networkPreferencesChecklist(checklistEnabled, rows) { row ->
-                        NetworkConnectivityChip(
-                            row = row,
-                            networkPreferencesLocked = networkPreferencesLocked,
-                            phoneManagedSettings = phoneManagedSettings,
-                            navigate = { navController.navigate(it) },
-                            showPhoneManagedNotice = showPhoneManagedNotice,
-                            showNetworkLockedNotice = {
-                                Toast.makeText(context, networkLockedNotice, Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
                     item {
                         if (phoneManagedSettings) {
                             WearTAKLockedTitleChip(
@@ -1592,12 +1550,42 @@ fun WearTAKSettingsNav(
                             }
                         )
                     }
+                    pluginRows.forEach { row ->
+                        item(key = row.key) {
+                            NetworkConnectivityChip(
+                                row = row,
+                                networkPreferencesLocked = networkPreferencesLocked,
+                                phoneManagedSettings = phoneManagedSettings,
+                                navigate = { navController.navigate(it) },
+                                showPhoneManagedNotice = showPhoneManagedNotice,
+                                showNetworkLockedNotice = {
+                                    Toast.makeText(context, networkLockedNotice, Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    }
                     item {
                         SmsAlertControl(
                             enabled = enableSmsAlerts,
                             numbers = smsNumberList,
                             onToggle = settingsVm::storeEnableSmsForAlerts,
                             onClick = { navController.navigate("sms_number_list") }
+                        )
+                    }
+                    item {
+                        NetworkConnectivityChip(
+                            row = NetworkConnectivityRow(
+                                "companion", stringResource(R.string.companion_app), "",
+                                enableCompanionAppService, settingsVm::storeEnableCompanionAppService,
+                                statusDescription = companionStatus
+                            ),
+                            networkPreferencesLocked = networkPreferencesLocked,
+                            phoneManagedSettings = phoneManagedSettings,
+                            navigate = { navController.navigate(it) },
+                            showPhoneManagedNotice = showPhoneManagedNotice,
+                            showNetworkLockedNotice = {
+                                Toast.makeText(context, networkLockedNotice, Toast.LENGTH_SHORT).show()
+                            }
                         )
                     }
                 },

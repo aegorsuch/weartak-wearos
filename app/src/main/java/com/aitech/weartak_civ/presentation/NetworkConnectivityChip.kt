@@ -39,9 +39,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.ToggleChipDefaults
-import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
-import androidx.wear.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import com.aitech.weartak_civ.R
 import androidx.navigation.NavController
 
@@ -78,16 +75,6 @@ internal fun MulticastNetworkToggle(
         description = networkControlSubtitle(stringResource(R.string.service_on_off), phoneManagedSettings),
         enabled = !networkPreferencesLocked && !phoneManagedSettings
     )
-}
-
-internal fun ScalingLazyListScope.networkPreferencesChecklist(
-    enabled: Boolean,
-    rows: List<NetworkConnectivityRow>,
-    content: @Composable (NetworkConnectivityRow) -> Unit
-) {
-    if (!enabled) return
-    items(rows, key = { it.key }) { content(it) }
-    item { HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp)) }
 }
 
 @Composable

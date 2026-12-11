@@ -1,14 +1,11 @@
 package com.aitech.weartak_civ.presentation
 
 import android.app.Application
-import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.datastore.preferences.core.edit
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
-import androidx.wear.compose.material.Text
+import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.DataRepository
-import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -47,51 +44,18 @@ class NetworkChecklistPreferenceTest {
         assertFalse(DataRepository(app).networkPreferencesChecklistEnabled.first())
     }
 
-    @Test fun persistedChangesShowAndHideOnlyChecklistLive() {
-        val repository = DataRepository(app)
-        val row = NetworkConnectivityRow("multicast", "TAK SA Multicast", "", true, {})
-        compose.setContent {
-            val enabled by repository.networkPreferencesChecklistEnabled.collectAsState(initial = false)
-            WearTAKCIVTheme {
-                ScalingLazyColumn {
-                    networkPreferencesChecklist(enabled, listOf(row)) {
-                        NetworkConnectivityChip(it, false, false, {}, {}, {})
-                    }
-                    item { Text("Actual preferences") }
-                }
-            }
-        }
-        compose.onNodeWithText("TAK SA Multicast").assertDoesNotExist()
-        compose.onNodeWithText("Actual preferences").assertExists()
-        runBlocking { repository.storeNetworkPreferencesChecklistEnabled(true) }
-        compose.waitUntil {
-            compose.onAllNodesWithText("TAK SA Multicast").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onAllNodesWithContentDescription("TAK SA Multicast", useUnmergedTree = true)
-            .assertCountEquals(2)
-        compose.onNodeWithText("Actual preferences").assertExists()
-        runBlocking { repository.storeNetworkPreferencesChecklistEnabled(false) }
-        compose.waitUntil {
-            compose.onAllNodesWithText("TAK SA Multicast").fetchSemanticsNodes().isEmpty()
-        }
-        compose.onNodeWithText("Actual preferences").assertExists()
-    }
-
-    @Test fun developerToggleStartsOffAndControlsOnlyItsOwnState() {
-        var checklist by mutableStateOf(false)
-        var changes = 0
+    @Test fun developerPriorityRemainsAvailableWithoutChecklistToggle() {
+        var opens = 0
         compose.setContent {
             DebugInformationPage(
                 DebugDisplayInfo("test", 1, "debug", "test", "test", "WIFI", "test", "N/A", 8000),
-                {}, {}, {}, networkChecklistEnabled = checklist,
-                onNetworkChecklistEnabledChange = { checklist = it; changes++ })
+                {}, {}, {}, onShowConnectionPriority = { opens++ })
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Network Preferences Checklist"))
-        compose.onNodeWithText("Network Preferences Checklist").assertIsOff().performClick().assertIsOn()
-        compose.runOnIdle {
-            assertTrue(checklist)
-            assertEquals(1, changes)
-        }
+        val priorityTitle = app.getString(R.string.connection_status_priority)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(priorityTitle))
+        compose.onNodeWithText("Network Preferences Checklist").assertDoesNotExist()
+        compose.onNodeWithText(priorityTitle).performClick()
+        compose.runOnIdle { assertEquals(1, opens) }
     }
 
     @Test fun developerOptionsOffersDirectLogExport() {
