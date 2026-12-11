@@ -251,13 +251,14 @@ class BloodhoundRemoteAlertTest {
     }
 
     @Test
-    fun cancellationDoesNotRemoveAnOrdinaryTargetWithTheSameUid() = runBlocking {
+    fun cancellationDoesNotRemoveAnOrdinaryTargetWithTheSameUid(): Unit = runBlocking {
         val repository = newRepository()
         val now = System.currentTimeMillis()
         val uid = "shared-uid"
         repository.upsertFromEvent(pointEvent(uid, now - 1_000L))
         repository.applyEmergencyEvent(alert(uid, now, stale = now + 60_000L), "TAK", deviceUid = SELF_UID)
         assertNotNull(repository.bloodhoundMap.value[uid]?.bhEvent?.remoteAlert)
+        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { items -> items.any { it.uid == uid } } }
 
         repository.applyEmergencyEvent(
             alert(uid, now + 1L).copy(cancelled = true), "TAK", deviceUid = SELF_UID
@@ -266,7 +267,8 @@ class BloodhoundRemoteAlertTest {
         val ordinary = repository.bloodhoundMap.value[uid]
         assertNotNull(ordinary)
         assertNull(ordinary?.bhEvent?.remoteAlert)
-        assertTrue(repository.remoteEmergencyMapItems.value.none { it.uid == uid })
+        assertFalse(repository.remoteAlerts.value.containsKey(uid))
+        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { items -> items.none { it.uid == uid } } }
     }
 
     @Test
