@@ -20,9 +20,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -33,8 +39,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
@@ -148,9 +158,32 @@ internal fun NetworkConnectivityChip(
         ) {
             appIcon()
             Column(Modifier.weight(1f)) {
-                Text(row.title, style = MaterialTheme.typography.button,
-                    color = colors.contentColor(enabled = true).value,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+                var titleWidth by remember { mutableIntStateOf(0) }
+                val titleModifier = Modifier.fillMaxWidth().onSizeChanged { titleWidth = it.width }
+                val titleStyle = MaterialTheme.typography.button.copy(
+                    color = colors.contentColor(enabled = true).value
+                )
+                val titleMeasurer = rememberTextMeasurer()
+                val fitsSingleLine = row.key == "companion" && LocalDensity.current.fontScale < 1.3f &&
+                    titleWidth > 0 && !titleMeasurer.measure(
+                        row.title,
+                        style = titleStyle.copy(fontSize = 8.sp, lineHeight = TextUnit.Unspecified),
+                        constraints = Constraints(maxWidth = titleWidth),
+                        maxLines = 1,
+                        softWrap = false
+                    ).hasVisualOverflow
+                if (fitsSingleLine) {
+                    FittedTopMetricText(
+                        row.title,
+                        modifier = titleModifier,
+                        style = titleStyle,
+                        minFontSize = 8.sp,
+                    )
+                } else {
+                    Text(row.title, modifier = titleModifier, style = MaterialTheme.typography.button,
+                        color = colors.contentColor(enabled = true).value,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
                 if (subtitle.isNotEmpty()) {
                     Text(subtitle, style = MaterialTheme.typography.caption2,
                         color = colors.secondaryContentColor(enabled = true).value,
