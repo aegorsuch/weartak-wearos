@@ -1540,15 +1540,8 @@ fun WearTAKSettingsNav(
                             route = "sitx_tak_screen",
                             title = stringResource(R.string.sitx_tak),
                             icon = { SitxBrandIcon(contentDescription = null) },
-                            state = enableSitx,
+                            state = sitxMainNetworkStatus(enableSitx)?.let { stringResource(it) }.orEmpty(),
                             navController = navController,
-                            formatState = {
-                                if (enableSitx) {
-                                    stringResource(R.string.enabled)
-                                } else {
-                                    stringResource(R.string.disabled)
-                                }
-                            }
                         )
                     }
                     pluginRows.forEach { row ->
@@ -1667,8 +1660,9 @@ fun WearTAKSettingsNav(
                                         )
                                     },
                                     title = takServerItem.name,
-                                    label = stringResource(takServerStatusLabel(
-                                        enableTakEndpoint && takServerChecked, takServerStatus, offBodyWaiting)),
+                                    label = takServerRowStatusLabel(
+                                        takServerChecked, enableTakEndpoint, takServerStatus, offBodyWaiting
+                                    )?.let { stringResource(it) },
                                     checked = takServerChecked,
                                     modifier = Modifier.testTag("${serverTag}_toggle"),
                                     onCheckedChange = {

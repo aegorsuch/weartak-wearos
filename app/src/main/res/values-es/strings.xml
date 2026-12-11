@@ -391,7 +391,7 @@
     <string name="invalid_managed_network_configuration">Configuración de red administrada no válida. No se aplicaron los ajustes. Contacte con su administrador.</string>
     <string name="tak_status_no_server">Ningún servidor configurado</string>
     <string name="tak_status_off">Desactivado</string>
-    <string name="tak_status_not_connected">Sin conexión</string>
+    <string name="tak_status_not_connected">Desconectado</string>
     <string name="tak_status_connected">Conectado</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK activo</string>
