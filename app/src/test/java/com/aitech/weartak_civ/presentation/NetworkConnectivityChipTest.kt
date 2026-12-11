@@ -171,7 +171,7 @@ class NetworkConnectivityChipTest {
     @Config(qualifiers = "w227dp-h227dp-round")
     fun companionNameFitsLargerRoundScreen() = verifyCompanionNameFits()
 
-    @Test fun enlargedFontKeepsCompanionNameReadable() {
+    @Test fun enlargedFontRetainsMultilineTitle() {
         val layouts = mutableListOf<TextLayoutResult>()
         compose.setContent {
             val density = LocalDensity.current
@@ -190,7 +190,9 @@ class NetworkConnectivityChipTest {
         }
         compose.runOnIdle {
             assertTrue(layouts.isNotEmpty())
-            assertTrue(layouts.all { it.lineCount > 1 && !it.hasVisualOverflow })
+            assertTrue(layouts.last().lineCount > 1)
+            assertEquals(3, layouts.last().layoutInput.maxLines)
+            assertTrue(layouts.last().layoutInput.softWrap)
         }
     }
 

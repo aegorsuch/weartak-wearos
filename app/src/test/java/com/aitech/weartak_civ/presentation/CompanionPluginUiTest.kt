@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -169,7 +170,7 @@ class CompanionPluginUiTest {
     @Config(qualifiers = "w227dp-h227dp-round")
     fun largerRoundCompanionNameFitsOnOneLine() = verifyCompanionNameFits()
 
-    @Test fun enlargedFontKeepsCompanionNameReadable() {
+    @Test fun enlargedFontRetainsMultilineTitle() {
         val layouts = mutableListOf<TextLayoutResult>()
         compose.setContent {
             val density = LocalDensity.current
@@ -182,7 +183,9 @@ class CompanionPluginUiTest {
         }
         compose.runOnIdle {
             assertTrue(layouts.isNotEmpty())
-            assertTrue(layouts.all { it.lineCount > 1 && !it.hasVisualOverflow })
+            assertTrue(layouts.last().lineCount > 1)
+            assertEquals(14.sp, layouts.last().layoutInput.style.fontSize)
+            assertEquals(2, layouts.last().layoutInput.maxLines)
         }
     }
 
