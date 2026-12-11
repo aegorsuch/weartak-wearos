@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
@@ -31,6 +33,31 @@ class HomeShortcutPreferencesTest {
             HomeShortcutPreferences(preferences).readSlots())
         store.save(0, null)
         assertEquals(listOf(null), store.readSlots())
+    }
+
+    @Test
+    fun everyBuiltInShortcutCannotBeAssignedTwice() {
+        val shortcuts = HomeShortcut.entries
+        shortcuts.forEachIndexed { index, shortcut ->
+            if (index > 0) store.addSlot(index - 1, SlotDirection.BELOW, true)
+            assertTrue(store.save(index, shortcut))
+        }
+        store.addSlot(shortcuts.lastIndex, SlotDirection.BELOW, true)
+
+        shortcuts.forEach { shortcut ->
+            assertFalse("Duplicate assignment accepted for ${shortcut.key}",
+                store.save(shortcuts.size, shortcut))
+        }
+        assertEquals(shortcuts + null, store.readSlots())
+    }
+
+    @Test
+    fun legacySosAliasCannotDuplicateManualAlert() {
+        store.addSlot(0, SlotDirection.BELOW, true)
+        preferences.edit().putString("slot_1", "sos").commit()
+
+        assertFalse(store.save(0, HomeShortcut.ALERTS))
+        assertEquals(HomeShortcut.ALERTS, store.readSlots()[1])
     }
 
     @Test
@@ -68,6 +95,18 @@ class HomeShortcutPreferencesTest {
         assertEquals(1f / 3f, layout.widthFraction(1)!!, 0.0001f)
         assertEquals(1f / 3f, layout.widthFraction(2)!!, 0.0001f)
         assertEquals(listOf(HomeShortcut.MAP, HomeShortcut.CHAT, null), store.readSlots())
+    }
+
+    @Test
+    fun addingColumnsHasNoFixedCountLimit() {
+        repeat(39) { index -> store.addSlot(index, SlotDirection.RIGHT, true) }
+
+        assertEquals(40, store.slotCount())
+        val layout = store.slotLayout(true)
+        assertEquals(40, layout.maxColumns())
+        repeat(40) { index ->
+            assertEquals(1f / 40f, layout.widthFraction(index)!!, 0.0001f)
+        }
     }
 
     @Test

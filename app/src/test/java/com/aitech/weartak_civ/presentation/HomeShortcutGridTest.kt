@@ -85,6 +85,31 @@ class HomeShortcutGridTest {
     }
 
     @Test
+    fun shortcutAssignedToAnotherSlotIsDisabledInPicker() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = HomeShortcutPreferences(context.getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE))
+        store.save(0, HomeShortcut.MAP)
+        store.addSlot(0, SlotDirection.BELOW, true)
+        store.save(1, HomeShortcut.CHAT)
+        store.addSlot(1, SlotDirection.BELOW, true)
+        store.save(2, HomeShortcut.ALERTS)
+        store.addSlot(2, SlotDirection.BELOW, true)
+        compose.setContent {
+            WearTAKCIVTheme {
+                HomeShortcutGrid(emptyList(), {}, "Connected", "Heart rate: 70", {}, false, false, false)
+            }
+        }
+
+        compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
+        compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
+            .performScrollToNode(hasText("Chat"))
+        compose.onNodeWithTag("home-shortcut-option-chat").assertIsNotEnabled()
+        compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
+            .performScrollToNode(hasTestTag("home-shortcut-option-alerts"))
+        compose.onNodeWithTag("home-shortcut-option-alerts").assertIsNotEnabled()
+    }
+
+    @Test
     fun localAndUtcTimeShortcutsCanBeSelectedAndRender() {
         compose.setContent {
             WearTAKCIVTheme {
@@ -122,28 +147,6 @@ class HomeShortcutGridTest {
             .fetchSemanticsNode().config[SemanticsProperties.Text]
             .joinToString("") { it.text }
         assertTrue(text.matches(Regex("\\d{2}:\\d{2}")))
-    }
-
-    @Test
-    fun shortcutAssignedToAnotherSlotIsDisabledInPicker() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val store = HomeShortcutPreferences(
-            context.getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE),
-        )
-        store.save(0, HomeShortcut.MAP)
-        store.addSlot(0, SlotDirection.BELOW, true)
-        store.save(1, HomeShortcut.CHAT)
-        compose.setContent {
-            WearTAKCIVTheme {
-                HomeShortcutGrid(emptyList(), {}, "Connected", "Heart rate: 70", {}, false, false, false)
-            }
-        }
-
-        compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
-        compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
-            .performScrollToNode(hasText("Chat"))
-        compose.onNodeWithTag("home-shortcut-option-chat").assertIsNotEnabled()
-        compose.onNodeWithText("In another slot").assertExists()
     }
 
     @Test
@@ -304,7 +307,7 @@ class HomeShortcutGridTest {
     }
 
     @Test
-    fun devGridCanCreateThreeColumnsOnSmallWatch() {
+    fun smallWatchShowsThreeColumnsAndAllowsHorizontalScrolling() {
         compose.setContent {
             WearTAKCIVTheme {
                 Box(Modifier.requiredSize(192.dp)) {
@@ -325,7 +328,15 @@ class HomeShortcutGridTest {
         assertTrue(columns.all { it.width >= 48 * compose.density.density })
         assertTrue(columns[0].right <= columns[1].left && columns[1].right <= columns[2].left)
         compose.onNodeWithTag("home-shortcut-2").performTouchInput { longClick() }
-        compose.onNodeWithText("Add Slot (Right)").assertIsNotEnabled()
+        compose.onNodeWithText("Add Slot (Right)").assertIsEnabled().performClick()
+        (0..2).forEach { compose.onNodeWithTag("home-shortcut-$it").assertIsDisplayed() }
+        compose.onNodeWithTag("home-shortcut-3").assertIsNotDisplayed()
+        compose.onNodeWithTag("home-shortcut-grid-scroll").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("home-shortcut-3").assertIsDisplayed()
+        compose.onNodeWithTag("home-shortcut-3").performTouchInput { longClick() }
+        compose.onNodeWithText("Add Slot (Right)").assertIsEnabled().performClick()
+        compose.onNodeWithTag("home-shortcut-grid-scroll").performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("home-shortcut-4").assertIsDisplayed()
     }
 
     @Test
