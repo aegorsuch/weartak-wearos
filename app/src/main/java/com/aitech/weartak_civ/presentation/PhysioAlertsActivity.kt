@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
@@ -163,7 +164,8 @@ internal fun MetricMonitoringControls(
             title = stringResource(R.string.physiological_monitoring),
             enabled = monitoring,
             onToggle = onMonitoring,
-            onClick = { onMonitoring(!monitoring) }
+            onClick = { onMonitoring(!monitoring) },
+            singleLineTitle = true
         )
     }
 }
@@ -186,8 +188,10 @@ internal fun MetricSettingsControl(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     onClick: () -> Unit,
-    actionDescription: String? = null
+    actionDescription: String? = null,
+    singleLineTitle: Boolean = false
 ) {
+    val fitOneLine = singleLineTitle && LocalDensity.current.fontScale < 1.3f
     SplitToggleChip(
         checked = enabled,
         onCheckedChange = onToggle,
@@ -197,7 +201,8 @@ internal fun MetricSettingsControl(
                 modifier = if (actionDescription != null) Modifier.semantics {
                     contentDescription = actionDescription
                 } else Modifier,
-                minFontSize = 10.sp, maxLines = 2)
+                minFontSize = if (fitOneLine) 8.sp else 10.sp,
+                maxLines = if (fitOneLine) 1 else 2)
         },
         colors = ToggleChipDefaults.splitToggleChipColors(
             backgroundColor = if (enabled) MaterialTheme.colors.primary.copy(alpha = 0.5f)
