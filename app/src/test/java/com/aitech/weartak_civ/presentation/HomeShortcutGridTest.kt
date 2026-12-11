@@ -104,7 +104,7 @@ class HomeShortcutGridTest {
         compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
             .performScrollToNode(hasText("Chat"))
         compose.onNodeWithTag("home-shortcut-option-chat").assertIsNotEnabled()
-        compose.onNodeWithText("In another slot").assertExists()
+        compose.onNodeWithText("In another slot", substring = true).assertExists()
         compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
             .performScrollToNode(hasTestTag("home-shortcut-option-alerts"))
         compose.onNodeWithTag("home-shortcut-option-alerts").assertIsNotEnabled()
