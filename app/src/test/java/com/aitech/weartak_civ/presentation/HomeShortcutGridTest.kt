@@ -81,6 +81,28 @@ class HomeShortcutGridTest {
     }
 
     @Test
+    fun shortcutAssignedToAnotherSlotIsDisabledInPicker() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = HomeShortcutPreferences(
+            context.getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE),
+        )
+        store.save(0, HomeShortcut.MAP)
+        store.addSlot(0, SlotDirection.BELOW, true)
+        store.save(1, HomeShortcut.CHAT)
+        compose.setContent {
+            WearTAKCIVTheme {
+                HomeShortcutGrid(emptyList(), {}, "Connected", "Heart rate: 70", {}, false, false, false)
+            }
+        }
+
+        compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
+        compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
+            .performScrollToNode(hasText("Chat"))
+        compose.onNodeWithTag("home-shortcut-option-chat").assertIsNotEnabled()
+        compose.onNodeWithText("In another slot").assertExists()
+    }
+
+    @Test
     fun installedPluginCanBeAssignedAndShowsItsName() {
         val plugin = PluginUI(
             icon = null,

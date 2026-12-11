@@ -21,6 +21,7 @@
     <string name="home_shortcut_connected">Connected</string>
     <string name="home_shortcut_disconnected">Disconnected</string>
     <string name="home_shortcut_selected">Selected</string>
+    <string name="home_shortcut_in_use">In another slot</string>
     <string name="home_shortcut_unread">New messages</string>
     <string name="home_layout">Home Experience</string>
     <string name="home_layout_dashboard">Dashboard</string>

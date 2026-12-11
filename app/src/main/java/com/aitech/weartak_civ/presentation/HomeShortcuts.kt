@@ -279,6 +279,7 @@ private fun rememberHomeShortcuts(
 private fun HomeShortcutPicker(
     choices: List<HomeShortcut>,
     selected: HomeShortcut?,
+    assignedElsewhere: Set<String>,
     onSelect: (HomeShortcut?) -> Unit,
     onAddRight: () -> Unit,
     canAddRight: Boolean,
@@ -333,11 +334,17 @@ private fun HomeShortcutPicker(
                     modifier = Modifier.fillMaxWidth())
             }
             items(orderedChoices, key = { it.key }) { shortcut ->
-                Chip(onClick = { onSelect(shortcut) },
+                val alreadyAssigned = shortcut.key in assignedElsewhere
+                Chip(onClick = { if (!alreadyAssigned) onSelect(shortcut) },
+                    enabled = !alreadyAssigned,
                     icon = { HomeShortcutIcon(shortcut, Modifier.size(24.dp)) },
                     label = { Text(homeShortcutTitle(shortcut)) },
-                    secondaryLabel = if (shortcut == selected) ({ Text(stringResource(R.string.home_shortcut_selected)) }) else null,
-                    modifier = Modifier.fillMaxWidth())
+                    secondaryLabel = when {
+                        alreadyAssigned -> ({ Text(stringResource(R.string.home_shortcut_in_use)) })
+                        shortcut == selected -> ({ Text(stringResource(R.string.home_shortcut_selected)) })
+                        else -> null
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("home-shortcut-option-${shortcut.key}"))
             }
         }
     }
@@ -686,6 +693,9 @@ internal fun HomeShortcutGrid(
         HomeShortcutPicker(
             choices = choices,
             selected = slots[index],
+            assignedElsewhere = slots.mapIndexedNotNull { slotIndex, shortcut ->
+                shortcut?.key?.takeIf { slotIndex != index }
+            }.toSet(),
             onSelect = { selected -> actions.setSlot(index, selected); editing = null },
             onAddRight = { actions.addSlot(index, SlotDirection.RIGHT); editing = null },
             canAddRight = canSplitRight,
@@ -724,6 +734,9 @@ internal fun HomeShortcutSettingsPage(navController: androidx.navigation.NavCont
         HomeShortcutPicker(
             choices = choices,
             selected = slots[index],
+            assignedElsewhere = slots.mapIndexedNotNull { slotIndex, shortcut ->
+                shortcut?.key?.takeIf { slotIndex != index }
+            }.toSet(),
             onSelect = { selected -> actions.setSlot(index, selected); editing = null },
             onAddRight = { actions.addSlot(index, SlotDirection.RIGHT); editing = null },
             canAddRight = slotLayout.split(index, SlotDirection.RIGHT, slots.size).minimumWidth().dp <= screenWidth,
