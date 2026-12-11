@@ -2537,12 +2537,35 @@ fun WearTAKSettingsNav(
         //Alerting Settings vvv
         composable("alerting_preferences") {
             val entries = alertPreferenceEntries(context, "alerting_preferences")
+            val store = remember(context.applicationContext) {
+                (context.applicationContext as com.aitech.weartak_civ.WearTakApplication).manualAlertPreferences
+            }
+            val preferences by produceState<AlertPreferencesState>(AlertPreferencesState.Loading, store) {
+                try {
+                    store.preferences.collect { value = AlertPreferencesState.Ready(it) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("WearTAKSettings", "Failed to load alert preferences", e)
+                    value = AlertPreferencesState.Error
+                }
+            }
             WearTAKPageWithBackArrow(
                 stringResource(R.string.alerting_preferences),
                 columnContent = {
                     items(entries.size) { index ->
                         val (route, label) = entries[index]
-                        if (route == "battery_alerts") {
+                        if (route == "manual_alert_profiles") {
+                            val status = when (val current = preferences) {
+                                AlertPreferencesState.Loading -> stringResource(R.string.loading)
+                                AlertPreferencesState.Error -> stringResource(R.string.manual_alert_load_error)
+                                is AlertPreferencesState.Ready -> stringResource(
+                                    if (current.preferences.profile == com.aitech.weartak_civ.data.ManualAlertProfile.FIRE)
+                                        R.string.manual_alert_profile_fire else R.string.manual_alert_profile_general
+                                )
+                            }
+                            WearTAKTitleChipWithState(route = route, title = label, state = status, navController = navController)
+                        } else if (route == "battery_alerts") {
                             WearTAKToggleChip(
                                 testTag = "settings_battery_alerts",
                                 checkedLive = enableBatteryAlerts,
@@ -2565,6 +2588,42 @@ fun WearTAKSettingsNav(
                 },
                 navController,
             )
+        }
+        composable("manual_alert_profiles") {
+            val store = remember(context.applicationContext) {
+                (context.applicationContext as com.aitech.weartak_civ.WearTakApplication).manualAlertPreferences
+            }
+            var retry by remember { mutableStateOf(0) }
+            val preferences by produceState<AlertPreferencesState>(AlertPreferencesState.Loading, store, retry) {
+                value = AlertPreferencesState.Loading
+                try {
+                    store.preferences.collect { value = AlertPreferencesState.Ready(it) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("WearTAKSettings", "Failed to load alert preferences", e)
+                    value = AlertPreferencesState.Error
+                }
+            }
+            when (val current = preferences) {
+                is AlertPreferencesState.Ready -> ManualAlertListScreen(
+                    builtInAlerts = emptyList(),
+                    savedAlerts = emptyList(),
+                    onAlertSelected = {},
+                    onAddAlert = { false },
+                    onDeleteAlert = {},
+                    onCancel = { navController.popBackStack() },
+                    profilePreferences = current.preferences,
+                    onSelectProfile = store::selectProfile,
+                    onSaveProfile = store::saveProfile,
+                    profilesOnly = true,
+                )
+                else -> AlertPreferencesStatus(
+                    error = current is AlertPreferencesState.Error,
+                    onRetry = { retry++ },
+                    onBack = { navController.popBackStack() },
+                )
+            }
         }
         composable("physiological_alerts") {
             val entries = alertPreferenceEntries(context, "physiological_alerts")

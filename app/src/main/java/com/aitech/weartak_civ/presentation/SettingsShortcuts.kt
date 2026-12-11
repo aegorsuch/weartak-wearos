@@ -19,7 +19,7 @@ import androidx.wear.compose.material.Icon
 import com.aitech.weartak_civ.R
 
 private val settingsShortcutPages = setOf(
-    "environmental_alerts", "physiological_alerts", "reporting_strategy", "takwerx_market", "plugins"
+    "alerting_preferences", "environmental_alerts", "physiological_alerts", "reporting_strategy", "takwerx_market", "plugins"
 )
 
 private fun isHostedPluginMainUiRoute(route: String): Boolean {
@@ -62,6 +62,7 @@ internal fun mainPreferenceEntries(context: Context): List<Pair<String, String>>
 internal fun alertPreferenceEntries(context: Context, page: String): List<Pair<String, String>> {
     val entries = when (page) {
         "alerting_preferences" -> listOf(
+            "manual_alert_profiles" to R.string.manual_alert_list,
             "battery_alerts" to R.string.battery_alerts,
             "environmental_alerts" to R.string.environmental_alerts,
             "physiological_alerts" to R.string.physiological_alerts,

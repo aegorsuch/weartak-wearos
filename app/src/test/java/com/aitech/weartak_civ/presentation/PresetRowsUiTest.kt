@@ -54,24 +54,29 @@ class PresetRowsUiTest {
         val prefs = mutableStateOf(ManualAlertPreferences(
             ManualAlertProfile.GENERAL, ManualAlertTypes.options.map { it.shortCode }.toSet(), null, true
         ))
+        val profilesOnly = mutableStateOf(false)
         compose.setContent {
             WearTAKCIVTheme {
+                androidx.compose.runtime.key(profilesOnly.value) {
                 ManualAlertListScreen(
                     ManualAlertTypes.options.map { it.displayName }, listOf("Custom"),
-                    selected::add, { true }, {}, {},
+                    selected::add, { true }, {}, { profilesOnly.value = false },
                     profilePreferences = prefs.value,
                     onSelectProfile = { prefs.value = prefs.value.copy(profile = it) },
                     onSaveProfile = { profile, codes ->
                         prefs.value = prefs.value.copy(profile = profile, fireCodes = codes)
                     },
+                    profilesOnly = profilesOnly.value,
+                    onOpenAlertPreferences = { profilesOnly.value = true },
                 )
+                }
             }
         }
         val list = compose.onAllNodes(hasScrollAction()).onFirst()
         list.performScrollToNode(hasText("Manual Alert"))
         compose.onNodeWithText("Manual Alert").assertIsDisplayed()
-        list.performScrollToNode(hasContentDescription("Alert profiles"))
-        compose.onNodeWithContentDescription("Alert profiles").assertIsDisplayed().performClick()
+        list.performScrollToNode(hasContentDescription("Alerting Preferences"))
+        compose.onNodeWithContentDescription("Alerting Preferences").assertIsDisplayed().performClick()
         list.performScrollToNode(hasText("Default (selected)"))
         compose.onNodeWithText("Default (selected)").assertExists()
         list.performScrollToNode(hasText("FES"))
@@ -88,6 +93,31 @@ class PresetRowsUiTest {
         compose.onNodeWithText("Injury").assertExists()
         compose.onNodeWithText("Gunshot").assertDoesNotExist()
         compose.runOnIdle { assertTrue(selected.isEmpty()) }
+    }
+
+    @Test fun profileSettingsBackReturnsWithoutSending() {
+        var backs = 0
+        var sends = 0
+        val prefs = ManualAlertPreferences(
+            ManualAlertProfile.GENERAL, ManualAlertTypes.options.map { it.shortCode }.toSet(), null, true
+        )
+        compose.setContent {
+            WearTAKCIVTheme {
+                ManualAlertListScreen(
+                    emptyList(), emptyList(), { sends++ }, { true }, {}, { backs++ },
+                    profilePreferences = prefs, profilesOnly = true,
+                )
+            }
+        }
+        val list = compose.onAllNodes(hasScrollAction()).onFirst()
+        list.performScrollToNode(hasText("FES"))
+        compose.onNodeWithText("FES").performClick()
+        list.performScrollToNode(hasText("Back"))
+        compose.onNodeWithText("Back").performClick()
+        list.performScrollToNode(hasText("Default (selected)"))
+        list.performScrollToNode(hasText("Back"))
+        compose.onNodeWithText("Back").performClick()
+        compose.runOnIdle { assertEquals(1, backs); assertEquals(0, sends) }
     }
 
     @Test fun visualCbrnBuiltInLabelFitsWithoutSendingUntilSelected() {
