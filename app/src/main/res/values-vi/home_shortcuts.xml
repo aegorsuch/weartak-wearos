@@ -22,4 +22,8 @@
     <string name="home_layout_dashboard">Bảng điều khiển</string>
     <string name="home_layout_grid">Lưới</string>
     <string name="home_shortcut_in_use">Đang dùng ở ô khác</string>
+    <string name="home_shortcut_time_local">Giờ (cục bộ)</string>
+    <string name="home_shortcut_time_local_short">Cục bộ</string>
+    <string name="home_shortcut_time_utc">Giờ (UTC)</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
 </resources>
