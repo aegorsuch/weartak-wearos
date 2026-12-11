@@ -198,7 +198,9 @@ class SitxTakService : Service() {
                     }
 
                     is SitxServiceCommand.SendCot -> {
-                        if (cmd.flowTag == null) {
+                        if (cmd.eligible?.invoke() == false) {
+                            cmd.onResult?.invoke(false)
+                        } else if (cmd.flowTag == null) {
                             val accepted = sendCotToAll(cmd.xml)
                             cmd.onResult?.invoke(accepted)
                         } else if (!dataRepo.shouldSuppressWatchTransportNow()) {

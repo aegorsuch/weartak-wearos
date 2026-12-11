@@ -71,6 +71,25 @@ class HostMoppPpeControlTest {
         assertTrue(MoppPluginAvailability.available.value)
     }
 
+    @Test fun earlyReadRestoresSavedMoppAfterHandshakeAndEarlySaveDoesNotMutate() = runBlocking {
+        repo.legacyDataStore().edit {
+            it[MoppPpeStore.STATUS] = "3"
+            it[MoppPpeStore.REVISION] = 7L
+        }
+        val control = control()
+        val early = control.read()
+        assertTrue(early.accepted)
+        assertEquals("3", early.state!!.selection)
+        assertFalse(early.state!!.contributing)
+        assertEquals(MoppPpeResultCode.INACTIVE_SESSION, control.save(7, "early", "4").code)
+        assertFalse(repo.snapshotSelfStatusRemarks().contains("MOPP"))
+        control.ready()
+        assertTrue(repo.snapshotSelfStatusRemarks().contains("MOPP3"))
+        val saved = control.save(7, "after-ready", "4")
+        assertTrue(saved.accepted)
+        assertTrue(repo.snapshotSelfStatusRemarks().contains("MOPP4"))
+    }
+
     @Test fun persistsCasAndIdempotenceWithoutFalseTimestamps() {
         val control = control()
         control.read()

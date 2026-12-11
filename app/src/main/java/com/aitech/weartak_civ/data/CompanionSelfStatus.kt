@@ -16,13 +16,15 @@ data class SelfStatusPolicy(
     val skinTemperatureEnabled: Boolean,
     val worn: Boolean,
     val age: Int,
-    val restingHeartRate: Int
+    val restingHeartRate: Int,
+    val lace: SavedLaceStatus? = null
 )
 
 data class SelfStatusInputs(
     val policy: SelfStatusPolicy,
     val heartRate: PhysioSample<Int>?,
-    val skinTemperature: PhysioSample<Float>?
+    val skinTemperature: PhysioSample<Float>?,
+    val laceGeneration: Long? = null,
 )
 
 internal data class SelfStatusPhysio(
@@ -31,7 +33,11 @@ internal data class SelfStatusPhysio(
     val exert: Double? = null, val exertMeasuredAt: Long? = null
 )
 
-internal data class SelfStatusSnapshot(val ppe: SavedMoppStatus?, val physio: SelfStatusPhysio?)
+internal data class SelfStatusSnapshot(
+    val ppe: SavedMoppStatus?,
+    val physio: SelfStatusPhysio?,
+    val lace: SavedLaceStatus? = null
+)
 
 internal fun selfStatusSnapshot(input: SelfStatusInputs, now: Long, allowOlderSamples: Boolean = false): SelfStatusSnapshot {
     fun eligible(time: Long) = time > 0 && time <= now + 30_000L &&
@@ -50,6 +56,7 @@ internal fun selfStatusSnapshot(input: SelfStatusInputs, now: Long, allowOlderSa
     }?.takeIf { it.isFinite() && it in 0.0..1.0 }
     return SelfStatusSnapshot(
         ppe = policy.savedMopp.takeIf { policy.moppEnabled },
+        lace = policy.lace,
         physio = if (hr == null && skin == null) null else SelfStatusPhysio(
             hr?.value, hr?.measuredAtMillis, skin?.value, skin?.measuredAtMillis,
             exertion, hr?.measuredAtMillis.takeIf { exertion != null }
@@ -84,6 +91,12 @@ internal class CompanionSelfStatus {
     @Synchronized fun active(currentGeneration: Long): Boolean =
         generation == currentGeneration && lastSentAt != null
 
+    @Synchronized fun invalidateSentSnapshot() {
+        lastSentAt = null
+        lastPolicy = null
+        lastSnapshot = null
+    }
+
     @Synchronized fun acceptsSession(currentGeneration: Long, token: String?): Boolean =
         generation == currentGeneration && session != null && session == token
 
@@ -101,6 +114,7 @@ internal class CompanionSelfStatus {
         val previous = lastSnapshot
         val removed = previous != null && (
             (previous.ppe != null && snapshot.ppe == null) ||
+                (previous.lace != null && snapshot.lace == null) ||
                 (previous.physio?.hr != null && snapshot.physio?.hr == null) ||
                 (previous.physio?.sktF != null && snapshot.physio?.sktF == null) ||
                 (previous.physio?.exert != null && snapshot.physio?.exert == null))
@@ -114,6 +128,17 @@ internal class CompanionSelfStatus {
             JSONObject().put("level", if (it.status == MoppStatus.NONE) "None" else "MOPP ${it.status.key}")
                 .put("savedAt", it.savedAtMillis?.let(::iso) ?: JSONObject.NULL)
         }
+        val lace = snapshot.lace?.let { s ->
+            val r = s.report
+            JSONObject().put("liquid", r.liquid.name).put("ammo", r.ammo.name)
+                .put("casualty", r.casualties.name).put("equipment", r.equipment.name)
+                .put("urgentWia", r.wiaUrgent).put("priorityWia", r.wiaPriority)
+                .put("routineWia", r.wiaRoutine).put("kia", r.kia).apply {
+                    r.liquidNeeds?.let { put("liquidNeeds", it) }
+                    r.ammoDetails?.let { put("ammoDetails", it) }
+                    r.equipmentNotes?.let { put("equipmentNotes", it) }
+                }.put("savedAt", iso(s.savedAtMillis))
+        }
         val physio = snapshot.physio?.let {
             JSONObject().apply {
                 it.hr?.let { hr -> put("hr", hr); put("measuredAt", iso(requireNotNull(it.measuredAt))) }
@@ -123,7 +148,7 @@ internal class CompanionSelfStatus {
         }
         val payload = JSONObject().put("version", 1).put("session", session).put("seq", sequence)
             .put("deviceUid", deviceUid).put("model", "WEAROS")
-            .put("ppe", ppe ?: JSONObject.NULL).put("physio", physio ?: JSONObject.NULL)
+            .put("ppe", ppe ?: JSONObject.NULL).put("lace", lace ?: JSONObject.NULL).put("physio", physio ?: JSONObject.NULL)
         val envelope = JSONObject().put("vers", 1).put("msgType", "self_status")
             .put("msgUid", deviceUid).put("src", "wearos").put("payload", payload).toString()
         if (!send(envelope)) return false

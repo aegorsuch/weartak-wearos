@@ -15,6 +15,7 @@ internal fun SelfStatusSnapshot.remarksLine(now: Long, allowOlderSamples: Boolea
         Instant.ofEpochMilli(time).toString() else remarksClock.format(Instant.ofEpochMilli(time)) + "Z"
     return buildList {
         ppe?.status?.takeIf { it != MoppStatus.NONE }?.let { add("MOPP${it.key}") }
+        lace?.let { add(it.remarksSegment()) }
         physio?.let { p ->
             p.hr?.takeIf { it in 20..250 && eligible(p.measuredAt) }?.let {
                 add("HR: $it bpm @ ${clock(requireNotNull(p.measuredAt))}")

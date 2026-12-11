@@ -5,4 +5,8 @@
         <ignore path="res/drawable/tile_preview.png" />
         <ignore path="res/drawable-round/tile_preview.png" />
     </issue>
+    <!-- Dev and production permissions share a generated short name; use their full names. -->
+    <issue id="UniquePermission">
+        <ignore regexp="^Permission name `BIND_PLUGIN` is not unique \(appears in both (`com\.weartak\.wearos\.dev\.permission\.BIND_PLUGIN` and `com\.weartak\.plugin\.permission\.BIND_PLUGIN`|`com\.weartak\.plugin\.permission\.BIND_PLUGIN` and `com\.weartak\.wearos\.dev\.permission\.BIND_PLUGIN`)\)$" />
+    </issue>
 </lint>

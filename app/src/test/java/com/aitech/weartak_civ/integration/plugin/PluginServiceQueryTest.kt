@@ -5,6 +5,9 @@ import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
+import android.content.pm.PackageInfo
+import android.content.pm.Signature
+import android.content.pm.SigningInfo
 import android.os.Bundle
 import com.weartak.plugin.sdk.WearTakPluginContract
 import io.mockk.every
@@ -121,5 +124,23 @@ class PluginServiceQueryTest {
         val ri = resolveInfo(pluginPkg, ".NoPermService", permission = null)
         val found = PluginServiceQuery.discoverPluginComponents(packageManager(ri), "com.host.app")
         assertTrue(found.none { it.packageName == pluginPkg })
+    }
+
+    @Test
+    fun discoverDevLaceOnlyForMatchingHostPermissionAndSigner() {
+        val service = resolveInfo(LacePluginPolicy.DEV_PACKAGE, ".Service", LacePluginPolicy.DEV_PERMISSION)
+        val pm = packageManager(service)
+        val bytes = requireNotNull(javaClass.classLoader!!.getResourceAsStream("weartak-dev-public-cert.der"))
+            .use { it.readBytes() }
+        val signing = mockk<SigningInfo>()
+        every { signing.apkContentsSigners } returns arrayOf(Signature(bytes))
+        every { pm.checkSignatures(LacePluginPolicy.DEV_HOST, LacePluginPolicy.DEV_PACKAGE) } returns
+            PackageManager.SIGNATURE_MATCH
+        every { pm.getPackageInfo(LacePluginPolicy.DEV_PACKAGE, any<PackageManager.PackageInfoFlags>()) } returns
+            PackageInfo().apply { signingInfo = signing }
+        assertEquals(1, PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.DEV_HOST).size)
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.PRODUCTION_HOST).isEmpty())
+        every { signing.apkContentsSigners } returns arrayOf(Signature(byteArrayOf(1, 2, 3)))
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.DEV_HOST).isEmpty())
     }
 }

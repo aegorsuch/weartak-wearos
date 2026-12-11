@@ -308,6 +308,7 @@ class PluginSettingsCoordinator(
         senderUid: String? = null,
         senderCallsign: String? = null,
         excludedPluginId: String? = null,
+        eligible: (() -> Boolean)? = null,
     ) {
         val targets = cache.entries
             .filter { (pluginId, state) ->
@@ -328,7 +329,7 @@ class PluginSettingsCoordinator(
         scope.launch {
             for ((pluginId, plugin, token, trafficAdmission) in targets) {
                 val state = cache[pluginId]
-                if (pluginRefs[pluginId] !== plugin || forwardingFenced(pluginId, fieldId) ||
+                if (eligible?.invoke() == false || pluginRefs[pluginId] !== plugin || forwardingFenced(pluginId, fieldId) ||
                     (token != null && !isDittoForwardingTokenCurrent(token)) ||
                     state?.schema?.fields?.none {
                         it.fieldId == fieldId && it.fieldType == SettingsFieldTypes.TOGGLE
@@ -346,12 +347,16 @@ class PluginSettingsCoordinator(
                     } else {
                         val uid = senderUid?.takeIf(String::isNotBlank) ?: continue
                         transport.offerCoT(xml, uid, senderCallsign,
-                            eligible = token?.let { captured -> { isDittoForwardingTokenCurrent(captured) } })
+                            eligible = {
+                                eligible?.invoke() != false &&
+                                    (token == null || isDittoForwardingTokenCurrent(token))
+                            })
                     }
                 } else {
                     val ticket = trafficAdmission?.invoke()
                     if (trafficAdmission != null && ticket == null) continue
                     try {
+                        if (eligible?.invoke() == false) continue
                         runCatching { plugin.invokeMainUiAction(actionId, args) }
                             .onFailure { Log.w(TAG, "action $actionId failed for $pluginId: ${it.message}") }
                     } finally {

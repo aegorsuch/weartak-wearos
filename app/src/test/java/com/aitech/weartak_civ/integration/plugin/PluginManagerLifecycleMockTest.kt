@@ -44,6 +44,7 @@ class PluginManagerLifecycleMockTest {
     @After
     fun tearDown() {
         PluginIngressLocator.clearTestOverride()
+        LacePluginAvailability.setUsable(false)
     }
 
     private fun noopPluginTrust(): PluginTrust = mockk(relaxed = true)
@@ -91,6 +92,22 @@ class PluginManagerLifecycleMockTest {
         }
         every { app.unbindService(any<ServiceConnection>()) } answers { }
         return app
+    }
+
+    @Test
+    fun disablingOrRemovingLaceClearsAvailabilityEvenWithoutBinding() {
+        val app = mockHostApp(emptyList())
+        every { app.packageName } returns LacePluginPolicy.PRODUCTION_HOST
+        val manager = PluginManager(app, mockk(relaxed = true), noopPluginTrust())
+        LacePluginAvailability.setUsable(true)
+        manager.unbindPackage(LacePluginAvailability.PACKAGE)
+        assertFalse(LacePluginAvailability.usable.value)
+        LacePluginAvailability.setUsable(true)
+        manager.onPackageRemoved(LacePluginAvailability.PACKAGE)
+        assertFalse(LacePluginAvailability.usable.value)
+        LacePluginAvailability.setUsable(true)
+        manager.refreshBindings()
+        assertFalse(LacePluginAvailability.usable.value)
     }
 
     @Test

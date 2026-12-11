@@ -1234,9 +1234,13 @@ class DataRepository(
     private val selfStatusSkinTemperature = MutableStateFlow<PhysioSample<Float>?>(null)
 
     fun selfStatusInputs(): Flow<SelfStatusInputs> = combine(
-        context.dataStore.data, selfStatusHeartRate, selfStatusSkinTemperature, latestIsDeviceWorn,
+        combine(context.dataStore.data, com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.usable,
+            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.updates) { prefs, usable, _ ->
+            prefs to usable
+        },
+        selfStatusHeartRate, selfStatusSkinTemperature, latestIsDeviceWorn,
         com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.available
-    ) { prefs, hr, skin, worn, moppAvailable ->
+    ) { (prefs, laceUsable), hr, skin, worn, moppAvailable ->
         val savedMopp = MoppStatus.entries.firstOrNull { it.key == prefs[MOPP_STATUS] }?.let {
             SavedMoppStatus(it, prefs[MOPP_SAVED_AT])
         }
@@ -1247,8 +1251,11 @@ class DataRepository(
                 prefs[ENABLE_HEART_RATE_SERVICE] ?: DEFAULT_ENABLE_HEART_RATE_SERVICE,
                 prefs[ENABLE_SKIN_TEMP_SERVICE] ?: DEFAULT_ENABLE_SKIN_TEMPERATURE_SERVICE,
                 worn, prefs[AGE] ?: (Year.now().value - DEFAULT_BIRTH_YEAR).coerceAtLeast(0),
-                prefs[RESTING_HEART_RATE] ?: DEFAULT_RESTING_HR
-            ), hr, skin
+                prefs[RESTING_HEART_RATE] ?: DEFAULT_RESTING_HR,
+                LaceStatusStore.savedFrom(prefs, laceUsable)
+            ), hr, skin,
+            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.capture(
+                prefs[LaceStatusStore.REVISION] ?: 0L, laceUsable),
         )
     }
 
@@ -1267,6 +1274,9 @@ class DataRepository(
     val getEnableMopp: Flow<Boolean> = context.dataStore.data.map { true }
     internal val moppPpeStore = MoppPpeStore(context.dataStore, available = {
         com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.available.value
+    })
+    internal val laceStatusStore = LaceStatusStore(context.dataStore, available = {
+        com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.usable.value
     })
     val getMoppStatus: Flow<MoppStatus> = context.dataStore.data.map {
         MoppStatus.fromKey(it[MOPP_STATUS])
@@ -2014,6 +2024,7 @@ class DataRepository(
         val remarks: String = "",
         val monitoredPhysio: PhysioData? = null,
         val moppGeneration: Long? = null,
+        val laceGeneration: Long? = null,
     )
 
     suspend fun snapshotPliLocation(): LocationSnapshot? =
@@ -2042,6 +2053,7 @@ class DataRepository(
             remarks = selfStatusSnapshot(input, now, allowOlderSamples = true)
                 .remarksLine(now, allowOlderSamples = true),
             moppGeneration = moppGeneration,
+            laceGeneration = input.laceGeneration,
             monitoredPhysio = physio.data.takeIf { policy.monitoring && policy.worn }?.let {
                 it.copy(
                     heartRateBpm = selfStatus.physio?.hr,

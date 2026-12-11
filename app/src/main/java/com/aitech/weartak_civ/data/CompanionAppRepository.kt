@@ -102,15 +102,16 @@ class CompanionAppRepository(private val context: Context) {
     }
 
     val gateway = com.aitech.weartak_civ.cot.CompanionGatewaySession()
-    val gatewayCotEvents = kotlinx.coroutines.channels.Channel<Pair<String, String>>(64)
+    data class GatewayCot(val token: String, val xml: String, val laceGeneration: Long?)
+    val gatewayCotEvents = kotlinx.coroutines.channels.Channel<GatewayCot>(64)
 
-    fun offerGatewayCot(xml: String): Boolean {
+    fun offerGatewayCot(xml: String, laceGeneration: Long? = null): Boolean {
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.containsSensitiveXml(xml)) {
             Log.w(TAG, "Sensitive enrollment command excluded from gateway queue")
             return false
         }
         val token = gateway.session ?: return false
-        return gatewayCotEvents.trySend(token to xml).isSuccess
+        return gatewayCotEvents.trySend(GatewayCot(token, xml, laceGeneration)).isSuccess
     }
 
     data class Envelope<T>(

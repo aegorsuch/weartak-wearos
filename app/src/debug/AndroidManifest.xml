@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <permission
+        android:name="${applicationId}.permission.BIND_PLUGIN"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.BIND_PLUGIN" />
     <queries>
         <package android:name="com.weartak.plugin.ditto.syntheticfixture" />
     </queries>

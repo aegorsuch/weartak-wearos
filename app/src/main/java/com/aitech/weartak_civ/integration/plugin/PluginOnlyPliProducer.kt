@@ -170,6 +170,7 @@ internal class PluginOnlyPliProducer(
     private fun eligible(snapshot: DittoTrackSnapshot): Boolean {
         if (!baseEligible() || snapshot.uid != repo.androidDeviceUid ||
             !MoppPluginAvailability.isCurrent(snapshot.moppGeneration) ||
+            !LacePluginAvailability.isCurrent(snapshot.laceGeneration) ||
             !repo.isCurrentLocationSnapshot(snapshot.location)) return false
         val location = repo.bestKnownLocation() ?: return false
         return location.elapsedRealtimeNanos == snapshot.location.elapsedRealtimeNanos &&

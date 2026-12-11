@@ -67,6 +67,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -173,7 +174,10 @@ class CotDispatchService : Service() {
                 if (snapshot == null || location == null) {
                     sendDataTAKServers(message.xml, false, includeCompatibilityOutputs = message.testDispatch == null,
                         onWriteResult = if (message.testDispatch != null) reportTestWrite else null,
-                        eligible = { message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true })
+                        eligible = {
+                            (message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true) &&
+                                com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                        })
                 } else {
                     val log = (applicationContext as WearTakApplication).positionLog
                     sendDataTAKServers(message.xml, false, onWriteStart = {
@@ -185,7 +189,10 @@ class CotDispatchService : Service() {
                         }
                         callback
                     }, includeCompatibilityOutputs = message.testDispatch == null,
-                        eligible = { message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true })
+                        eligible = {
+                            (message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true) &&
+                                com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot.laceGeneration)
+                        })
                 }
             },
             sendTrackedTakTest = { message ->
@@ -206,7 +213,9 @@ class CotDispatchService : Service() {
                 val log = (applicationContext as WearTakApplication).positionLog
                 val routeId = if (snapshot != null && location != null)
                     log.startRoute(snapshot.systemData.deviceId, location, PositionBearer.MULTICAST) else null
-                val written = NetworkUtils.MulticastPublisher.sendPliWithResult(message.xml)
+                val written = NetworkUtils.MulticastPublisher.sendPliWithResult(message.xml) {
+                    com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                }
                 if (snapshot != null && location != null) {
                     log.recordRouteResult(snapshot.systemData.deviceId, location, PositionBearer.MULTICAST,
                         written, message.positionAttemptId, routeId)
@@ -221,7 +230,8 @@ class CotDispatchService : Service() {
                     log.startRoute(snapshot.systemData.deviceId, location, PositionBearer.MULTICAST) else null
                 val written = (message.kind == CotMessageKind.PLI || isLicenseValid()) &&
                     NetworkUtils.MulticastPublisher.sendTestWithResult(message.xml) {
-                        AdbTestControls.isActive(applicationContext, test)
+                        AdbTestControls.isActive(applicationContext, test) &&
+                            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
                     }
                 Log.i("WearTAK-AdbTest", "request=${test.requestId} route=multicast write=${if (written) "succeeded" else "failed"}")
                 if (snapshot != null && location != null) {
@@ -243,7 +253,10 @@ class CotDispatchService : Service() {
                     }
                     result
                 } else null
-                if (!SitxServiceCommandBus.trySend(SitxServiceCommand.SendCot(message.xml, onResult = callback))) {
+                if (!SitxServiceCommandBus.trySend(SitxServiceCommand.SendCot(message.xml, onResult = callback,
+                        eligible = {
+                            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                        }))) {
                     callback?.invoke(false)
                 }
             },
@@ -253,7 +266,11 @@ class CotDispatchService : Service() {
             sendTrackedPluginPli = { message ->
                 recordUntrackedPosition(message, PositionUntrackedRoute.PLUGIN)
                 PluginCotEgress.offer(applicationContext as WearTakApplication, message.xml,
-                    excludeDitto = message.excludeDittoPlugin)
+                    excludeDitto = message.excludeDittoPlugin,
+                    eligible = {
+                        val snapshot = (message.companionPayload as? CotCompanionPayload.Pli)?.snapshot
+                        com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot?.laceGeneration)
+                    })
             },
             sendPluginWithoutDitto = { xml ->
                 PluginCotEgress.offer(applicationContext as WearTakApplication, xml, excludeDitto = true)
@@ -329,6 +346,12 @@ class CotDispatchService : Service() {
         startSendChatMessageCollector()
 
         startAnyEndpointConnectedCollector()
+        serviceScope.launch {
+            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.updates.drop(1).collect {
+                if (com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isSettled())
+                    dataRepository.requestInteractionPliRefresh(PliRefreshReason.LACE_CHANGED)
+            }
+        }
         startOutboundPliAnnouncements()
         startPendingPluginAlertClears()
         startBatdokPatientSharing()
@@ -1770,6 +1793,11 @@ class CotDispatchService : Service() {
             if (test != null) Log.w("WearTAK-AdbTest", "request=${test.requestId} result=stale_position")
             return false
         }
+        if (pli != null && !com.aitech.weartak_civ.integration.plugin.LacePluginAvailability
+                .isCurrent(pli.laceGeneration)) {
+            Log.i(TAG, "Skipping PLI built before a LACE status change")
+            return false
+        }
         // Routine self PLI waits out the grace window; only active traffic forces direct transports back.
         resumeWatchTransportsForDispatch(message.kind, emergencyNotice = message.emergencyDelivery != null,
             selectedTestRoute = test != null)
@@ -1812,7 +1840,9 @@ class CotDispatchService : Service() {
                     return false
                 }
                 if (message.kind == CotMessageKind.PLI) recordUntrackedPosition(trackedMessage, PositionUntrackedRoute.COMPANION)
-                val gatewayAccepted = endpointDispatcher.dispatchGateway(trackedMessage) { capRepo.offerGatewayCot(message.xml) }
+                val gatewayAccepted = endpointDispatcher.dispatchGateway(trackedMessage) {
+                    capRepo.offerGatewayCot(message.xml, pli?.laceGeneration)
+                }
                 if (!gatewayAccepted) Log.w(TAG, "Gateway output queue full; CoT not sent")
                 accepted = gatewayAccepted
                 return gatewayAccepted

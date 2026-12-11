@@ -585,9 +585,14 @@ class PluginTransportHostV1ImplTest {
         assertEquals(TransportResultCode.STALE_UPDATE, host.reportDelivery(sessionId, submitted).code)
         assertEquals(TransportDeliveryStage.CHANNEL_SUBMITTED,
             host.latestDeliveryForTest(first.message.messageId)?.stage)
-        var eligible = true
-        host.offerPluginPli(pliSnapshot()) { eligible }
-        eligible = false
+        LacePluginAvailability.beginMutation()
+        LacePluginAvailability.finishMutation(0)
+        LacePluginAvailability.setUsable(true)
+        val laceToken = LacePluginAvailability.capture(0, true)
+        host.offerPluginPli(pliSnapshot().copy(laceGeneration = laceToken)) {
+            LacePluginAvailability.isCurrent(laceToken)
+        }
+        LacePluginAvailability.setUsable(false)
         runCurrent()
         assertEquals(first.message.messageId, callback.request?.message?.messageId)
         host.offerPluginPli(pliSnapshot()) { true }

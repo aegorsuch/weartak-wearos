@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.channels.Channel
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
+import com.aitech.weartak_civ.integration.plugin.LacePluginAvailability
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -147,6 +148,54 @@ class CompanionSelfStatusServiceTest {
         sender.negotiate(generation.get())
         tick()
         assertNotNull(frames.tryReceive().getOrNull())
+    }
+
+    @Test fun staleLaceFrameIsInvalidAndNextTickQueuesCurrentRemoval() {
+        val service = CompanionAppService()
+        val companion = mockk<CompanionAppRepository>()
+        every { companion.companionAppReady } returns MutableStateFlow(true)
+        every { companion.gateway } returns CompanionGatewaySession()
+        setLazy(service, "capRepo", companion)
+        val peer = mockk<BluetoothDevice>()
+        every { peer.bondState } returns BluetoothDevice.BOND_BONDED
+        every { peer.address } returns "00:11:22:33:44:55"
+        set(service, "connectedDevice", peer)
+        set(service, "gattServer", mockk<BluetoothGattServer>())
+        set(service, "txCharacteristic", mockk<BluetoothGattCharacteristic>())
+        set(service, "notificationsEnabled", true)
+        MainActivity.device_uid = "watch"
+        val sender = get(service, "selfStatus") as CompanionSelfStatus
+        val generation = get(service, "bloodhoundConnectionGeneration") as AtomicLong
+        val frames = get(service, "bloodhoundFrames") as Channel<*>
+        val report = LaceReport(LaceLevel.GREEN, LaceLevel.RED, LaceLevel.YELLOW, LaceLevel.BLACK, 1, 2, 3, 4)
+        LacePluginAvailability.beginMutation()
+        LacePluginAvailability.finishMutation(0)
+        LacePluginAvailability.setUsable(true)
+        try {
+            val oldToken = LacePluginAvailability.capture(0, true)
+            set(service, "selfStatusInputs", input.copy(
+                policy = input.policy.copy(lace = SavedLaceStatus(report, 1000)), laceGeneration = oldToken))
+            sender.negotiate(generation.get())
+            val tick = CompanionAppService::class.java.getDeclaredMethod("sendSelfStatusIfDue").apply {
+                isAccessible = true
+            }
+            tick.invoke(service)
+            val first = frames.tryReceive().getOrNull()!!
+            val tokenField = first.javaClass.getDeclaredField("laceGeneration").apply { isAccessible = true }
+            assertTrue(LacePluginAvailability.isCurrent(tokenField.get(first) as Long?))
+            LacePluginAvailability.setUsable(false)
+            assertFalse(LacePluginAvailability.isCurrent(tokenField.get(first) as Long?))
+            set(service, "selfStatusInputs", input.copy(laceGeneration = LacePluginAvailability.capture(0, false)))
+            tick.invoke(service)
+            val replacement = frames.tryReceive().getOrNull()!!
+            val payload = JSONObject(String(replacement.javaClass.getDeclaredField("bytes").apply {
+                isAccessible = true
+            }.get(replacement) as ByteArray, Charsets.UTF_8)).getJSONObject("payload")
+            assertTrue(payload.isNull("lace"))
+            assertTrue(LacePluginAvailability.isCurrent(tokenField.get(replacement) as Long?))
+        } finally {
+            LacePluginAvailability.setUsable(false)
+        }
     }
 
     private fun setLazy(service: CompanionAppService, name: String, value: Any) {

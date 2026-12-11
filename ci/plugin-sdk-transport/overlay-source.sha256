@@ -14,4 +14,4 @@ d661c48197376770b213e46ef6889bc9cdaf4fe71e6770c57c74d9976ea5aedc  src/main/aidl/
 8220e3026353cb961c3a487503a5cbc1fe972733575c38a4d3db26ceea6181dc  src/main/java/com/weartak/plugin/sdk/transport/model/TransportMessageParcel.kt
 2353836ef51c8515139b9182e97621a0cf89809110a457961f94ba77237900ff  src/main/java/com/weartak/plugin/sdk/transport/model/TransportResultParcel.kt
 4a20748bfbaddefde3f3728cf55e89b480122d28fe73a92c0dbb4df46464bcbe  src/main/java/com/weartak/plugin/sdk/transport/model/TransportSendRequestParcel.kt
-52dbd0817de8afc0e7e20fefb34b3a9b4e58af8f30d27ff6d28883702362419b  src/test/java/com/weartak/plugin/sdk/transport/TransportContractTest.kt
+475ba9d2e652a7e5d611900fef1204004040c6fa06dfa83e811a1b5eab4fd834  src/test/java/com/weartak/plugin/sdk/transport/TransportContractTest.kt

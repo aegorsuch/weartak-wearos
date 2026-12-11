@@ -200,13 +200,18 @@ class CompanionAppService : Service() {
         else selfStatusInputs?.let { input ->
             val uid = MainActivity.device_uid
             val moppGeneration = com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.generation()
+            if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(input.laceGeneration)) {
+                return@synchronized
+            }
             if (uid.isBlank()) Log.w(TAG, "Self status cannot send before watch identity is ready")
             else if (selfStatus.sendIfDue(
                 bloodhoundConnectionGeneration.get(), uid, input.copy(policy = input.policy.copy(
                     moppEnabled = input.policy.moppEnabled &&
                         com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.available.value,
                 )), System.currentTimeMillis(),
-                android.os.SystemClock.elapsedRealtime(), { sendBloodhoundControl(it, moppGeneration) }
+                android.os.SystemClock.elapsedRealtime(), {
+                    sendBloodhoundControl(it, moppGeneration, input.laceGeneration)
+                }
             ) == false) Log.w(TAG, "Self status queue unavailable; snapshot will retry")
         }
     }
@@ -228,6 +233,7 @@ class CompanionAppService : Service() {
         val chunkSize: Int,
         val diagnostic: Boolean = false,
         val moppGeneration: Long? = null,
+        val laceGeneration: Long? = null,
     )
     private val bloodhoundFrames = kotlinx.coroutines.channels.Channel<BloodhoundFrame>(64)
     private val locationDiagnosticFrames =
@@ -357,6 +363,11 @@ class CompanionAppService : Service() {
                     ?: continue
                 if (!com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
                         .isCurrent(frame.moppGeneration)) continue
+                if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability
+                        .isCurrent(frame.laceGeneration)) {
+                    selfStatus.invalidateSentSnapshot()
+                    continue
+                }
                 if (capRepo.gateway.session != null) {
                     val message = org.json.JSONObject(frame.bytes.toString(Charsets.UTF_8))
                     if (!gatewayAllowsControl(message, frame.generation)) continue
@@ -374,7 +385,8 @@ class CompanionAppService : Service() {
                 }
                 sendChunkedNotify(
                     frame.bytes, frame.chunkSize, expectedAddress = frame.address,
-                    expectedGeneration = frame.generation, diagnostics = frame.diagnostic
+                    expectedGeneration = frame.generation, diagnostics = frame.diagnostic,
+                    laceGeneration = frame.laceGeneration
                 )
             }
         }
@@ -571,8 +583,9 @@ class CompanionAppService : Service() {
     private fun sendBloodhoundControl(json: String): Boolean = sendBloodhoundControl(json, null)
 
     @SuppressLint("MissingPermission")
-    private fun sendBloodhoundControl(json: String, moppGeneration: Long?): Boolean {
+    private fun sendBloodhoundControl(json: String, moppGeneration: Long?, laceGeneration: Long? = null): Boolean {
         if (!com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.isCurrent(moppGeneration)) return false
+        if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) return false
         if (capRepo.gateway.session != null) {
             val message = org.json.JSONObject(json)
             if (!gatewayAllowsControl(message, bloodhoundConnectionGeneration.get())) return false
@@ -583,7 +596,7 @@ class CompanionAppService : Service() {
         val bytes = "$json\n".toByteArray(Charsets.UTF_8)
         val maxPayload = maxNotifyPayloadBytes()
         return bloodhoundFrames.trySend(BloodhoundFrame(bytes, address, generation, maxPayload,
-            moppGeneration = moppGeneration)).isSuccess
+            moppGeneration = moppGeneration, laceGeneration = laceGeneration)).isSuccess
     }
 
     @SuppressLint("MissingPermission")
@@ -994,7 +1007,8 @@ class CompanionAppService : Service() {
             }
         }
         serviceScope.launch {
-            for ((token, xml) in capRepo.gatewayCotEvents) {
+            for ((token, xml, laceGeneration) in capRepo.gatewayCotEvents) {
+                if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) continue
                 if (com.aitech.weartak_civ.command.SensitiveEnrollment.containsSensitiveXml(xml)) continue
                 if (token != capRepo.gateway.session) continue
                 val deadline = System.currentTimeMillis() + 10_000L
@@ -1007,7 +1021,7 @@ class CompanionAppService : Service() {
                     continue
                 }
                 try {
-                    if (!sendBloodhoundControl(capRepo.gateway.envelope(xml))) {
+                    if (!sendBloodhoundControl(capRepo.gateway.envelope(xml), null, laceGeneration)) {
                         Log.w(TAG, "Gateway notification queue full; CoT dropped")
                     }
                 } catch (error: RuntimeException) {
@@ -1950,7 +1964,8 @@ class CompanionAppService : Service() {
         maxPayload: Int,
         expectedAddress: String? = null,
         expectedGeneration: Long? = null,
-        diagnostics: Boolean = false
+        diagnostics: Boolean = false,
+        laceGeneration: Long? = null,
     ) {
         if (capRepo.gateway.session != null) {
             val message = org.json.JSONObject(bytes.toString(Charsets.UTF_8))
@@ -1979,6 +1994,10 @@ class CompanionAppService : Service() {
             return
         }
         try {
+            if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) {
+                selfStatus.invalidateSentSnapshot()
+                return
+            }
             val message = org.json.JSONObject(bytes.toString(Charsets.UTF_8))
             val type = message.optString("msgType")
             val gatewayToken = if (type.startsWith("gateway_")) message.optString("session") else null

@@ -26,6 +26,7 @@ internal data class DittoTrackSnapshot(
     val monitoredPhysio: DataRepository.PhysioData?,
     val moppGeneration: Long?,
     val intervalSeconds: Int,
+    val laceGeneration: Long? = null,
 ) {
     companion object {
         /** Callers must enforce publication eligibility before capture and recheck it before sending. */
@@ -56,6 +57,7 @@ internal data class DittoTrackSnapshot(
                 uid = uid, callsign = callsign, role = role, team = team, battery = battery,
                 remarks = pli.remarks, monitoredPhysio = pli.monitoredPhysio,
                 moppGeneration = pli.moppGeneration, intervalSeconds = interval,
+                laceGeneration = pli.laceGeneration,
             )
         }
     }

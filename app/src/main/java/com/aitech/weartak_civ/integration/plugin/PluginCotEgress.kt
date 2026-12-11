@@ -50,7 +50,8 @@ object PluginCotEgress {
      * come back around. If ingest is ever made to feed egress, this needs an origin tag to break the
      * cycle.
      */
-    fun offer(app: WearTakApplication, cotXml: String?, excludeDitto: Boolean = false) {
+    fun offer(app: WearTakApplication, cotXml: String?, excludeDitto: Boolean = false,
+              eligible: (() -> Boolean)? = null) {
         if (cotXml.isNullOrBlank()) return
         runCatching {
             val args = Bundle().apply { putString(KEY_COT_XML, cotXml) }
@@ -61,6 +62,7 @@ object PluginCotEgress {
                 senderUid = MainActivity.device_uid,
                 senderCallsign = MainActivity.callsign,
                 excludedPluginId = if (excludeDitto) TrustedCommunityPlugin.PACKAGE else null,
+                eligible = eligible,
             )
         }.onFailure { Log.w(TAG, "offer failed", it) }
     }

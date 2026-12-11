@@ -801,6 +801,25 @@ class PluginSettingsCoordinatorTest {
     }
 
     @Test
+    fun outboundCotRechecksEligibilityBeforePluginCall() {
+        val field = PluginCotEgress.SETTING_FORWARD_OUTBOUND_COT
+        fakePlugin.setSettingsSchemaForTest(SettingsSchemaParcel(fields = listOf(
+            SettingsFieldParcel(fieldId = field, label = "Forward CoT", fieldType = SettingsFieldTypes.TOGGLE)
+        )))
+        coordinator.onPluginConnected("com.plugin.settings", fakePlugin)
+        assertTrue(coordinator.applyPluginSettings("com.plugin.settings",
+            Bundle().apply { putBoolean(field, true) }).success)
+        var checks = 0
+        coordinator.invokeCotOnPluginsWithSetting(
+            field, PluginCotEgress.ACTION_COT_OUTBOUND,
+            Bundle().apply { putString("xml", "<event/>") },
+            senderUid = "watch", eligible = { ++checks == 1 },
+        )
+        assertEquals(2, checks)
+        assertTrue(fakePlugin.mainUiActions.isEmpty())
+    }
+
+    @Test
     fun outboundReadinessVersionsReconnectsAndSecondPluginsWithoutUnchangedRepeats() {
         val field = PluginCotEgress.SETTING_FORWARD_OUTBOUND_COT
         val schema = SettingsSchemaParcel(fields = listOf(
