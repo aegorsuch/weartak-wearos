@@ -22,4 +22,8 @@
     <string name="home_layout_dashboard">Kontrol paneli</string>
     <string name="home_layout_grid">Izgara</string>
     <string name="home_shortcut_in_use">Başka bir yuvada</string>
+    <string name="home_shortcut_time_local">Saat (yerel)</string>
+    <string name="home_shortcut_time_local_short">Yerel</string>
+    <string name="home_shortcut_time_utc">Saat (UTC)</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
 </resources>

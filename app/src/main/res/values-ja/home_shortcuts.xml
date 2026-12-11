@@ -22,4 +22,8 @@
     <string name="home_layout_dashboard">ダッシュボード</string>
     <string name="home_layout_grid">グリッド</string>
     <string name="home_shortcut_in_use">別のスロットで使用中</string>
+    <string name="home_shortcut_time_local">時刻（ローカル）</string>
+    <string name="home_shortcut_time_local_short">現地</string>
+    <string name="home_shortcut_time_utc">時刻（UTC）</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
 </resources>

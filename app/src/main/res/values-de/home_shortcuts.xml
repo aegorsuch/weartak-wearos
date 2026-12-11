@@ -22,4 +22,8 @@
     <string name="home_layout_dashboard">Übersicht</string>
     <string name="home_layout_grid">Raster</string>
     <string name="home_shortcut_in_use">In einem anderen Slot</string>
+    <string name="home_shortcut_time_local">Zeit (lokal)</string>
+    <string name="home_shortcut_time_local_short">Lokal</string>
+    <string name="home_shortcut_time_utc">Zeit (UTC)</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
 </resources>

@@ -22,4 +22,8 @@
     <string name="home_layout_dashboard">Tableau de bord</string>
     <string name="home_layout_grid">Grille</string>
     <string name="home_shortcut_in_use">Dans un autre emplacement</string>
+    <string name="home_shortcut_time_local">Heure (locale)</string>
+    <string name="home_shortcut_time_local_short">Locale</string>
+    <string name="home_shortcut_time_utc">Heure (UTC)</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
 </resources>

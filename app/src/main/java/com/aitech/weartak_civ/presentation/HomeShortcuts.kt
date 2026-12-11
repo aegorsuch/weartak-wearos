@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,8 +77,14 @@ import com.aitech.weartak_civ.integration.plugin.PluginActivityLauncher
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import com.aitech.weartak_civ.integration.plugin.PluginViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.Collator
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 internal sealed interface HomeShortcut {
     val key: String
@@ -103,8 +110,12 @@ internal sealed interface HomeShortcut {
         val BLOODHOUND = BuiltIn("bloodhound", R.string.home_shortcut_bloodhound, R.drawable.bloodhound)
         val STATUS = BuiltIn("status", R.string.home_shortcut_status, R.drawable.info_outline)
         val CALLSIGN = BuiltIn("callsign", R.string.callsign, R.drawable.settings)
+        val TIME_LOCAL = BuiltIn("time-local", R.string.home_shortcut_time_local, R.drawable.ic_time_local)
+        val TIME_UTC = BuiltIn("time-utc", R.string.home_shortcut_time_utc, R.drawable.ic_time_utc)
 
-        val entries = listOf(MAP, CHAT, ALERTS, PLUGINS, SETTINGS, MARKER, BLOODHOUND, STATUS, CALLSIGN)
+        val entries = listOf(
+            MAP, CHAT, ALERTS, PLUGINS, SETTINGS, MARKER, BLOODHOUND, STATUS, CALLSIGN, TIME_LOCAL, TIME_UTC,
+        )
 
         fun options(plugins: List<PluginUI>): List<HomeShortcut> =
             entries + plugins.filter {
@@ -362,6 +373,8 @@ internal fun openHomeShortcut(context: Context, shortcut: HomeShortcut) {
         HomeShortcut.CALLSIGN.key -> Intent(context, WearTAKSettingsActivity::class.java)
         HomeShortcut.PLUGINS.key -> settingsShortcutIntent(context, "plugins")
         HomeShortcut.STATUS.key -> error("Status is rendered on the home screen")
+        HomeShortcut.TIME_LOCAL.key, HomeShortcut.TIME_UTC.key ->
+            error("Time is rendered on the home screen")
         else -> error("Unsupported home shortcut: ${builtIn.key}")
     }
     context.startActivity(intent)
@@ -429,9 +442,31 @@ internal fun homeShortcutIconResource(shortcut: HomeShortcut, hasUnreadMessages:
             HomeShortcut.BLOODHOUND.key -> R.drawable.bloodhound
             HomeShortcut.STATUS.key -> R.drawable.info_outline
             HomeShortcut.CALLSIGN.key -> R.drawable.settings
+            HomeShortcut.TIME_LOCAL.key -> R.drawable.ic_time_local
+            HomeShortcut.TIME_UTC.key -> R.drawable.ic_time_utc
             else -> error("Unsupported home shortcut icon: ${shortcut.key}")
         }
     }
+
+private val HOME_SHORTCUT_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+
+internal fun formatHomeShortcutTime(instant: Instant, zoneId: ZoneId): String =
+    HOME_SHORTCUT_TIME_FORMAT.withZone(zoneId).format(instant)
+
+@Composable
+private fun rememberHomeShortcutInstant(enabled: Boolean): Instant {
+    var instant by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(enabled) {
+        if (!enabled) return@LaunchedEffect
+        while (true) {
+            val nowMillis = System.currentTimeMillis()
+            instant = Instant.ofEpochMilli(nowMillis)
+            val nextMinuteMillis = (nowMillis / 60_000L + 1) * 60_000L
+            delay((nextMinuteMillis - nowMillis).coerceAtLeast(1L))
+        }
+    }
+    return instant
+}
 
 @Composable
 private fun SlotLayoutContent(
@@ -484,6 +519,8 @@ internal fun HomeShortcutGrid(
     val context = LocalContext.current
     val (slots, slotLayout, actions) = rememberHomeShortcuts(installedPlugins, devStatusBar != null)
     val choices = remember(installedPlugins) { HomeShortcut.options(installedPlugins) }
+    val hasTimeShortcut = slots.any { it == HomeShortcut.TIME_LOCAL || it == HomeShortcut.TIME_UTC }
+    val currentInstant = rememberHomeShortcutInstant(hasTimeShortcut)
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var canSplitRight by rememberSaveable { mutableStateOf(false) }
     val editHint = stringResource(R.string.home_shortcut_edit_hint)
@@ -548,6 +585,7 @@ internal fun HomeShortcutGrid(
                                                         } else {
                                                             onStatusClick()
                                                         }
+                                                        HomeShortcut.TIME_LOCAL, HomeShortcut.TIME_UTC -> Unit
                                                         is HomeShortcut.InstalledPlugin -> {
                                                             if (onOpenPlugin != null) onOpenPlugin(shortcut.plugin)
                                                             else if (!PluginActivityLauncher.launch(
@@ -613,6 +651,39 @@ internal fun HomeShortcutGrid(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            HomeShortcut.TIME_LOCAL, HomeShortcut.TIME_UTC -> {
+                                                val isUtc = shortcut == HomeShortcut.TIME_UTC
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    HomeShortcutIcon(
+                                                        shortcut,
+                                                        Modifier.size(iconSize)
+                                                            .testTag("home-shortcut-icon-${shortcut.key}"),
+                                                        hasUnreadMessages,
+                                                    )
+                                                    Text(
+                                                        text = formatHomeShortcutTime(
+                                                            currentInstant,
+                                                            if (isUtc) ZoneOffset.UTC else ZoneId.systemDefault(),
+                                                        ),
+                                                        modifier = Modifier.testTag(
+                                                            "home-shortcut-${if (isUtc) "time-utc" else "time-local"}",
+                                                        ),
+                                                        fontSize = if (compactCells) 12.sp else 16.sp,
+                                                        textAlign = TextAlign.Center,
+                                                        maxLines = 1,
+                                                    )
+                                                    Text(
+                                                        text = stringResource(
+                                                            if (isUtc) R.string.home_shortcut_time_utc_short
+                                                            else R.string.home_shortcut_time_local_short,
+                                                        ),
+                                                        fontSize = if (compactCells) 8.sp else labelSize,
+                                                        textAlign = TextAlign.Center,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
                                             HomeShortcut.BLOODHOUND -> if (devStatusBar != null) {
                                                 BloodhoundButton(
                                                     activeBloodhound, northBearing, hasUnreadBloodhounds, {},

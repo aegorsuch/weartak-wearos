@@ -26,4 +26,8 @@
     <string name="home_layout">Home Experience</string>
     <string name="home_layout_dashboard">Dashboard</string>
     <string name="home_layout_grid">Grid</string>
+    <string name="home_shortcut_time_local">Time (Local)</string>
+    <string name="home_shortcut_time_local_short">Local</string>
+    <string name="home_shortcut_time_utc">Time (UTC)</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
 </resources>

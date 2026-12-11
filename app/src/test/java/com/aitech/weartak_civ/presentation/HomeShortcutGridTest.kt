@@ -18,6 +18,7 @@ import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import com.aitech.weartak_civ.Utils
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -26,6 +27,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34], qualifiers = "w300dp-h300dp-round-340dpi")
@@ -78,6 +82,41 @@ class HomeShortcutGridTest {
         compose.onNodeWithText("Chat").performClick()
         compose.onNodeWithText("Chat").assertExists()
         compose.onNodeWithTag("home-shortcut-icon-chat", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun localAndUtcTimeShortcutsCanBeSelectedAndRender() {
+        compose.setContent {
+            WearTAKCIVTheme {
+                HomeShortcutGrid(emptyList(), {}, "Connected", "Heart rate: 70", {}, false, false, false)
+            }
+        }
+
+        compose.onNodeWithTag("home-shortcut-0").performClick()
+        compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
+            .performScrollToNode(hasText("Time (Local)"))
+        compose.onNodeWithTag("home-shortcut-option-time-local").assertIsEnabled().performClick()
+        compose.onNodeWithTag("home-shortcut-icon-time-local", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("home-shortcut-time-local", useUnmergedTree = true)
+            .assertTextMatches(Regex("\\d{2}:\\d{2}"))
+
+        compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
+        compose.onNodeWithText("Add Slot (Below)").performClick()
+        compose.onNodeWithTag("home-shortcut-1").performClick()
+        compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
+            .performScrollToNode(hasText("Time (UTC)"))
+        compose.onNodeWithTag("home-shortcut-option-time-utc").assertIsEnabled().performClick()
+        compose.onNodeWithTag("home-shortcut-icon-time-utc", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("home-shortcut-time-utc", useUnmergedTree = true)
+            .assertTextMatches(Regex("\\d{2}:\\d{2}"))
+    }
+
+    @Test
+    fun timeFormatterUsesRequestedTimeZone() {
+        val instant = Instant.parse("2026-01-02T03:04:00Z")
+
+        assertEquals("19:04", formatHomeShortcutTime(instant, ZoneId.of("America/Los_Angeles")))
+        assertEquals("03:04", formatHomeShortcutTime(instant, ZoneOffset.UTC))
     }
 
     @Test

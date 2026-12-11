@@ -22,4 +22,8 @@
     <string name="home_layout_dashboard">لوحة المعلومات</string>
     <string name="home_layout_grid">الشبكة</string>
     <string name="home_shortcut_in_use">في موضع آخر</string>
+    <string name="home_shortcut_time_local">الوقت (محلي)</string>
+    <string name="home_shortcut_time_local_short">محلي</string>
+    <string name="home_shortcut_time_utc">الوقت (UTC)</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
 </resources>

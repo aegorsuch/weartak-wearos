@@ -22,4 +22,8 @@
     <string name="home_layout_dashboard">대시보드</string>
     <string name="home_layout_grid">격자</string>
     <string name="home_shortcut_in_use">다른 슬롯에서 사용 중</string>
+    <string name="home_shortcut_time_local">현지 시간</string>
+    <string name="home_shortcut_time_local_short">현지</string>
+    <string name="home_shortcut_time_utc">UTC 시간</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
 </resources>
