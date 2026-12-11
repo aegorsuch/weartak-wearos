@@ -130,12 +130,21 @@ class LocalUpdateTests(unittest.TestCase):
              patch.object(dev_lane, "command", return_value=b"signature"):
             update.build(self.root, self.output, 591, 590, {})
         self.assertIn("-PweartakLocalDevUpdate=true", run.call_args.args[0])
-        envelope = json.loads(next(self.output.glob("*-provenance-v3.json")).read_text())
+        self.assertEqual([path.name for path in self.output.glob("*.json")], ["provenance.json"])
+        envelope = json.loads((self.output / "provenance.json").read_text())
+        self.assertEqual(list(envelope), ["payload", "signature"])
         payload = json.loads(base64.b64decode(envelope["payload"]))
+        self.assertEqual(list(payload), [
+            "repository", "sourceCommit", "releaseTag", "buildVariant", "buildTimestamp",
+            "gradleVersion", "androidGradlePluginVersion", "packageName", "versionName",
+            "versionCode", "signerSha256", "apks",
+        ])
         self.assertEqual(payload["sourceCommit"], sha)
         self.assertEqual(payload["versionCode"], 591)
         self.assertEqual({item["role"] for item in payload["apks"]}, {"catalog-universal", "emulator"})
         for item in payload["apks"]:
+            self.assertEqual(list(item), ["role", "filename", "sha256", "abis"])
+            self.assertEqual(item["abis"], sorted(item["abis"]))
             self.assertTrue(item["filename"].startswith("WearTAK-Dev-5.9.0-vc591-gaaaaaaaaaaaa-"))
             self.assertEqual(update.digest(self.output / item["filename"]), item["sha256"])
         self.assertFalse((self.root / dev_lane.STATE / "verified-build.json").exists())
@@ -152,11 +161,11 @@ class LocalUpdateTests(unittest.TestCase):
                 update.provenance_environment(self.root, env, apk_cert)
 
     @unittest.skipUnless(shutil.which("java") and shutil.which("keytool"), "JDK required")
-    def test_real_v3_signature_and_same_key_rejection(self):
+    def test_real_provenance_signature_and_same_key_rejection(self):
         keystore = self.root / "fixture.p12"
         cert = self.root / "fixture.der"
         payload = self.root / "payload"
-        payload.write_bytes(b'{"schemaVersion":3}')
+        payload.write_bytes(b'{"repository":"aegorsuch/weartak-wearos"}')
         env = dict(os.environ, WEARTAK_PROVENANCE_STORE_PASSWORD="fixturepass",
                    WEARTAK_PROVENANCE_KEY_PASSWORD="fixturepass",
                    WEARTAK_PROVENANCE_KEYSTORE_FILE=str(keystore),
@@ -179,7 +188,7 @@ class LocalUpdateTests(unittest.TestCase):
         if shutil.which("openssl"):
             public = self.root / "public.pem"
             signed_payload = self.root / "domain-payload"
-            signed_payload.write_bytes(b"WEARTAK-DEV-PROVENANCE-V3\0" + payload.read_bytes())
+            signed_payload.write_bytes(b"WEARTAK-DEV-PROVENANCE\0" + payload.read_bytes())
             signature_file = self.root / "signature"
             signature_file.write_bytes(signature)
             public.write_bytes(subprocess.run(
@@ -189,7 +198,7 @@ class LocalUpdateTests(unittest.TestCase):
                 ["openssl", "dgst", "-sha256", "-verify", str(public),
                  "-signature", str(signature_file), str(signed_payload)], capture_output=True)
             self.assertEqual(verified.returncode, 0)
-            signed_payload.write_bytes(b"WEARTAK-DEV-PROVENANCE-V2\0" + payload.read_bytes())
+            signed_payload.write_bytes(b"WEARTAK-DEV-PROVENANCE-V3\0" + payload.read_bytes())
             self.assertNotEqual(subprocess.run(
                 ["openssl", "dgst", "-sha256", "-verify", str(public),
                  "-signature", str(signature_file), str(signed_payload)], capture_output=True).returncode, 0)

@@ -170,12 +170,13 @@ python .\ci\dev_local_update.py --version-code <NEW_CODE> --minimum-exclusive-ve
 The floor must include all installed and released Dev versions; the tool cannot
 discover devices. It verifies package, version, original Dev signer, exact
 native ABIs, SDK notices, APK hashes, and the 250 MiB download limit. It writes
-the two APKs and a locally signed, domain-separated v3 provenance envelope to a
-new directory only. Names include the version code and source commit prefix;
-never overwrite previously published assets. Attestation records local signer assertions, not independent
-proof that the build was trustworthy. Do not feed this output to the older
-single-APK publisher. Market may use **only** the universal APK as its single
-host entry; the x86_64 APK is for the emulator bundle.
+the two APKs and a locally signed, domain-separated `provenance.json` envelope
+to a new directory only. APK names include the version code and source commit
+prefix; never overwrite a previously published APK. Attestation records local
+signer assertions, not independent proof that the build was trustworthy. Do
+not feed this output to the older single-APK publisher. Market may use **only**
+the universal APK as its single host entry; the x86_64 APK is for the emulator
+bundle.
 
 Publication and catalog integration remain separate approvals. The current Dev
 catalog has no host entry, so existing clients need a user-confirmed initial

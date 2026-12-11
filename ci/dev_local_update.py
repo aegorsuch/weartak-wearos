@@ -178,12 +178,12 @@ def build(root, output, code, floor, env):
             if digest(target) != expected_hash:
                 raise dev_lane.DevError("APK changed while preparing output.")
             records.append(dict(role=role, filename=filename, sha256=expected_hash, abis=abis))
-        payload = dict(schemaVersion=3, repository="aegorsuch/weartak-wearos", sourceCommit=sha,
+        payload = dict(repository="aegorsuch/weartak-wearos", sourceCommit=sha,
                        releaseTag="WearTAK-Dev", buildVariant="dev", buildTimestamp=timestamp,
                        gradleVersion=gradle, androidGradlePluginVersion=agp,
                        packageName="com.weartak.wearos.dev", versionName=name, versionCode=code,
                        signerSha256=cert, apks=records)
-        payload_bytes = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        payload_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         payload_file = work / "payload.tmp"
         payload_file.write_bytes(payload_bytes)
         signature = dev_lane.command(["java", str(root / "ci/SignDevProvenance.java"),
@@ -192,11 +192,10 @@ def build(root, output, code, floor, env):
         if not signature:
             raise dev_lane.DevError("Provenance signing produced no signature.")
         payload_file.unlink()
-        envelope = dict(schemaVersion=3, algorithm="SHA256withRSA",
-                        payload=base64.b64encode(payload_bytes).decode("ascii"),
+        envelope = dict(payload=base64.b64encode(payload_bytes).decode("ascii"),
                         signature=base64.b64encode(signature).decode("ascii"))
-        (work / f"{stem}-provenance-v3.json").write_text(
-            json.dumps(envelope, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+        (work / "provenance.json").write_text(
+            json.dumps(envelope, separators=(",", ":")), encoding="utf-8")
         if source(root) != sha:
             raise dev_lane.DevError("Source changed during output preparation.")
         work.rename(output)

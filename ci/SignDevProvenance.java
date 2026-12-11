@@ -46,7 +46,7 @@ public class SignDevProvenance {
             if (!(key instanceof PrivateKey) || !"RSA".equals(key.getAlgorithm())) {
                 throw new IllegalStateException("Provenance key must be RSA");
             }
-            byte[] domain = "WEARTAK-DEV-PROVENANCE-V3\0".getBytes(StandardCharsets.UTF_8);
+            byte[] domain = "WEARTAK-DEV-PROVENANCE\0".getBytes(StandardCharsets.UTF_8);
             byte[] payload = Files.readAllBytes(Path.of(args[0]));
             Signature signer = Signature.getInstance("SHA256withRSA");
             signer.initSign((PrivateKey) key);
