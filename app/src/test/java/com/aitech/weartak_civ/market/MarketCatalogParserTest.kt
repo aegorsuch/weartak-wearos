@@ -64,6 +64,27 @@ class MarketCatalogParserTest {
     }
 
     @Test
+    fun acceptsUnboundedSchemaV2TargetOnNewerHostVersions() {
+        val keys = newKeyPair()
+        val record = pluginRecordV2(
+            JSONArray().put(target("weartak-wearos", JSONArray().put("civ"), 590)),
+        )
+        val plugin = parse(signedV2PluginCatalog(record, keys), keys).plugins.single()
+
+        assertEquals(null, plugin.maxHostVersionCode)
+        assertEquals(
+            MarketInstallState.INCOMPATIBLE,
+            MarketSecurityPolicy.installState(plugin, hostPackage, 589, null, null, false),
+        )
+        listOf(590L, 592L, 5901247L).forEach { hostVersion ->
+            assertEquals(
+                MarketInstallState.INSTALL,
+                MarketSecurityPolicy.installState(plugin, hostPackage, hostVersion, null, null, false),
+            )
+        }
+    }
+
+    @Test
     fun filtersOtherProductsAndUnsupportedEditions() {
         val keys = newKeyPair()
         val trackerOnly = pluginRecordV2(
