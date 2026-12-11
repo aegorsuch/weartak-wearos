@@ -37,7 +37,7 @@ class TakServerIndicatorTest {
         assertEquals(R.drawable.tak_server_disconnected, TakServerIndicator.NO_SERVER.drawable)
         assertEquals("Connected", app.getString(TakServerIndicator.CONNECTED.label))
         assertEquals("Switched off", app.getString(TakServerIndicator.OFF.label))
-        assertEquals("Not connected", app.getString(TakServerIndicator.NOT_CONNECTED.label))
+        assertEquals("Disconnected", app.getString(TakServerIndicator.NOT_CONNECTED.label))
         assertEquals("No server configured", app.getString(TakServerIndicator.NO_SERVER.label))
         assertEquals(4, TakServerIndicator.entries.map { app.getString(it.label) }.toSet().size)
     }

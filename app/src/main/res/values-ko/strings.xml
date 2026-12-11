@@ -391,7 +391,7 @@
     <string name="invalid_managed_network_configuration">관리형 네트워크 구성이 잘못되었습니다. 설정을 적용하지 않았습니다. 관리자에게 문의하세요.</string>
     <string name="tak_status_no_server">구성된 서버 없음</string>
     <string name="tak_status_off">꺼짐</string>
-    <string name="tak_status_not_connected">연결 안 됨</string>
+    <string name="tak_status_not_connected">연결 끊김</string>
     <string name="tak_status_connected">연결됨</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK 활성 상태</string>

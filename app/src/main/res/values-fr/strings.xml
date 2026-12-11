@@ -391,7 +391,7 @@
     <string name="invalid_managed_network_configuration">Configuration réseau gérée non valide. Les paramètres n’ont pas été appliqués. Contactez votre administrateur.</string>
     <string name="tak_status_no_server">Aucun serveur configuré</string>
     <string name="tak_status_off">Désactivé</string>
-    <string name="tak_status_not_connected">Non connecté</string>
+    <string name="tak_status_not_connected">Déconnecté</string>
     <string name="tak_status_connected">Connecté</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK actif</string>

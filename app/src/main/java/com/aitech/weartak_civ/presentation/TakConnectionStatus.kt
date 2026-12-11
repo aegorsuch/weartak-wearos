@@ -5,6 +5,14 @@ import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.service.TAKConnectService
 
 @StringRes
+internal fun takServerRowStatusLabel(checked: Boolean, masterEnabled: Boolean, status: String, offBodyWaiting: Boolean): Int? =
+    if (checked) takServerStatusLabel(masterEnabled, status, offBodyWaiting) else null
+
+@StringRes
+internal fun sitxMainNetworkStatus(enabled: Boolean): Int? =
+    if (enabled) R.string.enabled else null
+
+@StringRes
 internal fun takServerStatusLabel(enabled: Boolean, status: String, offBodyWaiting: Boolean): Int =
     when {
         !enabled -> R.string.tak_status_off

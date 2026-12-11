@@ -391,7 +391,7 @@
     <string name="invalid_managed_network_configuration">Cấu hình mạng được quản lý không hợp lệ. Chưa áp dụng cài đặt. Hãy liên hệ quản trị viên.</string>
     <string name="tak_status_no_server">Chưa cấu hình máy chủ</string>
     <string name="tak_status_off">Đã tắt</string>
-    <string name="tak_status_not_connected">Chưa kết nối</string>
+    <string name="tak_status_not_connected">Đã ngắt kết nối</string>
     <string name="tak_status_connected">Đã kết nối</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK đang hoạt động</string>
