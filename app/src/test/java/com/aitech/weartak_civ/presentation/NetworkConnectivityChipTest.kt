@@ -1,15 +1,19 @@
 package com.aitech.weartak_civ.presentation
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
@@ -170,6 +174,36 @@ class NetworkConnectivityChipTest {
     @Test
     @Config(qualifiers = "w227dp-h227dp-round")
     fun companionNameFitsLargerRoundScreen() = verifyCompanionNameFits()
+
+    @Test fun companionTitleFallsBackAndRecoversAsWidthChanges() {
+        var width by mutableStateOf(192)
+        compose.setContent {
+            WearTAKCIVTheme {
+                Box(Modifier.width(width.dp)) {
+                    NetworkConnectivityChip(
+                        NetworkConnectivityRow("companion", "WearTAK Companion", "", false, {}),
+                        networkPreferencesLocked = false, phoneManagedSettings = false,
+                        navigate = {}, showPhoneManagedNotice = {}, showNetworkLockedNotice = {},
+                    )
+                }
+            }
+        }
+        fun assertLayout(singleLine: Boolean) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText("WearTAK Companion").performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                it(layouts)
+            }
+            compose.runOnIdle {
+                assertEquals(singleLine, layouts.last().lineCount == 1)
+                assertFalse(layouts.last().hasVisualOverflow)
+            }
+        }
+        assertLayout(true)
+        compose.runOnIdle { width = 178 }
+        assertLayout(false)
+        compose.runOnIdle { width = 192 }
+        assertLayout(true)
+    }
 
     @Test fun enlargedFontRetainsMultilineTitle() {
         val layouts = mutableListOf<TextLayoutResult>()
