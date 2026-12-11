@@ -214,6 +214,9 @@ Dev builds default to the signed
 [Dev catalog](https://aegorsuch.github.io/weartak-takwerx-market/catalog.json)
 and retain the existing pinned public key. Explicit configuration takes
 precedence; Release uses its separately configured catalog.
+Dev plugin services using the Dev bind permission must have a `.dev` package,
+match the Dev host signature, and use the pinned Dev certificate. Release
+plugin discovery and permissions are unchanged.
 
 Existing clients reject duplicate package records. A single official Dev host
 entry must therefore reference a verified APK compatible with both supported
