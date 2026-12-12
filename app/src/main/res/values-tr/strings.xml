@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">Şuna bağlanılıyor %1$s</string>
     <string name="connected_to_toast">Şuna bağlanıldı %1$s</string>
     <string name="connection_failed">Bağlantı Başarısız</string>
+    <string name="tak_status_failed">Başarısız</string>
     <string name="tak_server_connections">TAK Sunucusu Bağlantıları</string>
     <string name="tak_servers_title">TAK Sunucuları</string>
     <string name="add_tak_server">TAK sunucusu ekle</string>

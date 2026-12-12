@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">%1$sに接続中</string>
     <string name="connected_to_toast">%1$sに接続</string>
     <string name="connection_failed">接続失敗</string>
+    <string name="tak_status_failed">失敗</string>
     <string name="tak_server_connections">TAKサーバー接続</string>
     <string name="tak_servers_title">TAKサーバー</string>
     <string name="add_tak_server">TAKサーバーを追加</string>

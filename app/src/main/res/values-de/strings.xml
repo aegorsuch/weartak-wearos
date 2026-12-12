@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">Verbindung zu %1$s</string>
     <string name="connected_to_toast">Verbunden mit %1$s</string>
     <string name="connection_failed">Verbindung fehlgeschlagen</string>
+    <string name="tak_status_failed">Fehlgeschlagen</string>
     <string name="tak_server_connections">TAK-Server-Verbindungen</string>
     <string name="tak_servers_title">TAK-Server</string>
     <string name="add_tak_server">TAK-Server hinzufügen</string>

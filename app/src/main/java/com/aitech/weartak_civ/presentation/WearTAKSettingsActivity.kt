@@ -116,6 +116,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -1439,7 +1440,7 @@ fun WearTAKSettingsNav(
                     pluginIcon = plugin.icon, toggleAvailable = toggle != null)
             }
             val entries = (listOf(
-                NetworkConnectivityRow("tak", stringResource(R.string.tak_servers), takSummary,
+                NetworkConnectivityRow("tak", stringResource(takServerSettingsTitle(takServerList.size)), takSummary,
                     enableTakEndpoint, settingsVm::storeEnableTakEndpoint, iconRes = takIndicator.drawable),
                 NetworkConnectivityRow("multicast", stringResource(R.string.tak_sa_multicast), "", enableMulticast, {}),
                 NetworkConnectivityRow("sitx", stringResource(R.string.sitx_tak),
@@ -1485,7 +1486,7 @@ fun WearTAKSettingsNav(
             val offBodyWaiting by TAKConnectService.offBodyTakWaiting.collectAsStateWithLifecycle()
             val disconnectedStatus = remember { androidx.lifecycle.MutableLiveData(TAK_SERVER_DISCONNECTED_STRING) }
             WearTAKPageWithBackArrow(
-                stringResource(R.string.tak_servers_title),
+                stringResource(takServerSettingsTitle(takServerList.size)),
                 {
                     itemsIndexed(
                         takServerList.alphabetizedServerEntries { it.name },
@@ -1539,11 +1540,13 @@ fun WearTAKSettingsNav(
                                             ) else painterResource(R.drawable.tak_server_disconnected),
                                             contentDescription = null,
                                             modifier = Modifier
-                                                .size(22.dp)
+                                                .size(16.dp)
                                                 .padding(end = 2.dp),
                                         )
                                     },
                                     title = takServerItem.name,
+                                    fitOrWrapTitle = true,
+                                    minTitleFontSize = 7.sp,
                                     label = takServerRowStatusLabel(
                                         takServerChecked, enableTakEndpoint, takServerStatus, offBodyWaiting
                                     )?.let { stringResource(it) },
@@ -1567,7 +1570,7 @@ fun WearTAKSettingsNav(
                                             )
                                         }, EVENT_SEND_DELAY_MS)
                                     },
-                                    onClick = { it.first.launch { it.second.animateTo(targetValue = RevealValue.RightRevealing) } },
+                                    onClick = { navController.navigate("edit_server_screen/$index") },
                                 )
                             },
                         )
@@ -1999,14 +2002,6 @@ fun WearTAKSettingsNav(
                             route = "multicast_address",
                             title = stringResource(R.string.address),
                             state = multicastAddress,
-                            navController = navController
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "multicast_protocol",
-                            title =  stringResource(R.string.output_protocol),
-                            state = multicastProtocol,
                             navController = navController
                         )
                     }
@@ -4047,17 +4042,24 @@ fun WearTAKSplitToggleChip(
     modifier: Modifier = Modifier,
     singleLineTitle: Boolean = false,
     fitSingleLineTitle: Boolean = false,
+    fitOrWrapTitle: Boolean = false,
+    minTitleFontSize: TextUnit = 8.sp,
     secondaryMaxLines: Int = 1,
     toggleDescription: String? = null,
     ){
     SplitToggleChip(
         label = {
             appIcon()
-            if (fitSingleLineTitle && LocalDensity.current.fontScale < 1.3f) {
+            if (fitOrWrapTitle) {
+                FittedOrWrappedSettingsText(title,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.body1.copy(fontSize = 14.sp),
+                    minFontSize = minTitleFontSize)
+            } else if (fitSingleLineTitle && LocalDensity.current.fontScale < 1.3f) {
                 FittedTopMetricText(
                     title, modifier = Modifier.align(Alignment.CenterVertically),
                     style = MaterialTheme.typography.body1.copy(fontSize = 14.sp),
-                    minFontSize = 8.sp,
+                    minFontSize = minTitleFontSize,
                 )
             } else {
                 Text(title, fontSize = 14.sp, maxLines = if (singleLineTitle) 1 else 2,

@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">Đang kết nối với %1$s</string>
     <string name="connected_to_toast">Đã kết nối với %1$s</string>
     <string name="connection_failed">Kết nối thất bại</string>
+    <string name="tak_status_failed">Thất bại</string>
     <string name="tak_server_connections">Kết nối đến Máy chủ TAK</string>
     <string name="tak_servers_title">Máy chủ TAK</string>
     <string name="add_tak_server">Thêm máy chủ TAK</string>

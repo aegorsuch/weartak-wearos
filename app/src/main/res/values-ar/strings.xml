@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">توصيل إلى%1$s</string>
     <string name="connected_to_toast">متصل إلى%1$s</string>
     <string name="connection_failed">فشل الاتصال</string>
+    <string name="tak_status_failed">فشل</string>
     <string name="tak_server_connections">اتصالات خادم TAK</string>
     <string name="tak_servers_title">خوادم TAK</string>
     <string name="add_tak_server">إضافة خادم TAK</string>

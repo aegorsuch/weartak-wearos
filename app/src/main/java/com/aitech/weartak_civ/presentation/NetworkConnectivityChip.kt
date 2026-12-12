@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
@@ -92,6 +93,34 @@ internal fun MulticastNetworkToggle(
 @Composable
 internal fun networkControlSubtitle(subtitle: String, phoneManagedSettings: Boolean): String =
     if (phoneManagedSettings) stringResource(R.string.network_control_bonded) else subtitle
+
+@Composable
+internal fun FittedOrWrappedSettingsText(
+    text: String,
+    style: TextStyle,
+    minFontSize: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    var width by remember { mutableIntStateOf(0) }
+    val measuredModifier = modifier.fillMaxWidth().onSizeChanged { width = it.width }
+    val measurer = rememberTextMeasurer()
+    val canFit = LocalDensity.current.fontScale < 1.3f && width > 0
+    val measureStyle = style.copy(fontSize = minFontSize, lineHeight = TextUnit.Unspecified)
+    val singleLineFits = canFit && !measurer.measure(
+        text, style = measureStyle, constraints = Constraints(maxWidth = width),
+        maxLines = 1, softWrap = false
+    ).hasVisualOverflow
+    val twoLinesFit = canFit && !singleLineFits && !measurer.measure(
+        text, style = measureStyle, constraints = Constraints(maxWidth = width),
+        maxLines = 2, softWrap = true
+    ).hasVisualOverflow
+    if (singleLineFits || twoLinesFit) {
+        FittedTopMetricText(text, modifier = measuredModifier, style = style,
+            minFontSize = minFontSize, maxLines = if (singleLineFits) 1 else 2)
+    } else {
+        Text(text, modifier = measuredModifier, style = style)
+    }
+}
 
 @Composable
 internal fun NetworkConnectivityChip(
@@ -155,48 +184,65 @@ internal fun NetworkConnectivityChip(
                         else -> navigate(route)
                     }
                 }
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(horizontal = if (row.key == "tak") 6.dp else 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            appIcon()
-            Column(Modifier.weight(1f)) {
-                var titleWidth by remember { mutableIntStateOf(0) }
-                val titleModifier = Modifier.fillMaxWidth().onSizeChanged { titleWidth = it.width }
-                val titleStyle = MaterialTheme.typography.button.copy(
-                    color = colors.contentColor(enabled = true).value
-                )
-                val titleMeasurer = rememberTextMeasurer()
-                val fitsSingleLine = row.key == "companion" && LocalDensity.current.fontScale < 1.3f &&
-                    titleWidth > 0 && !titleMeasurer.measure(
-                        row.title,
-                        style = titleStyle.copy(fontSize = 8.sp, lineHeight = TextUnit.Unspecified),
-                        constraints = Constraints(maxWidth = titleWidth),
-                        maxLines = 1,
-                        softWrap = false
-                    ).hasVisualOverflow
-                if (fitsSingleLine) {
-                    FittedTopMetricText(
-                        row.title,
-                        modifier = titleModifier,
-                        style = titleStyle,
-                        minFontSize = 8.sp,
-                    )
-                } else {
-                    Text(row.title, modifier = titleModifier, style = MaterialTheme.typography.button,
-                        color = colors.contentColor(enabled = true).value,
-                        fontSize = if (row.key == "multicast" && LocalDensity.current.fontScale < 1.3f) 10.sp
-                            else TextUnit.Unspecified,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (row.key == "tak") {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        appIcon()
+                        Text(row.title, style = MaterialTheme.typography.button,
+                            color = colors.contentColor(enabled = true).value,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (subtitle.isNotEmpty()) {
+                        FittedOrWrappedSettingsText(subtitle,
+                            style = MaterialTheme.typography.caption2.copy(
+                                color = colors.secondaryContentColor(enabled = true).value),
+                            minFontSize = 8.sp)
+                    }
                 }
-                if (subtitle.isNotEmpty()) {
-                    Text(subtitle, style = MaterialTheme.typography.caption2,
-                        color = colors.secondaryContentColor(enabled = true).value,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                appIcon()
+                Column(Modifier.weight(1f)) {
+                    var titleWidth by remember { mutableIntStateOf(0) }
+                    val titleModifier = Modifier.fillMaxWidth().onSizeChanged { titleWidth = it.width }
+                    val titleStyle = MaterialTheme.typography.button.copy(
+                        color = colors.contentColor(enabled = true).value
+                    )
+                    val titleMeasurer = rememberTextMeasurer()
+                    val fitsSingleLine = row.key == "companion" && LocalDensity.current.fontScale < 1.3f &&
+                        titleWidth > 0 && !titleMeasurer.measure(
+                            row.title,
+                            style = titleStyle.copy(fontSize = 8.sp, lineHeight = TextUnit.Unspecified),
+                            constraints = Constraints(maxWidth = titleWidth),
+                            maxLines = 1,
+                            softWrap = false
+                        ).hasVisualOverflow
+                    if (fitsSingleLine) {
+                        FittedTopMetricText(
+                            row.title,
+                            modifier = titleModifier,
+                            style = titleStyle,
+                            minFontSize = 8.sp,
+                        )
+                    } else {
+                        Text(row.title, modifier = titleModifier, style = MaterialTheme.typography.button,
+                            color = colors.contentColor(enabled = true).value,
+                            fontSize = if (row.key == "multicast" && LocalDensity.current.fontScale < 1.3f) 10.sp
+                                else TextUnit.Unspecified,
+                            maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (subtitle.isNotEmpty()) {
+                        Text(subtitle, style = MaterialTheme.typography.caption2,
+                            color = colors.secondaryContentColor(enabled = true).value,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
         Box(
-            modifier = Modifier.width(52.dp).fillMaxHeight().heightIn(min = 48.dp)
+            modifier = Modifier.width(if (row.key == "tak") 48.dp else 52.dp).fillMaxHeight().heightIn(min = 48.dp)
                 .testTag("network_${row.key}_toggle")
                 .background(colors.splitBackgroundOverlay(toggleEnabled, row.checked).value)
                 .semantics {

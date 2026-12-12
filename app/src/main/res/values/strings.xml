@@ -340,6 +340,7 @@
     <string name="connecting_to_toast">Connecting to %1$s</string>
     <string name="connected_to_toast">Connected to %1$s</string>
     <string name="connection_failed">Connection Failed</string>
+    <string name="tak_status_failed">Failed</string>
     <string name="tak_server_connections">TAK Server Connections</string>
     <string name="tak_servers_title">TAK Servers</string>
     <string name="add_tak_server">Add TAK server</string>
