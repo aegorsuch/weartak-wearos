@@ -72,7 +72,8 @@ internal fun alertPreferenceEntries(context: Context, page: String): List<Pair<S
             "incoming_alert_vibration" to R.string.alert_vibration_short
         )
         "environmental_alerts" -> listOf(
-            "atm_pressure_alerts" to R.string.atm_pressure_alerts,
+            "high_pressure_threshold" to R.string.high_atm_pressure_alert,
+            "low_pressure_threshold" to R.string.low_atm_pressure_alert,
             "immersion_alerts" to R.string.immersion_short
         )
         "physiological_alerts" -> listOf(

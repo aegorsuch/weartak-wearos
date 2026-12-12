@@ -207,7 +207,8 @@ class TopMetricSettingsUiTest {
                 "physiological_alerts" to R.string.physiology_alerts_short,
                 "incoming_alert_vibration" to R.string.alert_vibration_short),
             "environmental_alerts" to listOf(
-                "atm_pressure_alerts" to R.string.atm_pressure_alerts,
+                "high_pressure_threshold" to R.string.high_atm_pressure_alert,
+                "low_pressure_threshold" to R.string.low_atm_pressure_alert,
                 "immersion_alerts" to R.string.immersion_short),
             "physiological_alerts" to listOf(
                 "exertion_alerts" to R.string.exertion_alerts,

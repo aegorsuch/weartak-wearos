@@ -13,11 +13,11 @@ class NetworkConnectivityRowTest {
     }
 
     @Test fun nativeAndDynamicRowsShareLocalizedOrderingRegardlessOfToggleState() {
-        val names = listOf("WearTAK Companion", "TAK Servers", "Somewear", "Ditto Edge Sync", "Sit(x) TAK", "TAK SA Multicast")
+        val names = listOf("WearTAK Companion", "TAK Servers", "Somewear", "Ditto Edge Sync", "Sit(x) TAK", "Multicast")
         val rows = names.mapIndexed { index, name ->
             NetworkConnectivityRow(index.toString(), name, "", index % 2 == 0, {})
         }
-        assertEquals(listOf("Ditto Edge Sync", "Sit(x) TAK", "Somewear", "TAK SA Multicast", "TAK Servers", "WearTAK Companion"),
+        assertEquals(listOf("Ditto Edge Sync", "Multicast", "Sit(x) TAK", "Somewear", "TAK Servers", "WearTAK Companion"),
             rows.alphabetizedConnections(Locale.US).map { it.title })
         assertEquals(listOf("Äther", "Zulu"),
             listOf("Zulu", "Äther").map { NetworkConnectivityRow(it, it, "", false, {}) }

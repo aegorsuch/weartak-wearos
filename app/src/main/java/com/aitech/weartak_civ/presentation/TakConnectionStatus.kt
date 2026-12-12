@@ -8,7 +8,9 @@ import java.text.NumberFormat
 
 @StringRes
 internal fun takServerRowStatusLabel(checked: Boolean, masterEnabled: Boolean, status: String, offBodyWaiting: Boolean): Int? =
-    if (checked) takServerStatusLabel(masterEnabled, status, offBodyWaiting) else null
+    if (checked) takServerStatusLabel(masterEnabled, status, offBodyWaiting)
+        .takeUnless { it == R.string.tak_status_connected }
+    else null
 
 @StringRes
 internal fun sitxMainNetworkStatus(enabled: Boolean): Int? =
