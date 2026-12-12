@@ -1,4 +1,6 @@
 <resources>
+    <string name="home_shortcut_add_button">Thêm nút</string>
+    <string name="home_shortcut_alphabetize">Sắp xếp theo chữ cái</string>
     <string name="home_shortcut_indicators">Trạng thái</string>
     <string name="home_shortcut_battery_level">Pin: %1$d%%</string>
     <string name="home_shortcuts">Lối tắt màn hình chính</string>
