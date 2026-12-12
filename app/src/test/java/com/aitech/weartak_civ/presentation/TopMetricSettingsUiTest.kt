@@ -66,6 +66,7 @@ class TopMetricSettingsUiTest {
                         onCheckedChange = { checked.value = it }, onClick = { opens++ },
                     )
                 }
+
             }
         }
         val toggle = compose.onNode(isToggleable())
@@ -76,6 +77,33 @@ class TopMetricSettingsUiTest {
         toggle.performClick().assertIsOn()
         compose.onNodeWithText("Logging").performClick()
         compose.runOnIdle { assertTrue(checked.value); assertEquals(1, opens) }
+    }
+
+    @Test fun callsignAndPressureLabelsFitSmallWatch() {
+        val labels = listOf("Callsign and Device Prefs", "Low Pressure Alert", "High Pressure Alert")
+        compose.setContent {
+            WearTAKCIVTheme {
+                Column {
+                    Box(Modifier.width(168.dp)) {
+                        WearTAKTitleChip(title = labels[0], route = "callsign_and_device_preferences",
+                            navController = rememberNavController(), fitTitle = true)
+                    }
+                    Box(Modifier.width(168.dp)) {
+                        PressureAlertSettingsChip("low", labels[1], "950 hPa", true, true, {}, {})
+                    }
+                    Box(Modifier.width(168.dp)) {
+                        PressureAlertSettingsChip("high", labels[2], "2000 hPa", true, true, {}, {})
+                    }
+                }
+            }
+        }
+        labels.forEach { label ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals(label, 1, layouts.single().lineCount)
+            assertFalse(label, layouts.single().hasVisualOverflow)
+        }
     }
 
     @Test fun alertGroupDetailsDoNotRepeatMasterToggle() {

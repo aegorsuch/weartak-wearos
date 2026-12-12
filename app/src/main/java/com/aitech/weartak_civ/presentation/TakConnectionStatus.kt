@@ -26,7 +26,7 @@ internal fun takServerStatusLabel(enabled: Boolean, status: String, offBodyWaiti
         !enabled -> R.string.tak_status_off
         status == TAKConnectService.TAK_SERVER_CONNECTION_FAILED_STRING -> R.string.tak_status_failed
         status == TAKConnectService.TAK_SERVER_CONNECTED_STRING -> R.string.tak_status_connected
-        status == TAKConnectService.TAK_SERVER_CONNECTING_STRING -> R.string.server_connecting
+        status == TAKConnectService.TAK_SERVER_CONNECTING_STRING -> R.string.plugin_route_connecting
         offBodyWaiting && status == TAKConnectService.TAK_SERVER_DISCONNECTED_STRING ->
             R.string.physio_not_worn
         else -> R.string.tak_status_not_connected

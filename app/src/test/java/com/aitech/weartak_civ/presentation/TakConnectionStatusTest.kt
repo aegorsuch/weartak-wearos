@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,22 @@ class TakConnectionStatusTest {
         assertEquals(R.string.tak_servers, takServerSettingsTitle(0))
         assertEquals(R.string.tak_server, takServerSettingsTitle(1))
         assertEquals(R.string.tak_servers, takServerSettingsTitle(2))
+    }
+
+    @Test fun serverDeleteRequiresConfirmationAndRespectsLock() {
+        var deleted = 0
+        var enabled by mutableStateOf(true)
+        compose.setContent {
+            WearTAKCIVTheme { TakServerDeleteAction("Example", enabled) { deleted++ } }
+        }
+        compose.onNodeWithTag("tak_server_delete").performClick()
+        compose.onNodeWithTag("tak_server_delete_cancel").performClick()
+        compose.onNodeWithTag("tak_server_delete_confirm").assertDoesNotExist()
+        assertEquals(0, deleted)
+        compose.onNodeWithTag("tak_server_delete").performClick()
+        compose.onNodeWithTag("tak_server_delete_confirm").performClick()
+        compose.runOnIdle { assertEquals(1, deleted); enabled = false }
+        compose.onNodeWithTag("tak_server_delete").assertIsNotEnabled()
     }
 
     @Test fun serverNameAndSummaryFitAndServerOpensDirectly() {
@@ -130,7 +148,7 @@ class TakConnectionStatusTest {
     @Test fun onlyEnabledDisconnectedServersInBatchingGapShowOffWrist() {
         assertEquals(R.string.physio_not_worn, takServerStatusLabel(true, disconnected, true))
         assertEquals(R.string.tak_status_connected, takServerStatusLabel(true, connected, true))
-        assertEquals(R.string.server_connecting, takServerStatusLabel(true, connecting, true))
+        assertEquals(R.string.plugin_route_connecting, takServerStatusLabel(true, connecting, true))
         assertEquals(R.string.tak_status_failed, takServerStatusLabel(true, failed, true))
         assertEquals(R.string.tak_status_off, takServerStatusLabel(false, disconnected, true))
         assertEquals(R.string.tak_status_not_connected, takServerStatusLabel(true, disconnected, false))

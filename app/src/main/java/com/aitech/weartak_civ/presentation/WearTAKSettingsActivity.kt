@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.rounded.Clear
@@ -582,6 +583,7 @@ fun WearTAKSettingsNav(
                                     WearTAKTitleChip(
                                         title = title,
                                         route = route,
+                                        fitTitle = route == "callsign_and_device_preferences",
                                         enabled = if (route == "admin_preferences" || route == "debug_tools") isDevMode else true,
                                         navController = navController
                                     )
@@ -1785,6 +1787,26 @@ fun WearTAKSettingsNav(
             WearTAKPageWithConfirmCancel(
                 screenTag = "tak_server_edit_form",
                 title = stringResource(R.string.edit_server),
+                titleAction = {
+                    if (savedServer != null) {
+                        TakServerDeleteAction(
+                            serverName = savedServer.name,
+                            enabled = !phoneManagedSettings && !networkPreferencesLocked,
+                            onDelete = {
+                                val currentIndex = takServerList.indexOfFirst {
+                                    if (savedServer.serverId != null) it.serverId == savedServer.serverId
+                                    else it == savedServer
+                                }
+                                if (currentIndex >= 0 && !phoneManagedSettings && !networkPreferencesLocked) {
+                                    settingsVm.removeTakServerItem(takServerList[currentIndex]) {
+                                        EventBus.getDefault().post(MessageEvent(SERVER_REMOVED, currentIndex))
+                                    }
+                                    navController.popBackStack()
+                                }
+                            },
+                        )
+                    }
+                },
                 columnContent = {
                     // Compose recovery before offscreen form fields so its review opens immediately.
                     if (importCa) item { caTrustSettings() }
@@ -3797,7 +3819,8 @@ fun WearTAKTitleChip(
     route: String, //where chip will direct to in navhost
     onClick: () -> Unit = {}, // Optional additional behavior when clicked
     navController: NavController, //Navcontroller passed from navhost
-    enabled: Boolean = true // When false the chip is shown greyed out and cannot be opened
+    enabled: Boolean = true, // When false the chip is shown greyed out and cannot be opened
+    fitTitle: Boolean = false,
 ){
     Chip(
         onClick = {
@@ -3805,7 +3828,15 @@ fun WearTAKTitleChip(
             navController.navigate(route)
         },
         enabled = enabled,
-        label = { Text(text = title) },
+        label = {
+            if (fitTitle) {
+                FittedOrWrappedSettingsText(title,
+                    style = MaterialTheme.typography.button.copy(fontSize = 14.sp),
+                    minFontSize = 8.sp)
+            } else {
+                Text(text = title)
+            }
+        },
         colors = ChipDefaults.chipColors(
             backgroundColor = Color.DarkGray,
             contentColor = Color.White,
@@ -4009,9 +4040,10 @@ internal fun PressureAlertSettingsChip(
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.button,
-                color = colors.contentColor(enabled = true).value,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            FittedOrWrappedSettingsText(title,
+                style = MaterialTheme.typography.button.copy(
+                    color = colors.contentColor(enabled = true).value),
+                minFontSize = 8.sp)
             Text(threshold, style = MaterialTheme.typography.caption2,
                 color = colors.secondaryContentColor(enabled = true).value)
         }
@@ -4710,6 +4742,7 @@ fun WearTAKPageWithConfirmCancel(
     onClickCancel: () -> Unit = {}, //Optional Behavior when user cancels entry
     loadingDialogBehavior: @Composable () -> Unit = {},
     screenTag: String = "settings_form",
+    titleAction: (@Composable () -> Unit)? = null,
 ) {
     WearTakScreenDimensions(
         columnContent = { columnContent() },
@@ -4724,7 +4757,40 @@ fun WearTAKPageWithConfirmCancel(
             loadingDialogBehavior()
         },
         title,
+        titleAction = titleAction,
+        titleActionAtEnd = titleAction != null,
         screenTag = screenTag,
+    )
+}
+
+@Composable
+internal fun TakServerDeleteAction(serverName: String, enabled: Boolean, onDelete: () -> Unit) {
+    val showConfirmation = remember { mutableStateOf(false) }
+    val description = stringResource(R.string.preset_delete, serverName)
+    IconButton(
+        onClick = { showConfirmation.value = true },
+        enabled = enabled,
+        modifier = Modifier.size(40.dp).testTag("tak_server_delete"),
+    ) {
+        Icon(Icons.Outlined.Delete, contentDescription = description, modifier = Modifier.size(22.dp))
+    }
+    WearTAKAlertDialog(
+        shouldShowDialog = showConfirmation,
+        text = { Text(description, textAlign = TextAlign.Center) },
+        confirmButton = {
+            Button(onClick = {
+                showConfirmation.value = false
+                onDelete()
+            }, enabled = enabled, modifier = Modifier.testTag("tak_server_delete_confirm")) {
+                Text(stringResource(R.string.delete))
+            }
+        },
+        dismissButton = {
+            Button(onClick = { showConfirmation.value = false },
+                modifier = Modifier.testTag("tak_server_delete_cancel")) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
     )
 }
 
