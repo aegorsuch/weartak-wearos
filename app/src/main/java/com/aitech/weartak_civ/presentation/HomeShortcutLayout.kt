@@ -78,6 +78,15 @@ internal fun SlotLayout.maxColumns(): Int = when (this) {
     }
 }
 
+internal fun SlotLayout.rowUnits(): Int = when (this) {
+    is SlotLayout.Slot -> 1
+    is SlotLayout.Split -> if (direction == SlotDirection.BELOW) {
+        first.rowUnits() + second.rowUnits()
+    } else {
+        maxOf(first.rowUnits(), second.rowUnits())
+    }
+}
+
 internal fun SlotLayout.minimumHeight(): Int = when (this) {
     is SlotLayout.Slot -> 48
     is SlotLayout.Split -> if (direction == SlotDirection.BELOW) {

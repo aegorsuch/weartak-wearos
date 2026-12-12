@@ -1,3 +1,4 @@
 <resources>
     <string name="reporting_interval_invalid">1 ile %1$d arasında bir tam sayı girin.</string>
+    <string name="duration_invalid">%1$s ile %2$s arasında, %3$s artışlarla bir süre girin.</string>
 </resources>

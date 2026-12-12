@@ -1,3 +1,4 @@
 <resources>
     <string name="reporting_interval_invalid">Nhập số nguyên từ 1 đến %1$d.</string>
+    <string name="duration_invalid">Nhập thời lượng từ %1$s đến %2$s theo bước %3$s.</string>
 </resources>

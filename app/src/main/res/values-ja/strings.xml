@@ -370,7 +370,7 @@
     <string name="app_diagnostics_logs">ログ</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Bloodhoundを開始</string>
-    <string name="debug_while_charging">充電中</string>
+    <string name="debug_while_charging">充電デバッグ</string>
     <string name="debug_while_charging_description">スリープ防止とワイヤレスデバッグ</string>
     <string name="debug_while_charging_needs_grant">ワイヤレスデバッグにはadbでの権限付与が必要です</string>
     <string name="debug_wireless_grant">信頼できるコンピューターで一度だけ設定してください:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nその後、この画面を開き直してください。ファームウェアによってはワイヤレスデバッグが引き続きブロックされる場合があります。</string>

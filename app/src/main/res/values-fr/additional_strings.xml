@@ -15,7 +15,7 @@
     <string name="chat_select_map">Sélectionner un utilisateur sur la carte</string>
     <string name="chat_no_users">Aucun utilisateur connecté</string>
     <string name="companion_bloodhound_sync_failed">Le suivi Bloodhound n’a pas pu être synchronisé avec le téléphone. Vérifiez la connexion de l’application compagnon.</string>
-    <string name="debug_stay_awake">Garder l’écran allumé</string>
+    <string name="debug_stay_awake">Maintenir le Wi-Fi actif</string>
     <string name="debug_stay_awake_warning">Consommation accrue de la batterie. La montre peut chauffer.</string>
     <string name="debug_stay_awake_active">Activé jusqu’à votre arrêt. Reprend après les mises à jour et redémarrages si Android le permet.</string>
     <string name="debug_stay_awake_channel">Débogage : garder l’écran allumé</string>

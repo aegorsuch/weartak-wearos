@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_prefs_title">WearTAK Prefs</string>
+    <string name="main_admin_prefs">Admin Prefs</string>
+    <string name="admin_network_lock_short">Network Lock</string>
+    <string name="admin_update_lock_short">Update Lock</string>
+    <string name="main_alerting_prefs">Alert Prefs</string>
+    <string name="main_callsign_device_prefs">Callsign and Device Prefs</string>
+    <string name="main_dev_prefs">Developer Prefs</string>
+    <string name="main_network_prefs">Network Prefs</string>
+    <string name="main_tool_prefs">Tool Prefs</string>
+    <string name="alert_vibration_short">Alert Vibration</string>
+    <string name="environment_alerts_short">Environment Alerts</string>
+    <string name="physiology_alerts_short">Physiology Alerts</string>
+</resources>

@@ -5,83 +5,34 @@ import org.junit.Test
 import java.util.Locale
 
 class DeveloperPreferencesOrderTest {
-    @Test fun offWristToggleUsesLocalizedTopGroupWithoutSplittingChargingPair() {
+    @Test fun optionsSortByLabelWithoutLosingActions() {
         val entries = listOf(
-            DeveloperEntry(DeveloperEntryId.BUILD, "Build"),
-            DeveloperEntry(DeveloperEntryId.STAY_CONNECTED_OFF_WRIST, "Stay connected off-wrist"),
-            DeveloperEntry(DeveloperEntryId.WHILE_CHARGING, "While charging"),
-            DeveloperEntry(DeveloperEntryId.STAY_AWAKE, "Stay awake"),
-            DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, "Logging")
-        )
-        assertEquals(listOf(DeveloperEntryId.DIAGNOSTICS, DeveloperEntryId.STAY_AWAKE,
-            DeveloperEntryId.WHILE_CHARGING, DeveloperEntryId.STAY_CONNECTED_OFF_WRIST,
-            DeveloperEntryId.BUILD), sortedDeveloperEntries(entries, Locale.ENGLISH).map { it.id })
-    }
-
-    @Test fun checklistSortsBetweenLoggingAndStayAwakeInTopToggleGroup() {
-        val entries = listOf(
-            DeveloperEntry(DeveloperEntryId.STAY_AWAKE, "Stay awake"),
-            DeveloperEntry(DeveloperEntryId.NETWORK_CHECKLIST, "Network Preferences Checklist"),
-            DeveloperEntry(DeveloperEntryId.BUILD, "Build"),
-            DeveloperEntry(DeveloperEntryId.WHILE_CHARGING, "While charging"),
-            DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, "Logging")
-        )
-        assertEquals(listOf(DeveloperEntryId.DIAGNOSTICS, DeveloperEntryId.NETWORK_CHECKLIST,
-            DeveloperEntryId.STAY_AWAKE, DeveloperEntryId.WHILE_CHARGING, DeveloperEntryId.BUILD),
-            sortedDeveloperEntries(entries, Locale.ENGLISH).map { it.id })
-    }
-
-    @Test fun chargingAlwaysFollowsManualRegardlessOfLocalizedLabel() {
-        val entries = listOf(
-            DeveloperEntry(DeveloperEntryId.WHILE_CHARGING, "A"),
+            DeveloperEntry(DeveloperEntryId.STAY_AWAKE, "Wi-Fi Awake"),
+            DeveloperEntry(DeveloperEntryId.CONNECTION_PRIORITY, "Network Icon Priority"),
+            DeveloperEntry(DeveloperEntryId.ADB, "ADB Controls"),
+            DeveloperEntry(DeveloperEntryId.WHILE_CHARGING, "Charging Debug"),
             DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, "Logging"),
-            DeveloperEntry(DeveloperEntryId.STAY_AWAKE, "Z"),
-            DeveloperEntry(DeveloperEntryId.BUILD, "Build")
-        )
-        assertEquals(listOf(DeveloperEntryId.DIAGNOSTICS, DeveloperEntryId.STAY_AWAKE,
-            DeveloperEntryId.WHILE_CHARGING,
-            DeveloperEntryId.BUILD),
-            sortedDeveloperEntries(entries, Locale.GERMAN).map { it.id })
-    }
-
-    @Test fun diagnosticsAndActionsSortWithoutLosingTheirAssociations() {
-        val entries = listOf(
-            DeveloperEntry(DeveloperEntryId.STAY_AWAKE, "Stay awake"),
-            DeveloperEntry(DeveloperEntryId.VERSION, "Version", "5.8"),
-            DeveloperEntry(DeveloperEntryId.LOCATION, "Location Diagnostics"),
-            DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, "Logging"),
-            DeveloperEntry(DeveloperEntryId.BUILD, "Build", "release")
+            DeveloperEntry(DeveloperEntryId.STAY_AWAKE_SCREEN, "Screen Awake"),
+            DeveloperEntry(DeveloperEntryId.STAY_CONNECTED_OFF_WRIST, "Off-Wrist Connect"),
+            DeveloperEntry(DeveloperEntryId.QR, "Show QR"),
         )
         val sorted = sortedDeveloperEntries(entries, Locale.ENGLISH)
-        assertEquals(listOf("Logging", "Stay awake", "Build", "Location Diagnostics", "Version"),
-            sorted.map { it.label })
+        assertEquals(listOf(DeveloperEntryId.ADB, DeveloperEntryId.WHILE_CHARGING,
+            DeveloperEntryId.DIAGNOSTICS, DeveloperEntryId.CONNECTION_PRIORITY,
+            DeveloperEntryId.STAY_CONNECTED_OFF_WRIST, DeveloperEntryId.STAY_AWAKE_SCREEN,
+            DeveloperEntryId.QR, DeveloperEntryId.STAY_AWAKE), sorted.map { it.id })
         assertEquals(entries.toSet(), sorted.toSet())
-        assertEquals(DeveloperEntryId.DIAGNOSTICS, sorted.first().id)
-        assertEquals("release", sorted[2].value)
     }
 
-    @Test fun localizedLabelsDetermineOrderRatherThanEnglishOrEnumPosition() {
+    @Test fun orderUsesCurrentLocale() {
         val entries = listOf(
             DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, "\u00c4"),
             DeveloperEntry(DeveloperEntryId.STAY_AWAKE, "Z"),
-            DeveloperEntry(DeveloperEntryId.BUILD, "A")
+            DeveloperEntry(DeveloperEntryId.ADB, "A"),
         )
-        assertEquals(listOf("Z", "\u00c4", "A"),
+        assertEquals(listOf("A", "Z", "\u00c4"),
             sortedDeveloperEntries(entries, Locale.forLanguageTag("sv")).map { it.label })
-        assertEquals(listOf("\u00c4", "Z", "A"),
+        assertEquals(listOf("A", "\u00c4", "Z"),
             sortedDeveloperEntries(entries, Locale.GERMAN).map { it.label })
-    }
-
-    @Test fun stayAwakeScreenFollowsChargingInStayAwakeGroup() {
-        val entries = listOf(
-            DeveloperEntry(DeveloperEntryId.BUILD, "Build"),
-            DeveloperEntry(DeveloperEntryId.STAY_AWAKE_SCREEN, "Keep screen awake"),
-            DeveloperEntry(DeveloperEntryId.WHILE_CHARGING, "While charging"),
-            DeveloperEntry(DeveloperEntryId.STAY_AWAKE, "Stay awake"),
-            DeveloperEntry(DeveloperEntryId.DIAGNOSTICS, "Logging")
-        )
-        assertEquals(listOf(DeveloperEntryId.DIAGNOSTICS, DeveloperEntryId.STAY_AWAKE,
-            DeveloperEntryId.WHILE_CHARGING, DeveloperEntryId.STAY_AWAKE_SCREEN,
-            DeveloperEntryId.BUILD), sortedDeveloperEntries(entries, Locale.ENGLISH).map { it.id })
     }
 }

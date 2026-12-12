@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.navigation.NavController
+import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_LENGTH_SECS
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import io.mockk.mockk
 import io.mockk.verify
@@ -51,6 +52,51 @@ class ReportingIntervalEntryPageTest {
         assertTrue(mixed.contains("1 minute"))
         assertTrue(mixed.contains("1 second"))
         assertEquals("-1 second", formatReportingInterval(-1, locale))
+    }
+
+    @Test fun reportingSelectionDisablesAndReenablesPli() {
+        val nav = mockk<NavController>(relaxed = true)
+        val selections = mutableListOf<Boolean?>()
+        val context = RuntimeEnvironment.getApplication()
+        compose.setContent {
+            WearTAKCIVTheme { ReportingStrategySelectionPage(nav, true, true, selections::add) }
+        }
+        val disabled = context.getString(com.aitech.weartak_civ.R.string.disabled)
+        val constant = context.getString(com.aitech.weartak_civ.R.string.reporting_constant_short)
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasClickAction() and hasText(disabled))
+        compose.onNode(hasClickAction() and hasText(disabled)).performClick()
+        list.performScrollToNode(hasClickAction() and hasText(constant))
+        compose.onNode(hasClickAction() and hasText(constant)).performClick()
+        compose.runOnIdle { assertEquals(listOf(null, false), selections) }
+        verify(exactly = 2) { nav.popBackStack() }
+    }
+
+    @Test fun alertDurationsPreserveStoragePrecisionAndLimits() {
+        val seconds = ReportingIntervalUnit.SECONDS
+        val minutes = ReportingIntervalUnit.MINUTES
+        assertEquals(120, DEFAULT_EXERTION_ALERT_THRESHOLD_LENGTH_SECS)
+        assertEquals(0, reportingIntervalSeconds("0", minutes, 0, 1201))
+        assertEquals(1200, reportingIntervalSeconds("20", minutes, 0, 1201))
+        assertNull(reportingIntervalSeconds("21", minutes, 0, 1201))
+        assertEquals(120, reportingIntervalSeconds("120", seconds, 0, 18000, 60))
+        assertNull(reportingIntervalSeconds("90", seconds, 0, 18000, 60))
+    }
+
+    @Test fun alertDurationSavesMinuteStorageWithoutRounding() {
+        val nav = mockk<NavController>(relaxed = true)
+        var saved: Int? = null
+        compose.setContent {
+            WearTAKCIVTheme {
+                ReportingIntervalEntryPage(nav, 2, "Alert Length", minimumSeconds = 0,
+                    maximumSeconds = 18000, stepSeconds = 60, storedUnitSeconds = 60) { saved = it }
+            }
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
+        assertEquals("2", compose.platformText())
+        compose.onNodeWithTag("form_confirm").performClick()
+        compose.runOnIdle { assertEquals(2, saved) }
+        verify { nav.popBackStack() }
     }
 
     @Test fun preservesValueAcrossUnitSelectionAndScrolling() {

@@ -2660,7 +2660,7 @@ fun MainScreen(
                                 openInstalledHomeShortcut(context, plugin, pluginViewModel)
                             }
                         },
-                        devStatusBar = { TroubleshootingIcons(sitxVm, settingsVm, compact = true) },
+                        devStatusBar = { TroubleshootingIcons(sitxVm, settingsVm, compact = true, gridTile = true) },
                         callsign = callsignState,
                         activeBloodhound = activeItem,
                         northBearing = northBearing,
@@ -3076,7 +3076,12 @@ fun chatComplicationString() {
 }
 
 @Composable
-fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewModel, compact: Boolean = false) {
+fun TroubleshootingIcons(
+    sitxVm: SitxViewModel,
+    settingsVm: WearTAKSettingsViewModel,
+    compact: Boolean = false,
+    gridTile: Boolean = false,
+) {
     val iconSizeSmall = if (compact) 16.dp else 20.dp
     val context = LocalContext.current
     val openNetworkPreferences = {
@@ -3091,8 +3096,7 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(if (compact) 40.dp else 70.dp),
+            .then(if (gridTile) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(if (compact) 40.dp else 70.dp)),
             contentAlignment = Alignment.TopCenter
     ) {
         val locationCheckedLive by settingsVm.savedEnableLocationService.collectAsState()
@@ -3152,8 +3156,8 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
             modifier = Modifier
                 .align(if (compact) Alignment.Center else Alignment.CenterStart)
                 .offset(
-                    x = if (compact) (-10).dp else 40.dp,
-                    y = if (compact) 8.dp else (-10).dp
+                    x = if (gridTile) (-10).dp else if (compact) (-10).dp else 40.dp,
+                    y = if (gridTile) (-10).dp else if (compact) 8.dp else (-10).dp
                 )
                 .size(if (compact) 16.dp else 25.dp)
                 .clickable(onClick = openNetworkPreferences)
@@ -3181,7 +3185,8 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
             contentDescription = stringResource(R.string.network_preferences),
             modifier = Modifier
                 .align(if (compact) Alignment.Center else Alignment.CenterStart)
-                .offset(x = if (compact) (-30).dp else 15.dp, y = if (compact) 8.dp else 10.dp)
+                .offset(x = if (gridTile) 10.dp else if (compact) (-30).dp else 15.dp,
+                    y = if (gridTile) (-10).dp else if (compact) 8.dp else 10.dp)
                 .size(if (compact) 16.dp else 25.dp)
                 .clickable(onClick = openNetworkPreferences),
             tint = if (isConnected == true) Color.White else Color.Unspecified
@@ -3209,8 +3214,8 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
             modifier = Modifier
                 .align(if (compact) Alignment.Center else Alignment.CenterEnd)
                 .offset(
-                    x = if (compact) 10.dp else (-26).dp,
-                    y = if (compact) 8.dp else (-10).dp
+                    x = if (gridTile) (-10).dp else if (compact) 10.dp else (-26).dp,
+                    y = if (gridTile) 10.dp else if (compact) 8.dp else (-10).dp
                 ),
         )
 
@@ -3226,13 +3231,13 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
         }
         Icon(
             painter = painterResource(batteryIcon), // Replace with your icon
-            contentDescription = "Bottom Right Icon",
+            contentDescription = stringResource(R.string.home_shortcut_battery_level, battery!!),
             tint = if (battery!! <= 20) Color.Red else Color.White,
             modifier = Modifier
                 .align(if (compact) Alignment.Center else Alignment.CenterEnd)
                 .offset(
-                    x = if (compact) 30.dp else (-15).dp,
-                    y = if (compact) 8.dp else 10.dp
+                    x = if (gridTile) 10.dp else if (compact) 30.dp else (-15).dp,
+                    y = if (gridTile) 10.dp else if (compact) 8.dp else 10.dp
                 )
                 .size(iconSizeSmall)
 
@@ -3386,6 +3391,7 @@ internal fun BloodhoundButton(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     interactive: Boolean = true,
+    compactIconSize: androidx.compose.ui.unit.Dp = 24.dp,
 ) {
     val properNorthBearing = Utils.normalize0to360(0.0 - (northBearing ?: 0.0))
     val needleOrientation = activeItem?.orientation ?: properNorthBearing
@@ -3400,7 +3406,7 @@ internal fun BloodhoundButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            BloodhoundNeedle(activeItem != null, needleOrientation.toFloat(), hasUnreadBloodhound, 24.dp)
+            BloodhoundNeedle(activeItem != null, needleOrientation.toFloat(), hasUnreadBloodhound, compactIconSize)
             if (activeItem != null) {
                 Text(activeTarget, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(activeDistanceText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

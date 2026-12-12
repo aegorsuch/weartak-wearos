@@ -30,6 +30,18 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class CompanionTransportRoutingTest {
+    @Test fun selfPliClassificationDoesNotSuppressMarkersOrOtherUsers() {
+        val parser = org.json.JSONObject()
+        assertTrue(isCompanionSelfPli(parser.put("msgType", "pli"), "watch"))
+        parser.put("msgType", "gateway_cot")
+        parser.put("cot", """<event uid="watch" type="a-f-G-U-C"/>""")
+        assertTrue(isCompanionSelfPli(parser, "watch"))
+        parser.put("cot", """<event uid="peer" type="a-f-G-U-C"/>""")
+        assertFalse(isCompanionSelfPli(parser, "watch"))
+        parser.put("cot", """<event uid="watch" type="b-m-p-s-p-i"/>""")
+        assertFalse(isCompanionSelfPli(parser, "watch"))
+    }
+
     @Test fun repositoryConnectionStateChangesSynchronouslyWithoutCollectorLag() {
         com.aitech.weartak_civ.presentation.MainActivity.device_uid = "test-watch"
         val repo = DataRepository(RuntimeEnvironment.getApplication())

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_network_lock_short">قفل الشبكة</string>
+    <string name="admin_update_lock_short">قفل التحديثات</string>
+    <string name="main_prefs_title">إعدادات WearTAK</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <string name="main_alerting_prefs">إعدادات التنبيهات</string>
+    <string name="main_callsign_device_prefs">إعدادات نداء الجهاز والجهاز</string>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
+    <string name="main_network_prefs">إعدادات الشبكة</string>
+    <string name="main_tool_prefs">إعدادات الأدوات</string>
+    <string name="alert_vibration_short">اهتزاز التنبيهات</string>
+    <string name="environment_alerts_short">Environment Alerts</string>
+    <string name="physiology_alerts_short">Physiology Alerts</string>
+</resources>

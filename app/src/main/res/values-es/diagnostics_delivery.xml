@@ -1,0 +1,11 @@
+<resources>
+    <string name="diagnostics_delivery_no_local_recipient">No hay contactos disponibles en la red Wi-Fi local.</string>
+    <string name="diagnostics_delivery_select">Enviar registros a</string>
+    <string name="diagnostics_delivery_no_recipient">No hay contactos disponibles en este servidor.</string>
+    <string name="diagnostics_delivery_uploading">Subiendo registros…</string>
+    <string name="diagnostics_delivery_waiting">Oferta enviada. Esperando al destinatario…</string>
+    <string name="diagnostics_delivery_received">El destinatario indica que recibió los registros.</string>
+    <string name="diagnostics_delivery_rejected">El destinatario no pudo recibir los registros.</string>
+    <string name="diagnostics_delivery_unconfirmed">Sin confirmación. Entrega no confirmada.</string>
+    <string name="diagnostics_delivery_failed">Error de envío. Comprueba la conexión e inténtalo de nuevo.</string>
+</resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="adb_test_controls">ADB Test Denetimleri</string>
+    <string name="adb_test_controls">ADB Denetimleri</string>
     <string name="adb_test_controls_description">Etkinleştirildiğinde ADB shell test komutlarına izin ver</string>
     <string name="adb_test_controls_failed">ADB Test Denetimleri değiştirilemedi</string>
 </resources>

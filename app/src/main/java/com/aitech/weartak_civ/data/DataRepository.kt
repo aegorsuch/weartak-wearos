@@ -2025,6 +2025,7 @@ class DataRepository(
         val monitoredPhysio: PhysioData? = null,
         val moppGeneration: Long? = null,
         val laceGeneration: Long? = null,
+        val reportingGeneration: Long = 0L,
     )
 
     suspend fun snapshotPliLocation(): LocationSnapshot? =
@@ -2033,6 +2034,7 @@ class DataRepository(
         )
 
     suspend fun snapshotPli(): PliSnapshot {
+        val reportingGeneration = selfPliReportingState.first().generation
         val timeSnap = CotEventTimeFactory.now(
             startOffset = CotTimeOffset(),
             staleOffset = pliStaleOffset()
@@ -2053,6 +2055,7 @@ class DataRepository(
             remarks = selfStatusSnapshot(input, now, allowOlderSamples = true)
                 .remarksLine(now, allowOlderSamples = true),
             moppGeneration = moppGeneration,
+            reportingGeneration = reportingGeneration,
             laceGeneration = input.laceGeneration,
             monitoredPhysio = physio.data.takeIf { policy.monitoring && policy.worn }?.let {
                 it.copy(
@@ -2349,6 +2352,10 @@ class DataRepository(
         }
     )
     val receivedUserList: StateFlow<List<ReceivedUser>> = receivedUserStore.visibleItems
+    internal val receivedUserCopies = receivedUserStore.allItems
+
+    internal fun receivedUsersOnSource(sourceId: String): List<ReceivedUser> =
+        receivedUserStore.snapshot().values.filter { it.sourceServerId == sourceId }
 
     init {
         passiveSaDemand.setOnDemand {
@@ -6208,6 +6215,32 @@ class DataRepository(
         prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] ?: DEFAULT_ENABLE_DYNAMIC_REPORTING
     }
 
+    data class SelfPliReportingState(val enabled: Boolean, val generation: Long) {
+        fun permits(generation: Long): Boolean = enabled && this.generation == generation
+    }
+
+    val selfPliReportingState: Flow<SelfPliReportingState> = context.dataStore.data.map { prefs ->
+        SelfPliReportingState(prefs[SELF_PLI_REPORTING_ENABLED] ?: true,
+            prefs[SELF_PLI_REPORTING_GENERATION] ?: 0L)
+    }
+
+    val getSelfPliReportingEnabled: Flow<Boolean> = selfPliReportingState.map { it.enabled }
+
+    suspend fun storeReportingStrategy(dynamic: Boolean?) {
+        val enabled = dynamic != null
+        context.dataStore.edit { prefs ->
+            if ((prefs[SELF_PLI_REPORTING_ENABLED] ?: true) != enabled) {
+                prefs[SELF_PLI_REPORTING_GENERATION] = (prefs[SELF_PLI_REPORTING_GENERATION] ?: 0L) + 1L
+                prefs[SELF_PLI_REPORTING_ENABLED] = enabled
+            }
+            if (dynamic != null) {
+                prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] = dynamic
+                prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_DYNAMIC_REPORTING, dynamic, identity = false)
+            }
+        }
+        if (dynamic != null) _enableDynamicReportingStrategy.emit(dynamic)
+    }
+
     suspend fun storeEnableDynamicReportingStrategy(enableDynamicRS: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] = enableDynamicRS
@@ -7117,6 +7150,8 @@ class DataRepository(
         private val LOCALIZATION_BLE_BEACON_LIST_KEY = stringPreferencesKey("localization_ble_beacon_list")
         private val CUSTOM_DEVELOPER_CONFIG_JSON = stringPreferencesKey("custom_developer_config_json")
         private val ENABLE_DYNAMIC_REPORTING_STRATEGY = booleanPreferencesKey("enable_dynamic_reporting_strategy")
+        private val SELF_PLI_REPORTING_ENABLED = booleanPreferencesKey("self_pli_reporting_enabled")
+        private val SELF_PLI_REPORTING_GENERATION = longPreferencesKey("self_pli_reporting_generation")
         private val CONSTANT_REPORTING_INTERVAL = intPreferencesKey("constant_reporting_interval")
         private val PHONE_MANAGED_SETTINGS_ENABLED = booleanPreferencesKey("phone_managed_settings_enabled")
         private val PHONE_MANAGED_COMPANION_ADDRESS = stringPreferencesKey("phone_managed_companion_address")

@@ -1,3 +1,4 @@
 <resources>
     <string name="reporting_interval_invalid">أدخل عددًا صحيحًا بين 1 و%1$d.</string>
+    <string name="duration_invalid">أدخل مدة بين %1$s و%2$s بزيادات قدرها %3$s.</string>
 </resources>

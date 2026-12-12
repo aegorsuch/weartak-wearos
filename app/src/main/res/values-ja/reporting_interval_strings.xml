@@ -1,3 +1,4 @@
 <resources>
     <string name="reporting_interval_invalid">1から%1$dまでの整数を入力してください。</string>
+    <string name="duration_invalid">%1$sから%2$sまでの時間を%3$s刻みで入力してください。</string>
 </resources>

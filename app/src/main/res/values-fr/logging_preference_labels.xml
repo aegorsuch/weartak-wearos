@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">Journalisation</string>
+    <string name="logging_update_failed">Impossible de modifier la journalisation. Vérifiez le stockage et réessayez.</string>
+    <string name="logging_send">Envoyer les journaux</string>
+    <string name="logging_clear">Effacer les journaux</string>
+</resources>

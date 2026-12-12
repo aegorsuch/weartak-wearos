@@ -15,7 +15,7 @@
     <string name="chat_select_map">Haritadan kullanıcı seçin</string>
     <string name="chat_no_users">Bağlı kullanıcı yok</string>
     <string name="companion_bloodhound_sync_failed">Bloodhound takibi telefonla eşitlenemedi. Eşlikçi uygulama bağlantısını kontrol edin.</string>
-    <string name="debug_stay_awake">Ekranı açık tut</string>
+    <string name="debug_stay_awake">Wi-Fi açık kalsın</string>
     <string name="debug_stay_awake_warning">Pil kullanımı artar. Saat ısınabilir.</string>
     <string name="debug_stay_awake_active">Siz kapatana kadar etkin kalır. Android izin verirse güncelleme ve yeniden başlatma sonrası devam eder.</string>
     <string name="debug_stay_awake_channel">Hata ayıklama: ekranı açık tut</string>

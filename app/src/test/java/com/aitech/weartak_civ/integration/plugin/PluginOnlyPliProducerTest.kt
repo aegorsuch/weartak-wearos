@@ -25,6 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +44,7 @@ class PluginOnlyPliProducerTest {
         val context = RuntimeEnvironment.getApplication()
         val companion = MutableStateFlow(false)
         val battery = MutableStateFlow<Int?>(80)
+        val reporting = MutableStateFlow(DataRepository.SelfPliReportingState(true, 0L))
         val location = Location("fused").apply {
             latitude = 1.0; longitude = 2.0; altitude = 3.0; accuracy = 4f
             time = System.currentTimeMillis()
@@ -67,6 +69,8 @@ class PluginOnlyPliProducerTest {
         every { repo.androidDeviceUid } returns "synthetic-watch"
         every { repo.getEnableDittoService } returns MutableStateFlow(false)
         every { repo.getEnableLocationService } returns MutableStateFlow(true)
+        every { repo.selfPliReportingState } returns reporting
+        every { repo.getSelfPliReportingEnabled } returns reporting.map { it.enabled }
         every { repo.watchTransportSuppressed } returns companion
         every { repo.shouldSuppressWatchTransportNow() } answers { companion.value }
         every { repo.getEffectiveDittoPdl } returns MutableStateFlow("")
@@ -86,12 +90,14 @@ class PluginOnlyPliProducerTest {
         coEvery { repo.snapshotPli() } returns pli
         MainActivity.callsign = "SYNTHETIC"
         val received = CountDownLatch(1)
+        val sends = java.util.concurrent.LinkedBlockingQueue<TransportSendRequestParcel>()
         val disconnected = CountDownLatch(1)
         val policy = java.util.concurrent.LinkedBlockingQueue<Boolean>()
         val callback = object : IPluginTransportCallbackV1.Stub() {
             @Volatile var request: TransportSendRequestParcel? = null
             override fun sendMessage(request: TransportSendRequestParcel?): TransportResultParcel {
                 this.request = request
+                if (request != null) sends.add(request)
                 received.countDown()
                 return TransportResultParcel(TransportResultCode.ACCEPTED, request?.sessionId)
             }
@@ -112,12 +118,18 @@ class PluginOnlyPliProducerTest {
             producer.start()
             assertEquals(true, policy.poll(10, TimeUnit.SECONDS))
             assertTrue("Fresh snapshot was not offered", received.await(10, TimeUnit.SECONDS))
+            assertNotNull(sends.poll(10, TimeUnit.SECONDS))
             val request = requireNotNull(callback.request)
             assertEquals("synthetic-watch", request.message.senderUid)
             assertTrue(request.message.payload.toString(Charsets.UTF_8).contains("synthetic-watch"))
             assertEquals(TransportResultCode.ACCEPTED, host.reportDelivery(session,
                 TransportDeliveryParcel(request.message.messageId, request.channelId, 1,
                     TransportDeliveryStage.CHANNEL_SUBMITTED)).code)
+            reporting.value = DataRepository.SelfPliReportingState(false, 1L)
+            battery.value = 79
+            assertNull(sends.poll(500, TimeUnit.MILLISECONDS))
+            reporting.value = DataRepository.SelfPliReportingState(true, 2L)
+            assertNotNull("Reporting did not resume", sends.poll(10, TimeUnit.SECONDS))
             companion.value = true
             assertEquals(false, policy.poll(10, TimeUnit.SECONDS))
             companion.value = false

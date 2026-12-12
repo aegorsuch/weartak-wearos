@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_network_lock_short">Ağ Kilidi</string>
+    <string name="admin_update_lock_short">Güncelleme Kilidi</string>
+    <string name="main_prefs_title">WearTAK ayarları</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <string name="main_alerting_prefs">Uyarı ayarları</string>
+    <string name="main_callsign_device_prefs">Çağrı işareti ve cihaz ayarları</string>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
+    <string name="main_network_prefs">Ağ ayarları</string>
+    <string name="main_tool_prefs">Araç ayarları</string>
+    <string name="alert_vibration_short">Uyarı titreşimi</string>
+    <string name="environment_alerts_short">Environment Alerts</string>
+    <string name="physiology_alerts_short">Physiology Alerts</string>
+</resources>

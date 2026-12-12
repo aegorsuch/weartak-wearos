@@ -1,3 +1,4 @@
 <resources>
     <string name="reporting_interval_invalid">Introduzca un número entero entre 1 y %1$d.</string>
+    <string name="duration_invalid">Introduzca una duración entre %1$s y %2$s en incrementos de %3$s.</string>
 </resources>

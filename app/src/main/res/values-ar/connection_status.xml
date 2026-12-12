@@ -1,5 +1,5 @@
 <resources>
-    <string name="connection_status_priority">قائمة تفضيلات الشبكة</string>
+    <string name="connection_status_priority">أولوية أيقونات الشبكة</string>
     <string name="connection_status_priority_help">يحدد أول عنصر نشط رمز الشاشة الرئيسية. يمكن نقل عناصر الاتصال والمتصل بشكل منفصل. عند عدم وجود اتصال نشط، تظهر حالة غير متصل.</string>
     <string name="connection_status_priority_position">%1$d. %2$s</string>
     <string name="connection_status_priority_connected">%1$s متصل</string>

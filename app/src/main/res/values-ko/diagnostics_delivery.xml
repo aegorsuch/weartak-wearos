@@ -1,0 +1,11 @@
+<resources>
+    <string name="diagnostics_delivery_no_local_recipient">로컬 Wi-Fi에 사용 가능한 연락처가 없습니다.</string>
+    <string name="diagnostics_delivery_select">로그 전송 대상</string>
+    <string name="diagnostics_delivery_no_recipient">이 서버에 사용 가능한 연락처가 없습니다.</string>
+    <string name="diagnostics_delivery_uploading">로그 업로드 중…</string>
+    <string name="diagnostics_delivery_waiting">전송 요청을 보냈습니다. 수신자 응답 대기 중…</string>
+    <string name="diagnostics_delivery_received">수신자가 로그 수신을 보고했습니다.</string>
+    <string name="diagnostics_delivery_rejected">수신자가 로그를 받지 못했습니다.</string>
+    <string name="diagnostics_delivery_unconfirmed">수신 응답이 없습니다. 전달이 확인되지 않았습니다.</string>
+    <string name="diagnostics_delivery_failed">전송 실패. 연결을 확인하고 다시 시도하세요.</string>
+</resources>

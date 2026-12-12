@@ -51,6 +51,61 @@ class PhoneManagedSettingsTest {
         assertEquals("test-password", payload.takServerList.single().p12CertPassword)
     }
 
+    @Test fun reportingStrategyTransitionsInvalidateQueuedSnapshots() = runBlocking {
+        val before = repo.snapshotPli()
+        assertTrue(repo.getSelfPliReportingEnabled.first())
+        repo.storeReportingStrategy(null)
+        val disabled = repo.snapshotPli()
+        assertFalse(repo.getSelfPliReportingEnabled.first())
+        assertTrue(repo.getEnableDynamicReportingStrategy.first())
+        repo.storeReportingStrategy(false)
+        val restored = repo.selfPliReportingState.first()
+        assertFalse(restored.permits(before.reportingGeneration))
+        assertFalse(restored.permits(disabled.reportingGeneration))
+        assertTrue(restored.permits(repo.snapshotPli().reportingGeneration))
+        assertFalse(repo.getEnableDynamicReportingStrategy.first())
+        repo.storeReportingStrategy(true)
+        assertTrue(repo.getEnableDynamicReportingStrategy.first())
+        assertEquals(restored.generation, repo.selfPliReportingState.first().generation)
+    }
+
+    @Test fun disabledReportingSurvivesPhoneManagementAndRepositoryRecreation() = runBlocking {
+        repo.storeReportingStrategy(null)
+        repo.enablePhoneManagedSettings("AA:BB")
+        repo.applyPhoneManagedSettings("PHONE", "Cyan", "Team Lead", 15)
+        assertFalse(repo.getSelfPliReportingEnabled.first())
+        repo.restorePhoneManagedSnapshot()
+        val recreated = DataRepository(RuntimeEnvironment.getApplication())
+        assertFalse(recreated.getSelfPliReportingEnabled.first())
+        recreated.storeReportingStrategy(true)
+        assertTrue(repo.getSelfPliReportingEnabled.first())
+    }
+
+    @Test fun gatewayRejectsDisabledAndStaleSelfPliButKeepsOtherTraffic() = runBlocking {
+        val companion = CompanionAppRepository(RuntimeEnvironment.getApplication())
+        CompanionAppRepository::class.java.getDeclaredField("repo\$delegate").apply {
+            isAccessible = true
+            set(companion, lazyOf(repo))
+        }
+        companion.gateway.negotiate(org.json.JSONObject().put("version", 1).put("session", "test"))
+        val selfPli = """<event uid="test-watch" type="a-f-G-U-C"/>"""
+        val marker = """<event uid="marker-1" type="a-f-G-U-C"/>"""
+        val initial = repo.selfPliReportingState.first().generation
+        assertFalse(companion.offerGatewayCot(selfPli))
+        assertTrue(companion.offerGatewayCot(selfPli, reportingGeneration = initial))
+        val alternateUidPli = """<event uid="changed-watch" type="a-f-G-U-C"/>"""
+        assertTrue(companion.offerGatewayCot(alternateUidPli, reportingGeneration = initial))
+        repo.storeReportingStrategy(null)
+        assertFalse(companion.offerGatewayCot(selfPli, reportingGeneration = initial))
+        assertFalse(companion.offerGatewayCot(alternateUidPli, reportingGeneration = initial))
+        assertTrue(companion.offerGatewayCot(marker))
+        repo.storeReportingStrategy(true)
+        assertFalse(companion.offerGatewayCot(selfPli, reportingGeneration = initial))
+        assertFalse(companion.offerGatewayCot(alternateUidPli, reportingGeneration = initial))
+        assertTrue(companion.offerGatewayCot(selfPli,
+            reportingGeneration = repo.selfPliReportingState.first().generation))
+    }
+
     private suspend fun storeWatchIdentity() {
         repo.storeCallsign("ODIN-WEARTAK")
         repo.storeTeam("Dark Green")

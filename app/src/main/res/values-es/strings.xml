@@ -370,7 +370,7 @@
     <string name="app_diagnostics_logs">Registros</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Iniciar Bloodhound</string>
-    <string name="debug_while_charging">Durante la carga</string>
+    <string name="debug_while_charging">Depuración de carga</string>
     <string name="debug_while_charging_description">Mantener activa y depuración inalámbrica</string>
     <string name="debug_while_charging_needs_grant">La depuración inalámbrica requiere autorización mediante adb</string>
     <string name="debug_wireless_grant">Configuración única desde un equipo de confianza:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nDespués, vuelva a abrir esta pantalla. El firmware aún puede bloquear la depuración inalámbrica.</string>

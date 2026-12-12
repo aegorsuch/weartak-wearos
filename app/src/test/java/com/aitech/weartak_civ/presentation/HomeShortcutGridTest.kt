@@ -2,6 +2,7 @@ package com.aitech.weartak_civ.presentation
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -82,6 +83,37 @@ class HomeShortcutGridTest {
         compose.onNodeWithText("Chat").performClick()
         compose.onNodeWithText("Chat").assertExists()
         compose.onNodeWithTag("home-shortcut-icon-chat", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun gridIconsFillAvailableTileSpace() {
+        val store = HomeShortcutPreferences(
+            ApplicationProvider.getApplicationContext<Context>()
+                .getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE),
+        )
+        store.save(0, HomeShortcut.MAP)
+        store.addSlot(0, SlotDirection.RIGHT, true)
+        store.addSlot(1, SlotDirection.RIGHT, true)
+        compose.setContent {
+            WearTAKCIVTheme {
+                Box(Modifier.requiredSize(192.dp)) {
+                    HomeShortcutGrid(
+                        emptyList(), {}, "Connected", "72", {}, false, false, false,
+                        devStatusBar = { Text("Status") },
+                    )
+                }
+            }
+        }
+
+        listOf("home-shortcut-icon-map", "home-shortcut-add-icon-1", "home-shortcut-add-icon-2")
+            .forEachIndexed { index, iconTag ->
+                val tile = compose.onNodeWithTag("home-shortcut-$index").fetchSemanticsNode().boundsInRoot
+                val icon = compose.onNodeWithTag(iconTag, useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot
+                val tileSide = minOf(tile.width, tile.height)
+                assertTrue("Icon should fill most of its tile", icon.width > tileSide * 0.7f)
+                assertTrue("Icon must remain inside its tile", icon.width < tileSide)
+            }
     }
 
     @Test
@@ -208,27 +240,34 @@ class HomeShortcutGridTest {
     }
 
     @Test
-    fun devHomeShowsStatusWithoutFixedSettingsButton() {
+    fun indicatorsAreSelectableInsteadOfPinnedAboveGrid() {
+        var indicatorClicks = 0
         compose.setContent {
             WearTAKCIVTheme {
                 Box(Modifier.requiredSize(192.dp)) {
                     HomeShortcutGrid(
                         emptyList(), {}, "Connected", "Heart rate: 70", {}, false, false, false,
-                        devStatusBar = { Text("Status") },
+                        devStatusBar = { Text("Four indicators", Modifier.clickable { indicatorClicks++ }) },
                     )
                 }
             }
         }
 
-        compose.onNodeWithTag("home-status-bar").assertIsDisplayed()
+        compose.onNodeWithTag("home-status-bar").assertDoesNotExist()
+        compose.onNodeWithText("Four indicators").assertDoesNotExist()
         compose.onNodeWithTag("home-settings").assertDoesNotExist()
         compose.onNodeWithTag("home-shortcut-0").assertIsDisplayed()
         compose.onNodeWithTag("home-shortcut-1").assertDoesNotExist()
+        compose.onNodeWithTag("home-shortcut-0").performClick()
+        compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
+            .performScrollToNode(hasText("System indicators"))
+        compose.onNodeWithText("System indicators").performClick()
+        compose.onNodeWithTag("home-shortcut-indicators", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Four indicators", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Four indicators", useUnmergedTree = true).performClick()
+        assertEquals(1, indicatorClicks)
         compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
-        compose.onNodeWithText("Add Slot (Right)").performClick()
-        compose.onNodeWithTag("home-shortcut-1").assertIsDisplayed()
-        compose.onNodeWithTag("home-status-bar").assertIsDisplayed()
-        compose.onNodeWithTag("home-settings").assertDoesNotExist()
+        compose.onNodeWithTag("home-shortcut-picker").assertIsDisplayed()
     }
 
     @Test
@@ -337,6 +376,61 @@ class HomeShortcutGridTest {
         compose.onNodeWithText("Add Slot (Right)").assertIsEnabled().performClick()
         compose.onNodeWithTag("home-shortcut-grid-scroll").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("home-shortcut-4").assertIsDisplayed()
+    }
+
+    @Test
+    fun existingThreeRowLayoutUsesEqualRowHeights() {
+        val prefs = HomeShortcutPreferences(
+            ApplicationProvider.getApplicationContext<Context>()
+                .getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE),
+        )
+        prefs.addSlot(0, SlotDirection.BELOW, true)
+        prefs.addSlot(0, SlotDirection.BELOW, true)
+        compose.setContent {
+            WearTAKCIVTheme {
+                Box(Modifier.requiredSize(192.dp)) {
+                    HomeShortcutGrid(emptyList(), {}, "Connected", "Heart rate: 70", {}, false, false, false)
+                }
+            }
+        }
+
+        val heights = (0..2).map {
+            compose.onNodeWithTag("home-shortcut-$it").fetchSemanticsNode().boundsInRoot.height
+        }
+        assertTrue("Three rows should have equal heights: $heights",
+            heights.maxOrNull()!! - heights.minOrNull()!! <= 2f)
+    }
+
+    @Test
+    fun gridIconsScaleToFillSmallTiles() {
+        val prefs = HomeShortcutPreferences(
+            ApplicationProvider.getApplicationContext<Context>()
+                .getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE),
+        )
+        prefs.save(0, HomeShortcut.CHAT)
+        prefs.addSlot(0, SlotDirection.RIGHT, true)
+        prefs.addSlot(1, SlotDirection.RIGHT, true)
+        compose.setContent {
+            WearTAKCIVTheme {
+                Box(Modifier.requiredSize(192.dp)) {
+                    HomeShortcutGrid(
+                        emptyList(), {}, "Connected", "Heart rate: 70", {}, false, false, false,
+                        devStatusBar = { Text("Status") },
+                    )
+                }
+            }
+        }
+
+        val tile = compose.onNodeWithTag("home-shortcut-0").fetchSemanticsNode().boundsInRoot
+        val icon = compose.onNodeWithTag("home-shortcut-icon-chat", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val emptyTile = compose.onNodeWithTag("home-shortcut-1").fetchSemanticsNode().boundsInRoot
+        val addIcon = compose.onNodeWithTag("home-shortcut-add-icon-1", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(icon.width >= minOf(tile.width, tile.height) * 0.5f)
+        assertTrue(icon.width < minOf(tile.width, tile.height))
+        assertTrue(addIcon.width >= minOf(emptyTile.width, emptyTile.height) * 0.5f)
+        assertTrue(addIcon.width < minOf(emptyTile.width, emptyTile.height))
     }
 
     @Test
