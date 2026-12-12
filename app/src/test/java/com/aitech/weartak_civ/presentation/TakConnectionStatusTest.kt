@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34], qualifiers = "w192dp-h192dp-round")
@@ -29,6 +30,18 @@ class TakConnectionStatusTest {
     private val connected = TAKConnectService.TAK_SERVER_CONNECTED_STRING
     private val connecting = TAKConnectService.TAK_SERVER_CONNECTING_STRING
     private val failed = TAKConnectService.TAK_SERVER_CONNECTION_FAILED_STRING
+
+    @Test fun serverSummaryCountsAllStatesAndMasterDisablement() {
+        val context = RuntimeEnvironment.getApplication()
+        fun summary(master: Boolean, vararg servers: Pair<Boolean, String>, waiting: Boolean = false) =
+            takServerCountSummary(context, takServerCounts(master, servers.toList(), waiting))
+        assertEquals("No server configured", summary(true))
+        assertEquals("1 Connected, 1 Disabled, 1 Disconnected",
+            summary(true, true to connected, false to connected, true to disconnected))
+        assertEquals("3 Disabled", summary(false, true to connected, false to connected, true to disconnected))
+        assertEquals("1 Connecting, 1 Connection Failed, 1 Off-Wrist",
+            summary(true, true to connecting, true to failed, true to disconnected, waiting = true))
+    }
 
     @Test fun onlyEnabledDisconnectedServersInBatchingGapShowOffWrist() {
         assertEquals(R.string.physio_not_worn, takServerStatusLabel(true, disconnected, true))

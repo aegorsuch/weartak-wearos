@@ -1,3 +1,4 @@
 <resources>
     <string name="reporting_interval_invalid">1부터 %1$d까지의 정수를 입력하세요.</string>
+    <string name="duration_invalid">%1$s에서 %2$s 사이의 시간을 %3$s 단위로 입력하세요.</string>
 </resources>

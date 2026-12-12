@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">التسجيل</string>
+    <string name="logging_update_failed">تعذر تحديث التسجيل. تحقق من مساحة التخزين وحاول مجددًا.</string>
+    <string name="logging_send">إرسال السجلات</string>
+    <string name="logging_clear">مسح السجلات</string>
+</resources>

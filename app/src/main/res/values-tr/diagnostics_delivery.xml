@@ -1,0 +1,12 @@
+<resources>
+    <string name="diagnostics_delivery_no_local_recipient">Yerel Wi-Fi ağında kullanılabilir kişi yok.</string>
+    <string name="diagnostics_delivery_select">Günlükleri gönder</string>
+    <string name="diagnostics_delivery_no_recipient">Bu sunucuda kullanılabilir kişi yok.</string>
+    <string name="diagnostics_delivery_uploading">Günlükler yükleniyor…</string>
+    <string name="diagnostics_delivery_waiting">Teklif gönderildi. Alıcı bekleniyor…</string>
+    <string name="diagnostics_delivery_received">Alıcı günlükleri aldığını bildirdi.</string>
+    <string name="diagnostics_delivery_rejected">Alıcı günlükleri alamadı.</string>
+    <string name="diagnostics_delivery_unconfirmed">Alındı yanıtı yok. Teslimat doğrulanmadı.</string>
+    <string name="diagnostics_delivery_failed">Gönderilemedi. Bağlantıyı kontrol edip tekrar deneyin.</string>
+    <string name="diagnostics_delivery_privacy">Günlükler hassas konum geçmişi içerebilir. Yerel aktarım şifrelenmemiş Wi-Fi kullanır. Sunucuya yüklenen dosyalara başkaları erişebilir.</string>
+</resources>

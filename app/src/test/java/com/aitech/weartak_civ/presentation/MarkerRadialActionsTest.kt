@@ -19,8 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +41,7 @@ class MarkerRadialActionsTest {
     @Test fun backAndDeleteWorkAndSwitchRemainsDisabled() {
         var opened = 0
         var backed = 0
-        compose.setContent { WearTAKCIVTheme { MarkerRadialActions({ opened++ }, { backed++ }) } }
+        compose.setContent { WearTAKCIVTheme { MarkerRadialActions({ opened++ }, { backed++ }, true) } }
         val back = compose.onNodeWithContentDescription("Back").assertIsEnabled()
         val delete = compose.onNodeWithContentDescription("Delete").assertIsEnabled()
         compose.onNodeWithContentDescription("Switch").assertIsNotEnabled()
@@ -53,8 +56,8 @@ class MarkerRadialActionsTest {
         compose.setContent {
             nav = rememberNavController()
             NavHost(nav, startDestination = "root") {
-                composable("root") { MarkerRadialActions({}, { exitMarkerRadial(nav) { exits++ } }) }
-                composable("other") { MarkerRadialActions({}, { exitMarkerRadial(nav) { exits++ } }) }
+                composable("root") { MarkerRadialActions({}, { exitMarkerRadial(nav) { exits++ } }, true) }
+                composable("other") { MarkerRadialActions({}, { exitMarkerRadial(nav) { exits++ } }, true) }
             }
         }
         compose.onNodeWithContentDescription("Back").performSemanticsAction(SemanticsActions.OnClick)
@@ -71,7 +74,7 @@ class MarkerRadialActionsTest {
     }
 
     @Test fun accessibilityTargetsHaveDistinctBounds() {
-        compose.setContent { WearTAKCIVTheme { MarkerRadialActions({}, {}) } }
+        compose.setContent { WearTAKCIVTheme { MarkerRadialActions({}, {}, true) } }
         val back = compose.onNodeWithContentDescription("Back").getUnclippedBoundsInRoot()
         val delete = compose.onNodeWithContentDescription("Delete").getUnclippedBoundsInRoot()
         val switch = compose.onNodeWithContentDescription("Switch").getUnclippedBoundsInRoot()
@@ -84,7 +87,7 @@ class MarkerRadialActionsTest {
     @Test fun touchTargetsSelectTheCorrectThird() {
         var backs = 0
         var deletes = 0
-        compose.setContent { WearTAKCIVTheme { MarkerRadialActions({ deletes++ }, { backs++ }) } }
+        compose.setContent { WearTAKCIVTheme { MarkerRadialActions({ deletes++ }, { backs++ }, true) } }
         compose.onNodeWithContentDescription("Back").performTouchInput {
             click(Offset(center.x, center.y - height * 0.25f))
         }
@@ -95,6 +98,32 @@ class MarkerRadialActionsTest {
             click(Offset(center.x + width * 0.22f, center.y + height * 0.125f))
         }
         compose.runOnIdle { assertEquals(1, backs); assertEquals(1, deletes) }
+    }
+
+    @Test fun deleteTracksDroppedMarkerAvailability() {
+        val hasMarkers = mutableStateOf(false)
+        var deletes = 0
+        compose.setContent {
+            WearTAKCIVTheme { MarkerRadialActions({ deletes++ }, {}, hasMarkers.value) }
+        }
+        val delete = compose.onNodeWithContentDescription("Delete").assertIsNotEnabled()
+        delete.performTouchInput {
+            click(Offset(center.x - width * 0.22f, center.y + height * 0.125f))
+        }
+        compose.runOnIdle { assertEquals(0, deletes); hasMarkers.value = true }
+        delete.assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        compose.runOnIdle { assertEquals(1, deletes); hasMarkers.value = false }
+        delete.assertIsNotEnabled()
+    }
+
+    @Test fun clearedMarkersDoNotEnableDelete() {
+        val cleared = DataRepository.DroppedMarker(
+            DataRepository.MarkerCotType.CLEAR, "uid", DataRepository.MarkerType.FRIENDLY,
+            "", "", 0L, null, false, false,
+        )
+        assertFalse(hasActiveDroppedMarkers(emptyList()))
+        assertFalse(hasActiveDroppedMarkers(listOf(cleared)))
+        assertTrue(hasActiveDroppedMarkers(listOf(cleared, cleared.copy(cotType = DataRepository.MarkerCotType.DROP))))
     }
 
     @Test fun outerMarkerArcRemainsTouchable() {
@@ -109,6 +138,7 @@ class MarkerRadialActionsTest {
                 onClickLeftButton = {},
                 onClickTopButton = {},
                 longPressBoolean = true,
+                hasDroppedMarkers = false,
                 navController = nav,
             )
         }

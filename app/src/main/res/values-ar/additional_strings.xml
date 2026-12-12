@@ -15,7 +15,7 @@
     <string name="chat_select_map">اختيار مستخدم من الخريطة</string>
     <string name="chat_no_users">لا يوجد مستخدمون متصلون</string>
     <string name="companion_bloodhound_sync_failed">تعذرت مزامنة تتبع Bloodhound مع الهاتف. تحقق من اتصال التطبيق المصاحب.</string>
-    <string name="debug_stay_awake">إبقاء الشاشة قيد التشغيل</string>
+    <string name="debug_stay_awake">إبقاء Wi-Fi نشطًا</string>
     <string name="debug_stay_awake_warning">استهلاك إضافي للبطارية. قد ترتفع حرارة الساعة.</string>
     <string name="debug_stay_awake_active">يبقى الإعداد مفعلاً حتى توقفه. يُستأنف بعد التحديث وإعادة التشغيل عندما يسمح Android.</string>
     <string name="debug_stay_awake_channel">إبقاء الشاشة قيد التشغيل للتصحيح</string>

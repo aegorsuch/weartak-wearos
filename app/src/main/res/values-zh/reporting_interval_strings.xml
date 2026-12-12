@@ -1,3 +1,4 @@
 <resources>
     <string name="reporting_interval_invalid">请输入 1 到 %1$d 之间的整数。</string>
+    <string name="duration_invalid">请输入 %1$s 到 %2$s 之间的时长，以 %3$s 为增量。</string>
 </resources>

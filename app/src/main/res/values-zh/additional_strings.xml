@@ -15,7 +15,7 @@
     <string name="chat_select_map">从地图中选择用户</string>
     <string name="chat_no_users">没有已连接的用户</string>
     <string name="companion_bloodhound_sync_failed">无法将 Bloodhound 跟踪信息与手机同步。请检查配套应用的连接。</string>
-    <string name="debug_stay_awake">保持屏幕常亮</string>
+    <string name="debug_stay_awake">保持 Wi-Fi 活动</string>
     <string name="debug_stay_awake_warning">会增加电池消耗，手表可能发热。</string>
     <string name="debug_stay_awake_active">设置保持启用，直到您手动关闭。Android 允许时，更新和重启后会恢复。</string>
     <string name="debug_stay_awake_channel">调试：保持屏幕常亮</string>

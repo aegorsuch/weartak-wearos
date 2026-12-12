@@ -370,7 +370,7 @@
     <string name="app_diagnostics_logs">Journaux</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Démarrer Bloodhound</string>
-    <string name="debug_while_charging">Pendant la charge</string>
+    <string name="debug_while_charging">Débogage en charge</string>
     <string name="debug_while_charging_description">Maintien éveillé et débogage sans fil</string>
     <string name="debug_while_charging_needs_grant">Le débogage sans fil nécessite une autorisation adb</string>
     <string name="debug_wireless_grant">Configuration unique depuis un ordinateur de confiance :\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nRouvrez ensuite cet écran. Le micrologiciel peut encore bloquer le débogage sans fil.</string>

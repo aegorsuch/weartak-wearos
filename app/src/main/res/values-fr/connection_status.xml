@@ -1,5 +1,5 @@
 <resources>
-    <string name="connection_status_priority">Liste des préférences réseau</string>
+    <string name="connection_status_priority">Priorité des icônes réseau</string>
     <string name="connection_status_priority_help">La première entrée active détermine l’icône d’accueil. Les entrées connectées et en cours de connexion peuvent être déplacées séparément. Sans connexion active, l’état déconnecté est affiché.</string>
     <string name="connection_status_priority_position">%1$d. %2$s</string>
     <string name="connection_status_priority_connected">%1$s connecté</string>

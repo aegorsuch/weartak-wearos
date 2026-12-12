@@ -178,8 +178,8 @@ object NetworkUtils {
             send(cotXml, allowCompanionHandoffExpiry = false, eligible = eligible)
 
         @Synchronized
-        fun sendFinalExpiredSelfPli(cotXml: String): Boolean =
-            send(cotXml, allowCompanionHandoffExpiry = true)
+        fun sendFinalExpiredSelfPli(cotXml: String, eligible: () -> Boolean = { true }): Boolean =
+            send(cotXml, allowCompanionHandoffExpiry = true, eligible = eligible)
 
         private fun send(cotXml: String, allowCompanionHandoffExpiry: Boolean,
             eligible: () -> Boolean = { true }): Boolean {

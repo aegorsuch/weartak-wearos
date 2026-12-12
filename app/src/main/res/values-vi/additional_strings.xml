@@ -15,7 +15,7 @@
     <string name="chat_select_map">Chọn người dùng từ bản đồ</string>
     <string name="chat_no_users">Không có người dùng nào được kết nối</string>
     <string name="companion_bloodhound_sync_failed">Không thể đồng bộ theo dõi Bloodhound với điện thoại. Hãy kiểm tra kết nối ứng dụng đồng hành.</string>
-    <string name="debug_stay_awake">Giữ màn hình luôn bật</string>
+    <string name="debug_stay_awake">Giữ Wi-Fi hoạt động</string>
     <string name="debug_stay_awake_warning">Tốn thêm pin. Đồng hồ có thể nóng lên.</string>
     <string name="debug_stay_awake_active">Giữ cài đặt cho đến khi bạn tắt. Khôi phục sau cập nhật và khởi động lại khi Android cho phép.</string>
     <string name="debug_stay_awake_channel">Gỡ lỗi: giữ màn hình luôn bật</string>

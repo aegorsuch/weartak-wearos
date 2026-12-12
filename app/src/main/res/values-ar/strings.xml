@@ -370,7 +370,7 @@
     <string name="app_diagnostics_logs">السجلات</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">بدء Bloodhound</string>
-    <string name="debug_while_charging">أثناء الشحن</string>
+    <string name="debug_while_charging">تصحيح أثناء الشحن</string>
     <string name="debug_while_charging_description">إبقاء الساعة مستيقظة وتصحيح الأخطاء لاسلكيًا</string>
     <string name="debug_while_charging_needs_grant">يتطلب تصحيح الأخطاء لاسلكيًا منح إذن عبر adb</string>
     <string name="debug_wireless_grant">إعداد لمرة واحدة من كمبيوتر موثوق:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nثم أعد فتح هذه الشاشة. قد تظل البرامج الثابتة تمنع تصحيح الأخطاء لاسلكيًا.</string>

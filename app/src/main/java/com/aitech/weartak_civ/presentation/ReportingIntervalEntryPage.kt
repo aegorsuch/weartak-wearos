@@ -43,15 +43,22 @@ internal enum class ReportingIntervalUnit(val seconds: Int, val measureUnit: Mea
     HOURS(3600, MeasureUnit.HOUR),
 }
 
-internal fun reportingIntervalSeconds(value: String, unit: ReportingIntervalUnit): Int? {
+internal fun reportingIntervalSeconds(
+    value: String,
+    unit: ReportingIntervalUnit,
+    minimum: Int = 1,
+    maximum: Int = 1_000_000,
+    step: Int = 1,
+): Int? {
     if (value.isEmpty() || value.any { it !in '0'..'9' }) return null
     val amount = value.toLongOrNull() ?: return null
-    if (amount < 1 || amount > 1_000_000L / unit.seconds) return null
-    return (amount * unit.seconds).toInt()
+    if (amount > maximum.toLong() / unit.seconds) return null
+    val seconds = (amount * unit.seconds).toInt()
+    return seconds.takeIf { it >= minimum && it % step == 0 }
 }
 
 internal fun reportingIntervalValueInUnit(value: String, from: ReportingIntervalUnit, to: ReportingIntervalUnit): String {
-    val seconds = reportingIntervalSeconds(value, from) ?: return ""
+    val seconds = reportingIntervalSeconds(value, from, minimum = 0, maximum = Int.MAX_VALUE) ?: return ""
     return if (seconds % to.seconds == 0) (seconds / to.seconds).toString() else ""
 }
 
@@ -60,30 +67,44 @@ internal fun ReportingIntervalEntryPage(
     navController: NavController,
     item: Int,
     label: String,
+    minimumSeconds: Int = 1,
+    maximumSeconds: Int = 1_000_000,
+    stepSeconds: Int = 1,
+    storedUnitSeconds: Int = 1,
     confirmFunction: (Int) -> Unit,
 ) {
+    val itemSeconds = (item.toLong() * storedUnitSeconds).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
     val initialUnit = when {
-        item > 0 && item % 3600 == 0 -> ReportingIntervalUnit.HOURS
-        item > 0 && item % 60 == 0 -> ReportingIntervalUnit.MINUTES
+        itemSeconds > 0 && itemSeconds % 3600 == 0 -> ReportingIntervalUnit.HOURS
+        itemSeconds > 0 && itemSeconds % 60 == 0 -> ReportingIntervalUnit.MINUTES
         else -> ReportingIntervalUnit.SECONDS
     }
     var unit by rememberSaveable { mutableStateOf(initialUnit) }
-    var value by rememberSaveable { mutableStateOf((item / initialUnit.seconds).toString()) }
+    var value by rememberSaveable { mutableStateOf((itemSeconds / initialUnit.seconds).toString()) }
     val context = LocalContext.current
     val formatter = MeasureFormat.getInstance(LocalConfiguration.current.locales[0], MeasureFormat.FormatWidth.WIDE)
     val units = ReportingIntervalUnit.entries
     val labels = units.map { requireNotNull(formatter.getUnitDisplayName(it.measureUnit)) }
-    val invalidMessage = stringResource(R.string.reporting_interval_invalid, 1_000_000 / unit.seconds)
+    val invalidMessage = if (stepSeconds == 1 && minimumSeconds == 1) {
+        stringResource(R.string.reporting_interval_invalid, maximumSeconds / unit.seconds)
+    } else {
+        stringResource(
+            R.string.duration_invalid,
+            formatReportingInterval(minimumSeconds, LocalConfiguration.current.locales[0]),
+            formatReportingInterval(maximumSeconds, LocalConfiguration.current.locales[0]),
+            formatReportingInterval(stepSeconds, LocalConfiguration.current.locales[0]),
+        )
+    }
 
     WearTAKPageWithConfirmCancel(
         title = label,
         navController = navController,
         onClickConfirm = {
-            val seconds = reportingIntervalSeconds(value, unit)
+            val seconds = reportingIntervalSeconds(value, unit, minimumSeconds, maximumSeconds, stepSeconds)
             if (seconds == null) {
                 Toast.makeText(context, invalidMessage, Toast.LENGTH_LONG).show()
             } else {
-                confirmFunction(seconds)
+                confirmFunction(seconds / storedUnitSeconds)
                 navController.popBackStack()
             }
         },

@@ -201,6 +201,7 @@ fun RadialSelectionScreen(
     onClickLeftButton: () -> Unit,
     onClickTopButton: () -> Unit,
     longPressBoolean: Boolean,
+    hasDroppedMarkers: Boolean,
     navController: NavController
 ) {
     WearTAKCIVTheme {
@@ -244,6 +245,7 @@ fun RadialSelectionScreen(
             )
             if (longPressBoolean) {
                 MarkerRadialActions(
+                    hasDroppedMarkers = hasDroppedMarkers,
                     onDelete = {
                         navController.navigate("long_press_marker_screen") { launchSingleTop = true }
                     },
@@ -274,7 +276,7 @@ fun RadialSelectionScreen(
     }
 }
 @Composable
-internal fun MarkerRadialActions(onDelete: () -> Unit, onBack: () -> Unit) {
+internal fun MarkerRadialActions(onDelete: () -> Unit, onBack: () -> Unit, hasDroppedMarkers: Boolean) {
     val backLabel = stringResource(R.string.route_back)
     val deleteLabel = stringResource(R.string.delete)
     val switchLabel = stringResource(R.string.marker_switch)
@@ -282,14 +284,17 @@ internal fun MarkerRadialActions(onDelete: () -> Unit, onBack: () -> Unit) {
         MarkerRadialSector(210f, Icons.AutoMirrored.Filled.KeyboardArrowLeft,
             0.dp, (-24).dp, onClick = onBack)
         MarkerRadialSector(90f, Icons.Outlined.Delete,
-            (-21).dp, 12.dp, onClick = onDelete)
+            (-21).dp, 12.dp, enabled = hasDroppedMarkers, onClick = onDelete)
         MarkerRadialSector(330f, Icons.Default.Refresh,
             21.dp, 12.dp, enabled = false, onClick = {})
         MarkerRadialSemanticTarget(backLabel, onBack, Modifier.align(Alignment.TopCenter))
-        MarkerRadialSemanticTarget(deleteLabel, onDelete, Modifier.align(Alignment.BottomStart))
+        MarkerRadialSemanticTarget(deleteLabel, if (hasDroppedMarkers) onDelete else null, Modifier.align(Alignment.BottomStart))
         MarkerRadialSemanticTarget(switchLabel, null, Modifier.align(Alignment.BottomEnd))
     }
 }
+
+internal fun hasActiveDroppedMarkers(markers: List<DataRepository.DroppedMarker>): Boolean =
+    markers.any { it.cotType != MarkerCotType.CLEAR }
 
 @Composable
 private fun MarkerRadialSemanticTarget(label: String, action: (() -> Unit)?, modifier: Modifier) {
@@ -1613,6 +1618,7 @@ fun NewMarkerCivApp(exitActivity: () -> Unit, context: Context, viewModel: Marke
                     Log.i(TAG, "Marker Button Clicked! Sending Marker Drop request for $markerType ...")
                 },
                 longPressBoolean = true,
+                hasDroppedMarkers = hasActiveDroppedMarkers(droppedMarkerListSetting),
                 navController = navController
             )
 //            MarkerSelectionScreen(exitActivity = {exitActivity()}, shouldShowConfirm, navController)
@@ -2067,6 +2073,7 @@ fun NewMarkerCivApp(exitActivity: () -> Unit, context: Context, viewModel: Marke
                     changeType(MarkerType.HOSTILE)
                 },
                 longPressBoolean = false,
+                hasDroppedMarkers = false,
                 navController = navController
             )
 

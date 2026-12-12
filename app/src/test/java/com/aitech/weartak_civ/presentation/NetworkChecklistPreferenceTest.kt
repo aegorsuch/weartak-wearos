@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.datastore.preferences.core.edit
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.service.AppDiagnostics
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -49,9 +50,10 @@ class NetworkChecklistPreferenceTest {
         compose.setContent {
             DebugInformationPage(
                 DebugDisplayInfo("test", 1, "debug", "test", "test", "WIFI", "test", "N/A", 8000),
-                {}, {}, {}, onShowConnectionPriority = { opens++ })
+                {}, {}, onShowConnectionPriority = { opens++ })
         }
         val priorityTitle = app.getString(R.string.connection_status_priority)
+        assertEquals("Network Icon Priority", priorityTitle)
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(priorityTitle))
         compose.onNodeWithText("Network Preferences Checklist").assertDoesNotExist()
         compose.onNodeWithText(priorityTitle).performClick()
@@ -61,12 +63,75 @@ class NetworkChecklistPreferenceTest {
     @Test fun developerOptionsOffersDirectLogExport() {
         var exports = 0
         compose.setContent {
-            DebugInformationPage(
+            AdvancedDeveloperInformationPage(
                 DebugDisplayInfo("test", 1, "debug", "test", "test", "WIFI", "test", "N/A", 8000),
                 {}, {}, {}, onExportLogs = { exports++ })
         }
+
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Export logs"))
         compose.onNodeWithText("Export logs").performClick()
         compose.runOnIdle { assertEquals(1, exports) }
+    }
+
+    @Test fun loggingPageOffersSendAndPreservesAdvancedDiagnostics() {
+        var sends = 0
+        var advanced = 0
+        compose.setContent {
+            AppDiagnosticsPage(
+                diagnostics = AppDiagnostics(app),
+                exporting = false,
+                onSendLogs = { sends++ },
+                onAdvanced = { advanced++ },
+                showAdvanced = true,
+                onBack = {}
+            )
+        }
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("Clear Logs"))
+        compose.onNodeWithText("Clear Logs").assertExists()
+        list.performScrollToNode(hasText("Send Logs"))
+        compose.onNodeWithText("Send Logs").performClick()
+        list.performScrollToNode(hasText(app.getString(R.string.developer_section_diagnostics)))
+        compose.onNodeWithText(app.getString(R.string.developer_section_diagnostics)).performClick()
+        compose.runOnIdle {
+            assertEquals(1, sends)
+            assertEquals(1, advanced)
+        }
+    }
+
+    @Test fun reportingLoggingDoesNotExposeDeveloperActions() {
+        compose.setContent {
+            AppDiagnosticsPage(
+                diagnostics = AppDiagnostics(app),
+                exporting = false,
+                onSendLogs = {},
+                onAdvanced = {},
+                showAdvanced = false,
+                onBack = {}
+            )
+        }
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("Send Logs"))
+        compose.onNodeWithText("Send Logs").assertExists()
+        assertThrows(AssertionError::class.java) {
+            list.performScrollToNode(hasText(app.getString(R.string.developer_section_diagnostics)))
+        }
+    }
+
+    @Test fun developerInformationOmitsDuplicateVersionRows() {
+        compose.setContent {
+            DebugInformationPage(
+                DebugDisplayInfo("distinct-version", 987654, "debug", "branch", "commit", "WIFI", "ip", "ssid", 8000),
+                {}, {})
+        }
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText(app.getString(R.string.debug_build)))
+        compose.onNodeWithText("debug").assertExists()
+        assertThrows(AssertionError::class.java) {
+            list.performScrollToNode(hasText("distinct-version"))
+        }
+        assertThrows(AssertionError::class.java) {
+            list.performScrollToNode(hasText("987654"))
+        }
     }
 }

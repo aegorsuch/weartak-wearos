@@ -17,15 +17,15 @@ import org.robolectric.annotation.Config
 class LocalizedLintResourcesTest {
     @Test fun allSupportedLocalesResolveTheirNewTranslations() {
         val labels = mapOf(
-            "ar" to "أثناء الشحن",
-            "de" to "Beim Laden",
-            "es" to "Durante la carga",
-            "fr" to "Pendant la charge",
-            "ja" to "充電中",
-            "ko" to "충전 중",
-            "tr" to "Şarj olurken",
-            "vi" to "Khi đang sạc",
-            "zh" to "充电时"
+            "ar" to "تصحيح أثناء الشحن",
+            "de" to "Lade-Debugging",
+            "es" to "Depuración de carga",
+            "fr" to "Débogage en charge",
+            "ja" to "充電デバッグ",
+            "ko" to "충전 디버그",
+            "tr" to "Şarj Hata Ayıklama",
+            "vi" to "Gỡ lỗi khi sạc",
+            "zh" to "充电调试"
         )
         val app = RuntimeEnvironment.getApplication()
         labels.forEach { (language, expected) ->

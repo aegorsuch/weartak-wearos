@@ -15,7 +15,7 @@
     <string name="chat_select_map">Seleccionar usuario del mapa</string>
     <string name="chat_no_users">No hay usuarios conectados</string>
     <string name="companion_bloodhound_sync_failed">No se pudo sincronizar el seguimiento de Bloodhound con el teléfono. Comprueba la conexión de la aplicación complementaria.</string>
-    <string name="debug_stay_awake">Mantener la pantalla activa</string>
+    <string name="debug_stay_awake">Mantener Wi-Fi activo</string>
     <string name="debug_stay_awake_warning">Aumenta el consumo de batería. El reloj puede calentarse.</string>
     <string name="debug_stay_awake_active">Activado hasta que lo desactives. Se reanuda tras actualizaciones y reinicios si Android lo permite.</string>
     <string name="debug_stay_awake_channel">Depuración: mantener pantalla activa</string>

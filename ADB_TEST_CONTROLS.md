@@ -52,8 +52,10 @@ explicitly select `route=tak` or `route=multicast`.
 TAK uses configured server connections, not direct peer unicast. A route
 selects the test message's normal dispatch path; it does not suppress
 independent background traffic. Existing connection, license, companion handoff,
-and location policies still apply. PLI tests respect
-location permission and Companion handoff; they do not enable other endpoints.
+and location policies still apply. PLI tests respect location permission,
+Companion handoff, and the Disabled reporting strategy; they do not enable
+other endpoints. Disabled reporting does not suppress alerts or markers, which
+may include location information.
 Test chat is not queued for retry when its selected route is unavailable.
 For cancellation, use the alert creation request ID and the same route.
 Cancellation only applies to an active test alert in the running process and

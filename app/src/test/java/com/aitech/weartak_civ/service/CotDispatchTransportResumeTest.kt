@@ -34,6 +34,16 @@ class CotDispatchTransportResumeTest {
             val generation = MoppPluginAvailability.generation()
             val snapshot = mockk<DataRepository.PliSnapshot>()
             every { snapshot.moppGeneration } returns generation
+            every { snapshot.reportingGeneration } returns 0L
+            val repository = mockk<DataRepository>()
+            every { repository.selfPliReportingState } returns kotlinx.coroutines.flow.flowOf(
+                DataRepository.SelfPliReportingState(enabled = true, generation = 0L),
+            )
+            val service = CotDispatchService()
+            CotDispatchService::class.java.getDeclaredField("dataRepository").apply {
+                isAccessible = true
+                set(service, repository)
+            }
             val message = CotOutboundMessage("<event/>", CotMessageKind.PLI, CotCompanionPayload.Pli(snapshot))
             MoppPluginAvailability.release(lease)
             val method = CotDispatchService::class.java.getDeclaredMethod(
@@ -41,7 +51,7 @@ class CotDispatchTransportResumeTest {
                 kotlin.coroutines.Continuation::class.java,
             ).apply { isAccessible = true }
             val accepted = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Boolean> {
-                method.invoke(CotDispatchService(), message, null, it)
+                method.invoke(service, message, null, it)
             }
             assertFalse(accepted)
         } finally {

@@ -1,4 +1,6 @@
 <resources>
+    <string name="home_shortcut_indicators">Indicateurs système</string>
+    <string name="home_shortcut_battery_level">Batterie : %1$d%%</string>
     <string name="home_shortcuts">Raccourcis de l\'accueil</string>
     <string name="home_shortcut_slot">Bouton %1$d</string>
     <string name="home_shortcut_unassigned">Non attribué</string>

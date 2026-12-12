@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">Protokollierung</string>
+    <string name="logging_update_failed">Protokollierung konnte nicht geändert werden. Speicher prüfen und erneut versuchen.</string>
+    <string name="logging_send">Protokolle senden</string>
+    <string name="logging_clear">Protokolle löschen</string>
+</resources>

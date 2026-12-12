@@ -49,7 +49,7 @@ class ConnectionStatusPriorityUiTest {
                 }, onReset = { priority = defaultConnectionPriority }, onBack = {})
         }
         val layouts = mutableListOf<TextLayoutResult>()
-        val title = compose.onNodeWithText("Network Prefs List").fetchSemanticsNode()
+        val title = compose.onNodeWithText("Network Icon Priority").fetchSemanticsNode()
         assertTrue(title.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
         assertEquals(1, layouts.single().lineCount)
         assertFalse(layouts.single().hasVisualOverflow)

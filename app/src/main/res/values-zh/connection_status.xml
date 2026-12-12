@@ -1,5 +1,5 @@
 <resources>
-    <string name="connection_status_priority">网络偏好设置列表</string>
+    <string name="connection_status_priority">网络图标优先级</string>
     <string name="connection_status_priority_help">第一个活动条目提供主页图标。已连接和正在连接的条目可分别移动。没有活动连接时始终显示已断开。</string>
     <string name="connection_status_priority_position">%1$d. %2$s</string>
     <string name="connection_status_priority_connected">%1$s 已连接</string>

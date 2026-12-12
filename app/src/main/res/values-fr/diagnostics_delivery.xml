@@ -1,0 +1,12 @@
+<resources>
+    <string name="diagnostics_delivery_no_local_recipient">Aucun contact disponible sur le Wi-Fi local.</string>
+    <string name="diagnostics_delivery_select">Envoyer les journaux à</string>
+    <string name="diagnostics_delivery_no_recipient">Aucun contact disponible sur ce serveur.</string>
+    <string name="diagnostics_delivery_uploading">Téléversement des journaux…</string>
+    <string name="diagnostics_delivery_waiting">Offre envoyée. En attente du destinataire…</string>
+    <string name="diagnostics_delivery_received">Le destinataire indique avoir reçu les journaux.</string>
+    <string name="diagnostics_delivery_rejected">Le destinataire n’a pas pu recevoir les journaux.</string>
+    <string name="diagnostics_delivery_unconfirmed">Aucun accusé reçu. Livraison non confirmée.</string>
+    <string name="diagnostics_delivery_failed">Échec de l’envoi. Vérifiez la connexion et réessayez.</string>
+    <string name="diagnostics_delivery_privacy">Les journaux peuvent contenir un historique de localisation sensible. Le transfert local utilise un réseau Wi-Fi non chiffré. Les fichiers envoyés au serveur peuvent être accessibles à d’autres personnes.</string>
+</resources>

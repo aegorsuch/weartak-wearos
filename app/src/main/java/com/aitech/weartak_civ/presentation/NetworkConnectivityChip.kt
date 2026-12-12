@@ -56,18 +56,20 @@ import androidx.navigation.NavController
 internal fun MulticastNetworkPreference(
     enabled: Boolean,
     phoneManagedSettings: Boolean,
+    networkPreferencesLocked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
     navController: NavController,
     showPhoneManagedNotice: () -> Unit
 ) {
     val title = stringResource(R.string.tak_sa_multicast)
-    if (phoneManagedSettings) {
-        WearTAKLockedTitleChip(title, stringResource(R.string.network_control_bonded), showPhoneManagedNotice)
-    } else {
-        WearTAKTitleChipWithState(
-            route = "tak_sa_multicast", title = title, state = enabled, navController = navController,
-            formatState = { stringResource(if (enabled) R.string.enabled else R.string.disabled) }
-        )
-    }
+    NetworkConnectivityChip(
+        row = NetworkConnectivityRow("multicast", title, "", enabled, onCheckedChange),
+        networkPreferencesLocked = networkPreferencesLocked,
+        phoneManagedSettings = phoneManagedSettings,
+        navigate = { navController.navigate(it) },
+        showPhoneManagedNotice = showPhoneManagedNotice,
+        showNetworkLockedNotice = {},
+    )
 }
 
 @Composable
@@ -148,7 +150,7 @@ internal fun NetworkConnectivityChip(
                 .testTag("network_${row.key}_settings")
                 .clickable(role = Role.Button, onClickLabel = openSettings) {
                     when {
-                        row.key == "tak" && phoneManagedSettings -> showPhoneManagedNotice()
+                        row.key in setOf("tak", "multicast") && phoneManagedSettings -> showPhoneManagedNotice()
                         row.key == "tak" && networkPreferencesLocked -> showNetworkLockedNotice()
                         else -> navigate(route)
                     }
@@ -182,6 +184,8 @@ internal fun NetworkConnectivityChip(
                 } else {
                     Text(row.title, modifier = titleModifier, style = MaterialTheme.typography.button,
                         color = colors.contentColor(enabled = true).value,
+                        fontSize = if (row.key == "multicast" && LocalDensity.current.fontScale < 1.3f) 10.sp
+                            else TextUnit.Unspecified,
                         maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 if (subtitle.isNotEmpty()) {

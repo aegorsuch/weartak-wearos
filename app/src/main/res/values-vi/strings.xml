@@ -370,7 +370,7 @@
     <string name="app_diagnostics_logs">Nhật ký</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Bắt đầu Bloodhound</string>
-    <string name="debug_while_charging">Khi đang sạc</string>
+    <string name="debug_while_charging">Gỡ lỗi khi sạc</string>
     <string name="debug_while_charging_description">Giữ thức và gỡ lỗi không dây</string>
     <string name="debug_while_charging_needs_grant">Gỡ lỗi không dây cần cấp quyền qua adb</string>
     <string name="debug_wireless_grant">Thiết lập một lần từ máy tính đáng tin cậy:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nSau đó mở lại màn hình này. Phần sụn vẫn có thể chặn gỡ lỗi không dây.</string>

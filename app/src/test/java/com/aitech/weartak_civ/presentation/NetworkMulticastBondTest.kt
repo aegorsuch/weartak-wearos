@@ -102,21 +102,23 @@ class NetworkMulticastBondTest {
         val navigation = mockk<NavController>(relaxed = true)
         compose.setContent {
             WearTAKCIVTheme {
-                MulticastNetworkPreference(enabled, bonded, navigation) { notices++ }
+                MulticastNetworkPreference(enabled, bonded, false, { enabled = it }, navigation) { notices++ }
             }
         }
         compose.onNodeWithText("Bonded").assertIsDisplayed()
-        compose.onNodeWithText("TAK SA Multicast").performClick()
+        compose.onNodeWithTag("network_multicast_settings").performClick()
+        compose.onNodeWithTag("network_multicast_toggle").assertIsNotEnabled().assertIsOn()
         assertEquals(1, notices)
         verify(exactly = 0) { navigation.navigate(any<String>()) }
         compose.runOnIdle { bonded = false }
         compose.onNodeWithText("Bonded").assertDoesNotExist()
-        compose.onNodeWithText("Enabled").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("network_multicast_settings").performClick()
         verify(exactly = 1) { navigation.navigate("tak_sa_multicast") }
-        compose.runOnIdle { enabled = false; bonded = true }
+        compose.onNodeWithTag("network_multicast_toggle").assertIsEnabled().performClick().assertIsOff()
+        compose.runOnIdle { bonded = true }
         compose.onNodeWithText("Bonded").assertIsDisplayed()
         compose.runOnIdle { bonded = false }
-        compose.onNodeWithText("Disabled").assertIsDisplayed()
+        compose.onNodeWithTag("network_multicast_toggle").assertIsOff()
     }
 
     @Test fun detailTogglePreservesStateWhileBondedAndPolicyLockAloneDoesNotSayBonded() {
@@ -156,7 +158,7 @@ class NetworkMulticastBondTest {
                 Box(Modifier.requiredSize(size.dp).padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center) {
                     if (detail) MulticastNetworkToggle(true, true, false) {}
-                    else MulticastNetworkPreference(true, true, navigation) {}
+                    else MulticastNetworkPreference(true, true, false, {}, navigation) {}
                 }
             }
         }

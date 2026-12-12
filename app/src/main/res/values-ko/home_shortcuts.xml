@@ -1,4 +1,6 @@
 <resources>
+    <string name="home_shortcut_indicators">시스템 표시</string>
+    <string name="home_shortcut_battery_level">배터리: %1$d%%</string>
     <string name="home_shortcuts">홈 바로가기</string>
     <string name="home_shortcut_slot">버튼 %1$d</string>
     <string name="home_shortcut_unassigned">할당되지 않음</string>

@@ -1,3 +1,4 @@
 <resources>
     <string name="reporting_interval_invalid">Saisissez un entier entre 1 et %1$d.</string>
+    <string name="duration_invalid">Saisissez une durée entre %1$s et %2$s par incréments de %3$s.</string>
 </resources>

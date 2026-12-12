@@ -735,6 +735,21 @@ class WearTAKSettingsViewModel : ViewModel() {
             initialValue = false
         )
 
+    val savedSelfPliReportingEnabled: StateFlow<Boolean> =
+        dataRepository.getSelfPliReportingEnabled.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = true
+        )
+
+    fun storeReportingStrategy(dynamic: Boolean?) {
+        if (isPhoneManagedSettingsActive()) return
+        viewModelScope.launch {
+            dataRepository.storeReportingStrategy(dynamic)
+            if (dynamic != null) enableDynamicReportingStrategy = dynamic
+        }
+    }
+
     fun storeEnableDynamicReporting(enableDynamicRS: Boolean) {
         if (isPhoneManagedSettingsActive()) return
         viewModelScope.launch {

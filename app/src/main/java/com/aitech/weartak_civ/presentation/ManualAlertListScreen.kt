@@ -188,7 +188,7 @@ fun ManualAlertListScreen(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.settings),
-                                    contentDescription = stringResource(R.string.alerting_preferences),
+                                    contentDescription = stringResource(R.string.main_alerting_prefs),
                                     modifier = Modifier.size(24.dp),
                                     tint = Color.White,
                                 )

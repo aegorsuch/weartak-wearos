@@ -9,6 +9,8 @@
     <string name="home_shortcut_not_enough_width">Not enough width</string>
     <string name="home_shortcut_remove_slot">Remove Slot</string>
     <string name="home_shortcut_status">Status and warnings</string>
+    <string name="home_shortcut_indicators">System indicators</string>
+    <string name="home_shortcut_battery_level">Battery: %1$d%%</string>
     <string name="home_shortcut_marker">Drop marker</string>
     <string name="home_shortcut_bloodhound" translatable="false">Bloodhound</string>
     <string name="home_shortcut_manual_alert">Manual Alert</string>

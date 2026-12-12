@@ -1,4 +1,6 @@
 <resources>
+    <string name="home_shortcut_indicators">Chỉ báo hệ thống</string>
+    <string name="home_shortcut_battery_level">Pin: %1$d%%</string>
     <string name="home_shortcuts">Lối tắt màn hình chính</string>
     <string name="home_shortcut_slot">Nút %1$d</string>
     <string name="home_shortcut_unassigned">Chưa gán</string>

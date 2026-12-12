@@ -47,6 +47,37 @@ data class TakDataPackageRequest(
         require(size in 1..MAX_DATA_PACKAGE_BYTES.toLong()) { "Invalid package size" }
     }
 
+    internal data class PackageAcknowledgement(val uid: String, val senderUid: String, val sha256: String, val success: Boolean) {
+        companion object {
+            fun parse(xml: String): PackageAcknowledgement {
+                require(xml.length <= MAX_MANIFEST_BYTES) { "Acknowledgement is too large" }
+                var event = false
+                var inDetail = false
+                var ack: PackageAcknowledgement? = null
+                readPackageXml(xml) { parser ->
+                    if (parser.eventType != XmlPullParser.START_TAG) return@readPackageXml
+                    if (parser.depth == 1) {
+                        event = parser.name == "event" && parser.getAttributeValue(null, "type") == "b-f-t-a"
+                    }
+                    if (parser.depth == 2) inDetail = parser.name == "detail"
+                    if (event && inDetail && parser.depth == 3 && parser.name == "ackresponse") {
+                        require(ack == null) { "Multiple acknowledgements" }
+                        val uid = parser.getAttributeValue(null, "uid").orEmpty()
+                        val sender = parser.getAttributeValue(null, "senderUid").orEmpty()
+                        val hash = parser.getAttributeValue(null, "sha256").orEmpty().lowercase()
+                        val result = parser.getAttributeValue(null, "success")
+                        require(uid.length in 1..256 && sender.length in 1..256 &&
+                            hash.matches(Regex("[a-f0-9]{64}")) && result in listOf("true", "false")) {
+                            "Invalid acknowledgement"
+                        }
+                        ack = PackageAcknowledgement(uid, sender, hash, result == "true")
+                    }
+                }
+                return requireNotNull(ack) { "Missing acknowledgement" }
+            }
+        }
+    }
+
     internal fun acknowledgement(deviceUid: String, nowMs: Long, success: Boolean): String? {
         val uid = ackUid ?: return null
         val recipient = requireNotNull(senderUid) { "Missing acknowledgement recipient" }
@@ -69,6 +100,38 @@ data class TakDataPackageRequest(
     }
 
     companion object {
+        internal fun buildDiagnosticsOffer(
+            recipientUid: String, senderUid: String, callsign: String, url: HttpUrl,
+            hash: String, size: Int, ackUid: String, nowMs: Long,
+        ): String {
+            require(recipientUid.isNotBlank() && recipientUid.length <= 256 && senderUid.isNotBlank() &&
+                senderUid.length <= 256 && callsign.length <= 256 && ackUid.length in 1..256)
+            require(listOf(recipientUid, senderUid, callsign, ackUid).all { value ->
+                value.none { it < ' ' && it != '\t' && it != '\n' && it != '\r' }
+            }) { "Invalid package identity" }
+            require(hash.matches(Regex("[a-f0-9]{64}")) && size in 1..MAX_DATA_PACKAGE_BYTES)
+            require((url.isHttps && url.encodedPath == "/Marti/sync/content" &&
+                url.queryParameterValues("hash") == listOf(hash)) ||
+                (url.scheme == "http" && url.encodedPath == "/getfile" &&
+                    url.queryParameterValues("file").singleOrNull()?.isNotBlank() == true))
+            val time = CotEventTimeFactory.at(nowMs, staleOffset = CotTimeOffset(seconds = 120))
+            val fileshare = CotXml.element("fileshare", listOf(
+                "filename" to "wear-tak-diagnostics.zip", "name" to "WearTAK diagnostics",
+                "senderUid" to CotXml.escape(senderUid), "senderCallsign" to CotXml.escape(callsign),
+                "senderUrl" to CotXml.escape(url.toString()), "sha256" to hash, "sizeInBytes" to size
+            ))
+            val ack = CotXml.element("ackrequest", listOf("uid" to CotXml.escape(ackUid),
+                "ackrequested" to "true", "tag" to "WearTAK diagnostics"))
+            val destination = CotXml.element("marti", content =
+                CotXml.element("dest", listOf("uid" to CotXml.escape(recipientUid))))
+            return CotXml.event(
+                listOf("version" to "2.0", "uid" to UUID.randomUUID().toString(), "type" to "b-f-t-r",
+                    "how" to "m-g", "time" to time.timeCot, "start" to time.startCot, "stale" to time.staleCot),
+                listOf("lat" to 0, "lon" to 0, "hae" to 0, "ce" to 9999999, "le" to 9999999),
+                fileshare + ack + destination
+            )
+        }
+
         internal fun localOfferSummary(xml: String, peerAddress: String?): String? {
             if (!xml.contains("b-f-t-r")) return null
             val prefix = "Local package offer peer=$peerAddress"
@@ -281,6 +344,20 @@ internal class TakDataPackageClient(
                 throw IOException("Package upload hash mismatch")
         }
         return hash
+    }
+
+    fun uploadForDelivery(bytes: ByteArray, deviceUid: String): Pair<String, HttpUrl> {
+        val hash = upload(bytes, deviceUid)
+        val url = HttpUrl.Builder().scheme("https").host(address).port(8443)
+            .addPathSegments("Marti/api/sync/metadata/$hash/tool").build()
+        val request = Request.Builder().url(url)
+            .put("private".toRequestBody("text/plain".toMediaType())).build()
+        (session?.route(client) ?: client).newCall(request).withSessionResponse(session) { response ->
+            if (!response.isSuccessful) throw IOException("Package privacy metadata HTTP ${response.code}")
+        }
+        val download = HttpUrl.Builder().scheme("https").host(address).port(8443)
+            .addPathSegments("Marti/sync/content").addQueryParameter("hash", hash).build()
+        return hash to download
     }
 
     fun downloadRoutes(offer: TakDataPackageRequest, serverId: String): List<TakRoute> {

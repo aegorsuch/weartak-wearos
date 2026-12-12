@@ -99,7 +99,7 @@ class NetworkConnectivityChipTest {
         toggle.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Off, Connected"))
     }
 
-    @Test fun eitherLockDisablesTransportSwitchesButKeepsNonServerNavigation() {
+    @Test fun locksDisableSwitchesAndKeepAllowedNavigation() {
         render()
         for (managed in listOf(false, true)) {
             for (transport in listOf("multicast", "sitx")) {
@@ -112,7 +112,11 @@ class NetworkConnectivityChipTest {
                     .performTouchInput { click() }
                 compose.onNodeWithText("Transport").assertIsEnabled().performClick()
                 compose.runOnIdle {
-                    assertEquals(networkSettingsRoute(transport), routes.last())
+                    if (managed && transport == "multicast") {
+                        assertEquals(1, phoneNotices)
+                    } else {
+                        assertEquals(networkSettingsRoute(transport), routes.last())
+                    }
                     assertEquals(0, toggles)
                     assertTrue(checked.value)
                 }

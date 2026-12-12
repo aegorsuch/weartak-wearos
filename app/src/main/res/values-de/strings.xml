@@ -370,7 +370,7 @@
     <string name="app_diagnostics_logs">Protokolle</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Bloodhound starten</string>
-    <string name="debug_while_charging">Beim Laden</string>
+    <string name="debug_while_charging">Lade-Debugging</string>
     <string name="debug_while_charging_description">Wach bleiben und drahtloses Debugging</string>
     <string name="debug_while_charging_needs_grant">Drahtloses Debugging benötigt eine adb-Berechtigung</string>
     <string name="debug_wireless_grant">Einmalige Einrichtung über einen vertrauenswürdigen Computer:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nDiesen Bildschirm danach erneut öffnen. Die Firmware kann drahtloses Debugging weiterhin blockieren.</string>

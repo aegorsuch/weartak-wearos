@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_network_lock_short">Bloqueo de red</string>
+    <string name="admin_update_lock_short">Bloqueo de actualizaciones</string>
+    <string name="main_prefs_title">Ajustes de WearTAK</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <string name="main_alerting_prefs">Ajustes de alertas</string>
+    <string name="main_callsign_device_prefs">Ajustes de indicativo y dispositivo</string>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
+    <string name="main_network_prefs">Ajustes de red</string>
+    <string name="main_tool_prefs">Ajustes de herramientas</string>
+    <string name="alert_vibration_short">Vibración de alertas</string>
+    <string name="environment_alerts_short">Environment Alerts</string>
+    <string name="physiology_alerts_short">Physiology Alerts</string>
+</resources>

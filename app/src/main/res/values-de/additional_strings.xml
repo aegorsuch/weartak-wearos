@@ -15,7 +15,7 @@
     <string name="chat_select_map">Benutzer auf der Karte auswählen</string>
     <string name="chat_no_users">Keine Benutzer verbunden</string>
     <string name="companion_bloodhound_sync_failed">Die Bloodhound-Ortung konnte nicht mit dem Smartphone synchronisiert werden. Prüfe die Verbindung zur Begleit-App.</string>
-    <string name="debug_stay_awake">Bildschirm eingeschaltet lassen</string>
+    <string name="debug_stay_awake">WLAN aktiv halten</string>
     <string name="debug_stay_awake_warning">Höherer Akkuverbrauch. Die Uhr kann warm werden.</string>
     <string name="debug_stay_awake_active">Bleibt bis zum Ausschalten aktiviert. Wird nach Updates und Neustarts fortgesetzt, wenn Android es erlaubt.</string>
     <string name="debug_stay_awake_channel">Debug: Bildschirm eingeschaltet lassen</string>

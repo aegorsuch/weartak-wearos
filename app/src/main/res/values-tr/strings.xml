@@ -370,7 +370,7 @@
     <string name="app_diagnostics_logs">Günlükler</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Bloodhound başlat</string>
-    <string name="debug_while_charging">Şarj olurken</string>
+    <string name="debug_while_charging">Şarj Hata Ayıklama</string>
     <string name="debug_while_charging_description">Uyanık tutma ve kablosuz hata ayıklama</string>
     <string name="debug_while_charging_needs_grant">Kablosuz hata ayıklama için adb izni gerekir</string>
     <string name="debug_wireless_grant">Güvenilir bir bilgisayardan tek seferlik kurulum:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nArdından bu ekranı yeniden açın. Donanım yazılımı kablosuz hata ayıklamayı yine de engelleyebilir.</string>

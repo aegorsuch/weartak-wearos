@@ -602,6 +602,31 @@ class CompanionPhoneManagementReleaseTest {
         }
     }
 
+    @Test fun queuedSelfPliIsRejectedAfterReportingChangesButAlertAndCurrentPliSend() = runBlocking {
+        inject("negotiatedMtu", 517)
+        val chunks = mutableListOf<ByteArray>()
+        every { txCharacteristic.setValue(capture(chunks)) } returns true
+        every { gattServer.notifyCharacteristicChanged(peer, txCharacteristic, false) } returns true
+        val notifyMutex = field("notifyMutex") as kotlinx.coroutines.sync.Mutex
+        val oldGeneration = repo.selfPliReportingState.first().generation
+        notifyMutex.lock()
+        service.sendJsonToCompanion("""{"msgType":"pli","id":"old"}""", oldGeneration)
+        scheduler.runCurrent()
+        repo.storeReportingStrategy(null)
+        repo.storeReportingStrategy(true)
+        val currentGeneration = repo.selfPliReportingState.first().generation
+        service.sendJsonToCompanion("""{"msgType":"emergency","id":"alert"}""")
+        service.sendJsonToCompanion("""{"msgType":"pli","id":"current"}""", currentGeneration)
+        notifyMutex.unlock()
+        repeat(200) {
+            scheduler.runCurrent()
+            if (chunks.size >= 2) return@repeat
+            Thread.sleep(10)
+        }
+        val ids = chunks.map { JSONObject(it.toString(Charsets.UTF_8)).getString("id") }
+        assertEquals(listOf("alert", "current"), ids)
+    }
+
     @Test fun disableDeliversStopAfterDiscardingQueuedDiagnosticsWithWorkerPaused() {
         val session = prepareDiagnosticDisable()
         val chunks = mutableListOf<ByteArray>()

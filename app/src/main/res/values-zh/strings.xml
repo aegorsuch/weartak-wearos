@@ -370,7 +370,7 @@
     <string name="app_diagnostics_logs">日志</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">启动 Bloodhound</string>
-    <string name="debug_while_charging">充电时</string>
+    <string name="debug_while_charging">充电调试</string>
     <string name="debug_while_charging_description">保持唤醒与无线调试</string>
     <string name="debug_while_charging_needs_grant">无线调试需要通过 adb 授权</string>
     <string name="debug_wireless_grant">请使用可信计算机进行一次性设置：\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n然后重新打开此页面。固件仍可能阻止无线调试。</string>

@@ -112,12 +112,13 @@ internal sealed interface HomeShortcut {
         val MARKER = BuiltIn("marker", R.string.home_shortcut_marker, R.drawable.markerdrop)
         val BLOODHOUND = BuiltIn("bloodhound", R.string.home_shortcut_bloodhound, R.drawable.bloodhound)
         val STATUS = BuiltIn("status", R.string.home_shortcut_status, R.drawable.info_outline)
+        val INDICATORS = BuiltIn("indicators", R.string.home_shortcut_indicators, R.drawable.battery_full)
         val CALLSIGN = BuiltIn("callsign", R.string.callsign, R.drawable.settings)
         val TIME_LOCAL = BuiltIn("time-local", R.string.home_shortcut_time_local, R.drawable.ic_time_local)
         val TIME_UTC = BuiltIn("time-utc", R.string.home_shortcut_time_utc, R.drawable.ic_time_utc)
 
         val entries = listOf(
-            MAP, CHAT, ALERTS, PLUGINS, SETTINGS, MARKER, BLOODHOUND, STATUS, CALLSIGN, TIME_LOCAL, TIME_UTC,
+            MAP, CHAT, ALERTS, PLUGINS, SETTINGS, MARKER, BLOODHOUND, STATUS, INDICATORS, CALLSIGN, TIME_LOCAL, TIME_UTC,
         )
 
         fun options(plugins: List<PluginUI>): List<HomeShortcut> =
@@ -379,6 +380,7 @@ internal fun openHomeShortcut(context: Context, shortcut: HomeShortcut) {
         HomeShortcut.CALLSIGN.key -> Intent(context, WearTAKSettingsActivity::class.java)
         HomeShortcut.PLUGINS.key -> settingsShortcutIntent(context, "plugins")
         HomeShortcut.STATUS.key -> error("Status is rendered on the home screen")
+        HomeShortcut.INDICATORS.key -> error("Indicators are rendered on the home screen")
         HomeShortcut.TIME_LOCAL.key, HomeShortcut.TIME_UTC.key ->
             error("Time is rendered on the home screen")
         else -> error("Unsupported home shortcut: ${builtIn.key}")
@@ -447,6 +449,7 @@ internal fun homeShortcutIconResource(shortcut: HomeShortcut, hasUnreadMessages:
             HomeShortcut.MARKER.key -> R.drawable.markerdrop
             HomeShortcut.BLOODHOUND.key -> R.drawable.bloodhound
             HomeShortcut.STATUS.key -> R.drawable.info_outline
+            HomeShortcut.INDICATORS.key -> R.drawable.battery_full
             HomeShortcut.CALLSIGN.key -> R.drawable.settings
             HomeShortcut.TIME_LOCAL.key -> R.drawable.ic_time_local
             HomeShortcut.TIME_UTC.key -> R.drawable.ic_time_utc
@@ -490,7 +493,11 @@ private fun SlotLayoutContent(
             }
         } else {
             val availableHeight = height - 4.dp
-            val firstHeight = (availableHeight * layout.firstFraction).coerceIn(
+            val firstUnits = layout.first.rowUnits()
+            val secondUnits = layout.second.rowUnits()
+            val totalUnits = firstUnits + secondUnits
+            val rowHeight = (height - 4.dp * (totalUnits - 1)) / totalUnits.toFloat()
+            val firstHeight = (rowHeight * firstUnits + 4.dp * (firstUnits - 1)).coerceIn(
                 layout.first.minimumHeight().dp,
                 availableHeight - layout.second.minimumHeight().dp,
             )
@@ -532,9 +539,6 @@ internal fun HomeShortcutGrid(
     BoxWithConstraints(Modifier.fillMaxSize().clip(CircleShape)) {
         val outerPadding = minOf(maxWidth, maxHeight) * 0.08f
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (devStatusBar != null) {
-                Box(Modifier.fillMaxWidth().height(40.dp).testTag("home-status-bar"), content = devStatusBar)
-            }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val verticalPadding = outerPadding
                 val gridHeight = maxOf(
@@ -566,7 +570,10 @@ internal fun HomeShortcutGrid(
                         ) { index ->
                                 BoxWithConstraints(Modifier.fillMaxSize()) {
                                     val compactCells = maxHeight < 60.dp || maxWidth < 60.dp
-                                    val iconSize = if (compactCells) 16.dp else 22.dp
+                                    val detailIconSize = if (compactCells) 16.dp else 22.dp
+                                    val iconSize = if (devStatusBar != null) {
+                                        (minOf(maxWidth, maxHeight) - 8.dp).coerceAtLeast(0.dp) * 0.9f
+                                    } else detailIconSize
                                     val labelSize = if (compactCells) 10.sp else 13.sp
                                     val shortcut = slots[index]
                                     val label = shortcut?.let { homeShortcutTitle(it) }
@@ -599,6 +606,7 @@ internal fun HomeShortcutGrid(
                                                         } else {
                                                             onStatusClick()
                                                         }
+                                                        HomeShortcut.INDICATORS -> Unit
                                                         HomeShortcut.TIME_LOCAL, HomeShortcut.TIME_UTC -> Unit
                                                         is HomeShortcut.InstalledPlugin -> {
                                                             if (onOpenPlugin != null) onOpenPlugin(shortcut.plugin)
@@ -622,7 +630,15 @@ internal fun HomeShortcutGrid(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         when (shortcut) {
-                                            null -> Icon(Icons.Default.Add, contentDescription = label, tint = Color.White)
+                                            null -> Icon(
+                                                Icons.Default.Add, contentDescription = label, tint = Color.White,
+                                                modifier = Modifier.size(iconSize).testTag("home-shortcut-add-icon-$index"),
+                                            )
+                                            HomeShortcut.INDICATORS -> if (devStatusBar != null) {
+                                                Box(Modifier.fillMaxSize().testTag("home-shortcut-indicators"), content = devStatusBar)
+                                            } else {
+                                                HomeShortcutIcon(shortcut, Modifier.size(iconSize))
+                                            }
                                             HomeShortcut.STATUS -> {
                                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                     Text(
@@ -670,7 +686,7 @@ internal fun HomeShortcutGrid(
                                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                     HomeShortcutIcon(
                                                         shortcut,
-                                                        Modifier.size(iconSize)
+                                                        Modifier.size(detailIconSize)
                                                             .testTag("home-shortcut-icon-${shortcut.key}"),
                                                         hasUnreadMessages,
                                                     )
@@ -704,6 +720,8 @@ internal fun HomeShortcutGrid(
                                                     modifier = Modifier.fillMaxSize().testTag("home-shortcut-compass"),
                                                     compact = true,
                                                     interactive = false,
+                                                    compactIconSize = if (activeBloodhound != null)
+                                                        minOf(iconSize, 24.dp) else iconSize,
                                                 )
                                             } else {
                                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

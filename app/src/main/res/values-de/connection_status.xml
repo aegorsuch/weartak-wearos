@@ -1,5 +1,5 @@
 <resources>
-    <string name="connection_status_priority">Liste der Netzwerkeinstellungen</string>
+    <string name="connection_status_priority">Netzwerksymbol-Priorität</string>
     <string name="connection_status_priority_help">Der erste aktive Eintrag bestimmt das Symbol auf der Startseite. Verbundene und verbindende Einträge können getrennt verschoben werden. Ohne aktive Verbindung wird „Getrennt“ angezeigt.</string>
     <string name="connection_status_priority_position">%1$d. %2$s</string>
     <string name="connection_status_priority_connected">%1$s verbunden</string>

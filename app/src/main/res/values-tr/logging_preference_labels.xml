@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">Günlük kaydı</string>
+    <string name="logging_update_failed">Günlükleme güncellenemedi. Depolamayı kontrol edip tekrar deneyin.</string>
+    <string name="logging_send">Günlükleri gönder</string>
+    <string name="logging_clear">Günlükleri temizle</string>
+</resources>
