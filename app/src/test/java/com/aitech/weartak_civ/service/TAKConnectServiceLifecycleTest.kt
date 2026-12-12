@@ -511,7 +511,7 @@ class TAKConnectServiceLifecycleTest {
         every {
             TAKConnectService.sendData(
                 any(), any(), isNotPli = false, currTime = any(),
-                allowFinalExpiryDuringCompanionGrace = true,
+                allowFinalExpiryDuringCompanionGrace = true, eligible = any(),
             )
         } returns true
 
@@ -520,13 +520,13 @@ class TAKConnectServiceLifecycleTest {
         verify(exactly = 1) {
             TAKConnectService.sendData(
                 first, "<event/>", isNotPli = false, currTime = any(),
-                allowFinalExpiryDuringCompanionGrace = true,
+                allowFinalExpiryDuringCompanionGrace = true, eligible = any(),
             )
         }
         verify(exactly = 1) {
             TAKConnectService.sendData(
                 second, "<event/>", isNotPli = false, currTime = any(),
-                allowFinalExpiryDuringCompanionGrace = true,
+                allowFinalExpiryDuringCompanionGrace = true, eligible = any(),
             )
         }
     }
