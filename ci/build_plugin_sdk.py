@@ -211,13 +211,15 @@ def validate_candidate_context(platform_name, environment):
         raise RuntimeError("Windows candidate checksum requires CI job and pipeline IDs")
 
 
-def build_arguments(wrapper, candidate=False):
+def build_arguments(wrapper, candidate=False, offline=False):
     arguments = [
         str(wrapper), "assembleRelease", "--no-daemon", "--max-workers=2",
         "-Pkotlin.compiler.execution.strategy=in-process", "--console=plain",
     ]
     if candidate:
         arguments.extend(("--rerun-tasks", "--no-build-cache", "--no-configuration-cache"))
+    if offline:
+        arguments.append("--offline")
     return arguments
 
 
@@ -364,7 +366,7 @@ def main():
     if os.name != "nt":
         wrapper.chmod(wrapper.stat().st_mode | 0o100)
     subprocess.run(
-        build_arguments(wrapper, candidate=args.candidate_hash),
+        build_arguments(wrapper, candidate=args.candidate_hash, offline=args.local_source is not None),
         cwd=checkout,
         env=credential_free_environment(),
         check=True,

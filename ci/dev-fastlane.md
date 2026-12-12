@@ -73,14 +73,8 @@ checkout obtained with your authorized Git credential helper. This preserves
 commit/tree/overlay/platform-hash and notice verification. Never disable those
 checks or reuse the Linux digest as a Windows digest.
 
-The current pin includes independently reviewed Linux and Windows AAR hashes.
-Windows SHA256 is
-`2a9b4ecd5cdc5dc6192b5e9d8cd6e035e50684f7d8b4f566e19131f838b391d0`,
-from two separate, forced-uncached Windows assemblies of the current immutable
-commit/tree/overlay (79.828s and 64.657s, shared dependency cache). These are SDK
-candidate timings, **not Dev APK cold/warm timings**. Reviewer independently
-hashed both AARs and matched source/tree/overlay and builder/manifest provenance
-before approving the Windows entry; the Linux entry is unchanged.
+The current pin includes independently reviewed Linux and Windows AAR hashes;
+consult `ci/plugin-sdk.json` for the expected platform-specific hash.
 
 For future exact-pin local candidate evidence, with existing Windows SDK/JDK
 and cached Gradle/dependencies only:
@@ -129,33 +123,51 @@ old verification receipt, rather than presenting a stale APK as new success.
 Dirty feature iteration is allowed; its receipt explicitly says `dirty: true`.
 No device actions are performed.
 
-## Aligning Dev with each production release
+## Local Dev self-update artifacts
+
+The local update lane builds an `armeabi-v7a`/`x86_64` universal APK and
+separate, labeled Watch and Emulator APKs in one offline Gradle invocation. It does not
+contact TAK.gov, publish, install, or modify the Release channel. Existing
+Gradle, Android SDK, dependencies, reviewed local SDK AAR, and the original
+distributed Dev signing key are required. The checkout must be clean and have
+an `aegorsuch/weartak-wearos` GitHub remote. Choose a new output directory
+outside the checkout.
+
+For an existing Windows Dev signing configuration:
 
 ```powershell
-.\ci\dev-lane.ps1 -Action Sync
-.\ci\dev-lane.ps1 -Action Build -Repeat 2
+.\ci\dev-local-update.ps1 -Action Build -VersionCode <NEW_CODE> -MinimumExclusiveVersion <VERIFIED_HIGHEST_CODE> -Output <NEW_DIRECTORY>
 ```
 
-`sync` reads the existing fixed [production rolling release](https://github.com/aegorsuch/weartak-wearos/releases/tag/TAK.gov-Forge-CI-CD-Pipeline-Release)
-provenance, fetches **canonical TAK.gov main**, proves the published source is
-on main, and fast-forwards the **existing** clean worktree to that exact source
-SHA, not an in-flight MR or merely the latest main commit. Draft/prerelease flags
-must both be explicitly false. Stale `target_commitish` and `published_at`
-fields on the reused release are not source identity. It records
-`.gradle\dev-lane\baseline.json`. Main may legitimately contain unreleased work.
+Alternatively, set the Dev signing variables above:
 
-Dirty/untracked work, divergent/ahead development commits, draft/unowned releases,
-missing canonical ancestry or a changed worktree stop synchronization without
-reset, rebase, stash, branch creation or force. Finish/preserve that feature work
-first; use an authorized clean existing baseline worktree for exact alignment.
-`build` without prior `sync` is usable feature iteration, explicitly recording
-`production_baseline: null`, not falsely claiming release alignment.
+```powershell
+python .\ci\dev_local_update.py --version-code <NEW_CODE> --minimum-exclusive-version <VERIFIED_HIGHEST_CODE> --output <NEW_DIRECTORY>
+```
 
-Invoke `sync` then `build` after each canonical production publication. This
-change supplies that callable mechanism, **not an automatic running service**.
-Unattended invocation would need separately approved host scheduling and secure
-secret provisioning. No new fork or TPC build is needed for subsequent feature
-iterations.
+The floor must include all installed and released Dev versions; the tool cannot
+discover devices. It verifies package, version, original Dev signer, exact
+native ABIs, SDK notices, APK hashes, and the 250 MiB download limit. It writes
+the three APKs to a new directory. Names include the version code and source
+commit prefix; never overwrite a previously published APK. Independently review
+the source commit, APK digests, signing certificate, package, version, and ABIs
+before approving them in Market. These checks do not prove build provenance.
+Do not feed this output to the older single-APK publisher. Market may use
+**only** the universal APK as its single host entry; the x86_64 APK is for the
+emulator bundle.
+
+Publication and catalog integration remain separate approvals. The current Dev
+catalog has no host entry, so existing clients need a user-confirmed initial
+install until a compatible catalog is published. Do not widen plugin host
+version limits without compatibility evidence; the current Dev catalog caps
+plugins at version code 590. Keep existing assets until replacements and
+catalog references are verified, and preserve simulator ZIPs.
+
+## Dev source
+
+Build Dev from the local checkout. The legacy `Sync` action contacts TAK.gov
+and is not part of the local Dev workflow. No synchronization, merge, or source
+publication is performed by the local update lane.
 
 ## Release CI and rolling retention
 

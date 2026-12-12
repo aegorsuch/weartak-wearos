@@ -27,6 +27,10 @@ class WindowsCandidateChecksumContextTests(unittest.TestCase):
             self.assertIn(flag, candidate)
             self.assertNotIn(flag, normal)
 
+    def test_local_source_build_disables_network_dependency_resolution(self):
+        self.assertIn("--offline", builder.build_arguments("gradlew.bat", offline=True))
+        self.assertNotIn("--offline", builder.build_arguments("gradlew.bat"))
+
     def test_rejects_non_windows_execution(self):
         with self.assertRaises(RuntimeError):
             builder.validate_candidate_context("linux", self.environment)
