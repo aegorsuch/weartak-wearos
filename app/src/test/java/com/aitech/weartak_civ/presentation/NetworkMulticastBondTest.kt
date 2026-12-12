@@ -164,7 +164,7 @@ class NetworkMulticastBondTest {
         }
         for (isDetail in listOf(false, true)) {
             compose.runOnIdle { detail = isDetail }
-            for (label in listOf("TAK SA Multicast", "Bonded")) {
+            for (label in listOf("Multicast", "Bonded")) {
                 val node = compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
                 val layouts = mutableListOf<TextLayoutResult>()
                 node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }

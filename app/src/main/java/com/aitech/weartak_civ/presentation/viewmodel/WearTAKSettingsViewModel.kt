@@ -949,10 +949,12 @@ class WearTAKSettingsViewModel : ViewModel() {
             dataRepository.addTakServerItem(item)
         }
     }
-    fun removeTakServerItem(item: TakServerItem) {
+    fun removeTakServerItem(item: TakServerItem, onRemoved: () -> Unit = {}) {
         if (isPhoneManagedSettingsActive() || savedNetworkPreferencesLocked.value) return
         viewModelScope.launch {
             dataRepository.removeTakServerItem(item)
+            takServerList = dataRepository.awaitTakServerList()
+            onRemoved()
         }
     }
     fun updateTakServerItem(oldItemIndex: Int, newItem: TakServerItem) {

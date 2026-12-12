@@ -4,12 +4,15 @@ import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.cep.di.CepProvider
 import com.aitech.weartak_civ.cep.engine.CepEngine
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.data.ManualAlertPreferencesStore
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import com.aitech.weartak_civ.presentation.viewmodel.WearTAKSettingsViewModel
 import io.mockk.*
@@ -46,12 +49,17 @@ class EnvironmentalAlertsViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val app = RuntimeEnvironment.getApplication()
         MainActivity.device_uid = "test-watch"
-        WearTakApplication.AppCtx.init(app)
+        WearTakApplication.AppCtx.init(mockk<WearTakApplication> {
+            every { applicationContext } returns app
+            every { manualAlertPreferences } returns ManualAlertPreferencesStore(app)
+        })
         MainActivity.mainActivity = mockk<MainActivity>(relaxed = true).also {
             every { it.applicationContext } returns app
         }
         MainActivity.sitxRepo = mockk {
             every { baseUrl } returns flowOf("")
+            every { refreshToken } returns flowOf(null)
+            every { refreshTokenExpiresAtEpochSec } returns flowOf(0L)
         }
         repo = DataRepository(app)
         MainActivity.dataRepository = repo
@@ -98,5 +106,34 @@ class EnvironmentalAlertsViewModelTest {
         compose.onAllNodes(isToggleable())[0].assertIsOn()
         compose.onNodeWithText("Settings").assertIsOn()
         verify(timeout = 5000, exactly = 2) { engine.updatePressureProfile() }
+    }
+
+    @Test fun pressureControlsRemainIndependentAndThresholdsOpenWhenDisabled() {
+        var parent by mutableStateOf(true)
+        var low by mutableStateOf(false)
+        var high by mutableStateOf(true)
+        var opened = ""
+        compose.setContent {
+            WearTAKCIVTheme {
+                Column {
+                    PressureAlertSettingsChip("low", "Low Pressure Alert", "950 hPa",
+                        parent && low, parent, { low = it }, { opened = "low" })
+                    PressureAlertSettingsChip("high", "High Pressure Alert", "2000 hPa",
+                        parent && high, parent, { high = it }, { opened = "high" })
+                }
+            }
+        }
+        compose.onNodeWithTag("low").assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithTag("high").assertIsOn().performClick().assertIsOff()
+        assertTrue(low)
+        assertFalse(high)
+        compose.onNodeWithTag("high_threshold").performClick()
+        assertEquals("high", opened)
+        compose.runOnIdle { parent = false; opened = "" }
+        compose.onNodeWithTag("low").assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithTag("high").assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithTag("low_threshold").assertIsEnabled().performClick()
+        assertEquals("low", opened)
+        assertTrue(low)
     }
 }
