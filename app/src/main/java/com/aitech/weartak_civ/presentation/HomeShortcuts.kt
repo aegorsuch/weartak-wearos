@@ -76,6 +76,7 @@ import androidx.wear.compose.material.Text
 import androidx.core.graphics.drawable.toBitmap
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.Utils
+import com.aitech.weartak_civ.data.TopDisplayMetric
 import com.aitech.weartak_civ.integration.plugin.PluginActivityLauncher
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
@@ -174,6 +175,25 @@ internal class HomeShortcutPreferences(private val preferences: SharedPreference
         return true
     }
 
+    fun alphabetize(context: Context, plugins: List<PluginUI>, devGrid: Boolean) {
+        val positions = slotLayout(devGrid).readingOrder()
+        val raw = positions.map { preferences.getString(shortcutKey(it), null) }
+        val eligible = positions.indices.filter { raw[it] == null || HomeShortcut.fromKey(raw[it], plugins) != null }
+        val collator = Collator.getInstance(context.resources.configuration.locales[0])
+        val sorted = eligible.mapNotNull { raw[it] }.sortedWith { first, second ->
+            collator.compare(
+                homeShortcutTitle(context, requireNotNull(HomeShortcut.fromKey(first, plugins))),
+                homeShortcutTitle(context, requireNotNull(HomeShortcut.fromKey(second, plugins))),
+            )
+        }
+        val editor = preferences.edit()
+        eligible.forEachIndexed { index, position ->
+            val key = shortcutKey(positions[position])
+            if (index < sorted.size) editor.putString(key, sorted[index]) else editor.remove(key)
+        }
+        editor.apply()
+    }
+
     fun slotLayout(devGrid: Boolean): SlotLayout {
         val count = slotCount()
         val saved = preferences.getString(HOME_SHORTCUT_SLOT_LAYOUT, null)
@@ -267,6 +287,7 @@ private data class HomeShortcutActions(
     val setSlot: (Int, HomeShortcut?) -> Boolean,
     val addSlot: (Int, SlotDirection) -> Unit,
     val removeSlot: (Int) -> Unit,
+    val alphabetize: () -> Unit,
 )
 
 @Composable
@@ -293,12 +314,15 @@ private fun rememberHomeShortcuts(
         setSlot = store::save,
         addSlot = { index, direction -> store.addSlot(index, direction, devGrid); Unit },
         removeSlot = { index -> store.removeSlot(index, devGrid); Unit },
+        alphabetize = { store.alphabetize(context, plugins, devGrid) },
     ))
 }
 
 @Composable
 private fun HomeShortcutPicker(
     choices: List<HomeShortcut>,
+    slots: List<HomeShortcut?>,
+    slotLayout: SlotLayout,
     selected: HomeShortcut?,
     assignedElsewhere: Set<String>,
     onSelect: (HomeShortcut?) -> Unit,
@@ -306,11 +330,17 @@ private fun HomeShortcutPicker(
     onAddBelow: () -> Unit,
     canRemoveSlot: Boolean,
     onRemoveSlot: () -> Unit,
+    onAlphabetize: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales.toLanguageTags()
     val orderedChoices = remember(choices, locale) { sortHomeShortcuts(context, choices) }
+    val canAlphabetize = remember(slots, slotLayout, locale) {
+        val assigned = slotLayout.readingOrder().mapNotNull { slots[it] }
+        assigned != sortHomeShortcuts(context, assigned)
+    }
+    var adding by rememberSaveable { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 24.dp)
@@ -323,18 +353,28 @@ private fun HomeShortcutPicker(
             }
             item {
                 Chip(
-                    onClick = onAddRight,
+                    onClick = { adding = !adding },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    label = { Text(stringResource(R.string.home_shortcut_add_right)) },
+                    label = { Text(stringResource(R.string.home_shortcut_add_button)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (adding) {
+                item {
+                    Chip(onClick = onAddRight, label = { Text(stringResource(R.string.home_shortcut_add_right)) },
+                        modifier = Modifier.fillMaxWidth())
+                }
+                item {
+                    Chip(onClick = onAddBelow, label = { Text(stringResource(R.string.home_shortcut_add_below)) },
+                        modifier = Modifier.fillMaxWidth())
+                }
+            }
             item {
                 Chip(
-                    onClick = onAddBelow,
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    label = { Text(stringResource(R.string.home_shortcut_add_below)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onAlphabetize,
+                    enabled = canAlphabetize,
+                    label = { Text(stringResource(R.string.home_shortcut_alphabetize)) },
+                    modifier = Modifier.fillMaxWidth().testTag("home-shortcut-alphabetize"),
                 )
             }
             item {
@@ -351,17 +391,19 @@ private fun HomeShortcutPicker(
             }
             items(orderedChoices, key = { it.key }) { shortcut ->
                 val alreadyAssigned = shortcut.key in assignedElsewhere
-                Chip(onClick = { if (!alreadyAssigned) onSelect(shortcut) },
-                    enabled = !alreadyAssigned,
+                val isSelected = shortcut.key == selected?.key
+                val unavailable = alreadyAssigned || isSelected
+                Chip(onClick = { if (!unavailable) onSelect(shortcut) },
+                    enabled = !unavailable,
                     icon = { HomeShortcutIcon(shortcut, Modifier.size(24.dp)) },
                     label = { Text(homeShortcutTitle(shortcut)) },
                     secondaryLabel = when {
                         alreadyAssigned -> ({ Text(stringResource(R.string.home_shortcut_in_use)) })
-                        shortcut == selected -> ({ Text(stringResource(R.string.home_shortcut_selected)) })
+                        isSelected -> ({ Text(stringResource(R.string.home_shortcut_selected)) })
                         else -> null
                     },
                     modifier = Modifier.fillMaxWidth()
-                        .alpha(if (alreadyAssigned) 0.45f else 1f)
+                        .alpha(if (unavailable) 0.45f else 1f)
                         .testTag("home-shortcut-option-${shortcut.key}"))
             }
         }
@@ -528,6 +570,7 @@ internal fun HomeShortcutGrid(
     activeBloodhound: Utils.BloodhoundItem? = null,
     northBearing: Double? = null,
     @DrawableRes metricIcon: Int = R.drawable.exertion,
+    metric: TopDisplayMetric? = null,
 ) {
     val context = LocalContext.current
     val (slots, slotLayout, actions) = rememberHomeShortcuts(installedPlugins, devStatusBar != null)
@@ -585,8 +628,9 @@ internal fun HomeShortcutGrid(
                                     Box(
                                         modifier = Modifier.fillMaxSize()
                                             .testTag("home-shortcut-$index")
-                                            .then(if (devStatusBar != null) Modifier.semantics {
-                                                contentDescription = label
+                                            .then(if (devStatusBar != null || shortcut == HomeShortcut.STATUS) Modifier.semantics {
+                                                contentDescription = if (shortcut == HomeShortcut.STATUS)
+                                                    "$metricTitle: $metricValue" else label
                                             } else Modifier)
                                             .background(Color.DarkGray, RoundedCornerShape(18.dp))
                                             .then(if (warning != null) {
@@ -641,13 +685,20 @@ internal fun HomeShortcutGrid(
                                             }
                                             HomeShortcut.STATUS -> {
                                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    Text(
-                                                        metricTitle,
-                                                        fontSize = if (compactCells) 9.sp else 11.sp,
-                                                        textAlign = TextAlign.Center,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
+                                                    if (metric !in setOf(
+                                                            TopDisplayMetric.EXERTION,
+                                                            TopDisplayMetric.HEART_RATE,
+                                                            TopDisplayMetric.SKIN_TEMP,
+                                                        )
+                                                    ) {
+                                                        Text(
+                                                            metricTitle,
+                                                            fontSize = if (compactCells) 9.sp else 11.sp,
+                                                            textAlign = TextAlign.Center,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.Center,
@@ -684,12 +735,6 @@ internal fun HomeShortcutGrid(
                                             HomeShortcut.TIME_LOCAL, HomeShortcut.TIME_UTC -> {
                                                 val isUtc = shortcut == HomeShortcut.TIME_UTC
                                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    HomeShortcutIcon(
-                                                        shortcut,
-                                                        Modifier.size(detailIconSize)
-                                                            .testTag("home-shortcut-icon-${shortcut.key}"),
-                                                        hasUnreadMessages,
-                                                    )
                                                     Text(
                                                         text = formatHomeShortcutTime(
                                                             currentInstant,
@@ -796,6 +841,8 @@ internal fun HomeShortcutGrid(
     editing?.let { index ->
         HomeShortcutPicker(
             choices = choices,
+            slots = slots,
+            slotLayout = slotLayout,
             selected = slots[index],
             assignedElsewhere = slots.mapIndexedNotNull { slotIndex, shortcut ->
                 shortcut?.key?.takeIf { slotIndex != index }
@@ -807,13 +854,14 @@ internal fun HomeShortcutGrid(
             onAddBelow = { actions.addSlot(index, SlotDirection.BELOW); editing = null },
             canRemoveSlot = slots.size > 1,
             onRemoveSlot = { actions.removeSlot(index); editing = null },
+            onAlphabetize = { actions.alphabetize(); editing = null },
             onDismiss = { editing = null },
         )
     }
 }
 @Composable
 internal fun HomeShortcutSettingsPage(navController: androidx.navigation.NavController, plugins: List<PluginUI>) {
-    val (slots, _, actions) = rememberHomeShortcuts(plugins, true)
+    val (slots, slotLayout, actions) = rememberHomeShortcuts(plugins, true)
     val choices = remember(plugins) { HomeShortcut.options(plugins) }
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     WearTAKPageWithBackArrow(
@@ -837,6 +885,8 @@ internal fun HomeShortcutSettingsPage(navController: androidx.navigation.NavCont
     editing?.let { index ->
         HomeShortcutPicker(
             choices = choices,
+            slots = slots,
+            slotLayout = slotLayout,
             selected = slots[index],
             assignedElsewhere = slots.mapIndexedNotNull { slotIndex, shortcut ->
                 shortcut?.key?.takeIf { slotIndex != index }
@@ -848,6 +898,7 @@ internal fun HomeShortcutSettingsPage(navController: androidx.navigation.NavCont
             onAddBelow = { actions.addSlot(index, SlotDirection.BELOW); editing = null },
             canRemoveSlot = slots.size > 1,
             onRemoveSlot = { actions.removeSlot(index); editing = null },
+            onAlphabetize = { actions.alphabetize(); editing = null },
             onDismiss = { editing = null },
         )
     }

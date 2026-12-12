@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import com.aitech.weartak_civ.Utils
+import com.aitech.weartak_civ.data.TopDisplayMetric
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -136,6 +137,10 @@ class HomeShortcutGridTest {
         compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
             .performScrollToNode(hasText("Chat"))
         compose.onNodeWithTag("home-shortcut-option-chat").assertIsNotEnabled()
+        compose.onNode(hasTestTag("home-shortcut-option-chat") and hasText("In Other Slot")).assertExists()
+        compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
+            .performScrollToNode(hasTestTag("home-shortcut-option-map"))
+        compose.onNode(hasTestTag("home-shortcut-option-map") and hasText("In This Slot")).assertIsNotEnabled()
         compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
             .performScrollToNode(hasTestTag("home-shortcut-option-alerts"))
         compose.onNodeWithTag("home-shortcut-option-alerts").assertIsNotEnabled()
@@ -153,17 +158,60 @@ class HomeShortcutGridTest {
         compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
             .performScrollToNode(hasText("Time (Local)"))
         compose.onNodeWithTag("home-shortcut-option-time-local").assertIsEnabled().performClick()
-        compose.onNodeWithTag("home-shortcut-icon-time-local", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("home-shortcut-icon-time-local", useUnmergedTree = true).assertDoesNotExist()
         assertClockTime("home-shortcut-time-local")
 
         compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
+        compose.onNodeWithText("Add Button").performClick()
         compose.onNodeWithText("Add Slot (Below)").performClick()
         compose.onNodeWithTag("home-shortcut-1").performClick()
         compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
             .performScrollToNode(hasText("Time (UTC)"))
         compose.onNodeWithTag("home-shortcut-option-time-utc").assertIsEnabled().performClick()
-        compose.onNodeWithTag("home-shortcut-icon-time-utc", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("home-shortcut-icon-time-utc", useUnmergedTree = true).assertDoesNotExist()
         assertClockTime("home-shortcut-time-utc")
+    }
+
+    @Test
+    fun pickerOffersAlphabetizeAfterAddButtonAndSortsGrid() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = HomeShortcutPreferences(context.getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE))
+        store.addSlot(0, SlotDirection.BELOW, true)
+        store.save(0, HomeShortcut.MAP)
+        store.save(1, HomeShortcut.CHAT)
+        compose.setContent {
+            WearTAKCIVTheme {
+                HomeShortcutGrid(emptyList(), {}, "Connected", "70", {}, false, false, false)
+            }
+        }
+        compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
+        val add = compose.onNodeWithText("Add Button").fetchSemanticsNode().boundsInRoot
+        val alphabetize = compose.onNodeWithTag("home-shortcut-alphabetize").fetchSemanticsNode().boundsInRoot
+        assertTrue(add.bottom <= alphabetize.top)
+        compose.onNodeWithTag("home-shortcut-alphabetize").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(HomeShortcut.CHAT, HomeShortcut.MAP), store.readSlots())
+        }
+        compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
+        compose.onNodeWithTag("home-shortcut-alphabetize").assertIsNotEnabled()
+    }
+
+    @Test
+    fun alphabetizeIsDisabledWhenAssignedShortcutsAreAlreadyOrdered() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = HomeShortcutPreferences(context.getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE))
+        store.addSlot(0, SlotDirection.BELOW, true)
+        store.addSlot(1, SlotDirection.BELOW, true)
+        store.save(0, HomeShortcut.CHAT)
+        store.save(2, HomeShortcut.MAP)
+        compose.setContent {
+            WearTAKCIVTheme {
+                HomeShortcutGrid(emptyList(), {}, "Connected", "70", {}, false, false, false)
+            }
+        }
+
+        compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
+        compose.onNodeWithTag("home-shortcut-alphabetize").assertIsNotEnabled()
     }
 
     @Test
@@ -220,9 +268,11 @@ class HomeShortcutGridTest {
 
         compose.onNodeWithTag("home-shortcut-0").performClick()
         compose.onNodeWithText("Remove Slot").assertIsNotEnabled()
+        compose.onNodeWithText("Add Button").performClick()
         compose.onNodeWithText("Add Slot (Below)").performClick()
         compose.onNodeWithTag("home-shortcut-1").assertIsDisplayed()
         compose.onNodeWithTag("home-shortcut-1").performTouchInput { longClick() }
+        compose.onNodeWithText("Add Button").performClick()
         compose.onNodeWithText("Add Slot (Right)").performClick()
         repeat(3) { index -> compose.onNodeWithTag("home-shortcut-$index").assertIsDisplayed() }
         compose.onNodeWithTag("home-shortcut-3").assertDoesNotExist()
@@ -260,8 +310,8 @@ class HomeShortcutGridTest {
         compose.onNodeWithTag("home-shortcut-1").assertDoesNotExist()
         compose.onNodeWithTag("home-shortcut-0").performClick()
         compose.onNode(hasScrollAction() and hasTestTag("home-shortcut-picker"))
-            .performScrollToNode(hasText("System indicators"))
-        compose.onNodeWithText("System indicators").performClick()
+            .performScrollToNode(hasText("Statuses"))
+        compose.onNodeWithText("Statuses").performClick()
         compose.onNodeWithTag("home-shortcut-indicators", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Four indicators", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Four indicators", useUnmergedTree = true).performClick()
@@ -300,6 +350,7 @@ class HomeShortcutGridTest {
         prefs.save(0, HomeShortcut.STATUS)
         val title = mutableStateOf("Heart rate")
         val value = mutableStateOf("72 bpm")
+        val metric = mutableStateOf(TopDisplayMetric.HEART_RATE)
         val warnings = mutableStateOf<List<HomeStatusWarning>>(emptyList())
         var metricClicks = 0
         var warningClicks = 0
@@ -316,18 +367,22 @@ class HomeShortcutGridTest {
                         warnings.value, { warningClicks++ }, title.value, value.value,
                         { metricClicks++ }, false, false, false,
                         devStatusBar = { Text("Status") },
+                        metric = metric.value,
                     )
                 }
             }
         }
 
-        compose.onNodeWithText("Heart rate").assertIsDisplayed()
+        compose.onNodeWithText("Heart rate").assertDoesNotExist()
         compose.onNodeWithText("72 bpm").assertIsDisplayed()
+        compose.onNodeWithTag("home-shortcut-0")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Heart rate: 72 bpm")))
         compose.onNodeWithTag("home-shortcut-0").performClick()
         assertTrue(metricClicks == 1)
         compose.runOnIdle {
             title.value = "Steps"
             value.value = "1234"
+            metric.value = TopDisplayMetric.STEPS
             warnings.value = listOf(warning)
         }
         compose.onNodeWithText("Steps").assertIsDisplayed()
@@ -346,6 +401,35 @@ class HomeShortcutGridTest {
     }
 
     @Test
+    fun physiologicalMetricSlotsHideLabelsButKeepValues() {
+        val prefs = HomeShortcutPreferences(
+            ApplicationProvider.getApplicationContext<Context>()
+                .getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE),
+        )
+        prefs.save(0, HomeShortcut.STATUS)
+        val metric = mutableStateOf(TopDisplayMetric.EXERTION)
+        val title = mutableStateOf("Exertion")
+        val value = mutableStateOf("50%")
+        compose.setContent {
+            WearTAKCIVTheme {
+                HomeShortcutGrid(
+                    emptyList(), {}, title.value, value.value, {}, false, false, false,
+                    metric = metric.value,
+                )
+            }
+        }
+        listOf(
+            Triple(TopDisplayMetric.EXERTION, "Exertion", "50%"),
+            Triple(TopDisplayMetric.HEART_RATE, "Heart rate", "72 bpm"),
+            Triple(TopDisplayMetric.SKIN_TEMP, "Skin temp", "32°"),
+        ).forEach { (nextMetric, nextTitle, nextValue) ->
+            compose.runOnIdle { metric.value = nextMetric; title.value = nextTitle; value.value = nextValue }
+            compose.onNodeWithText(nextTitle).assertDoesNotExist()
+            compose.onNodeWithText(nextValue).assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun smallWatchShowsThreeColumnsAndAllowsHorizontalScrolling() {
         compose.setContent {
             WearTAKCIVTheme {
@@ -358,8 +442,10 @@ class HomeShortcutGridTest {
             }
         }
         compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
+        compose.onNodeWithText("Add Button").performClick()
         compose.onNodeWithText("Add Slot (Right)").performClick()
         compose.onNodeWithTag("home-shortcut-1").performTouchInput { longClick() }
+        compose.onNodeWithText("Add Button").performClick()
         compose.onNodeWithText("Add Slot (Right)").assertIsEnabled().performClick()
         val columns = (0..2).map {
             compose.onNodeWithTag("home-shortcut-$it").fetchSemanticsNode().boundsInRoot
@@ -367,12 +453,14 @@ class HomeShortcutGridTest {
         assertTrue(columns.all { it.width >= 48 * compose.density.density })
         assertTrue(columns[0].right <= columns[1].left && columns[1].right <= columns[2].left)
         compose.onNodeWithTag("home-shortcut-2").performTouchInput { longClick() }
+        compose.onNodeWithText("Add Button").performClick()
         compose.onNodeWithText("Add Slot (Right)").assertIsEnabled().performClick()
         (0..2).forEach { compose.onNodeWithTag("home-shortcut-$it").assertIsDisplayed() }
         compose.onNodeWithTag("home-shortcut-3").assertIsNotDisplayed()
         compose.onNodeWithTag("home-shortcut-grid-scroll").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("home-shortcut-3").assertIsDisplayed()
         compose.onNodeWithTag("home-shortcut-3").performTouchInput { longClick() }
+        compose.onNodeWithText("Add Button").performClick()
         compose.onNodeWithText("Add Slot (Right)").assertIsEnabled().performClick()
         compose.onNodeWithTag("home-shortcut-grid-scroll").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("home-shortcut-4").assertIsDisplayed()

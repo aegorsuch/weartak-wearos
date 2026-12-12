@@ -2650,6 +2650,7 @@ fun MainScreen(
                         metricTitle = selectedMetricTitleFromKey(topMetricKey),
                         metricValue = selectedMetricValueFromKey(topMetricKey),
                         metricIcon = selectedMetricIconFromKey(topMetricKey),
+                        metric = com.aitech.weartak_civ.data.TopDisplayMetric.fromKey(topMetricKey),
                         onStatusClick = openPhysio,
                         hasUnreadMessages = hasUnreadMessages,
                         isAlerting = isAlerting == true,

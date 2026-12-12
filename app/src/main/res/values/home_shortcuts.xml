@@ -4,14 +4,16 @@
     <string name="home_shortcut_unassigned">Unassigned</string>
     <string name="home_shortcut_edit">Change shortcut</string>
     <string name="home_shortcut_add_slot">Add Slot</string>
+    <string name="home_shortcut_add_button">Add Button</string>
+    <string name="home_shortcut_alphabetize">Alphabetize</string>
     <string name="home_shortcut_add_right">Add Slot (Right)</string>
     <string name="home_shortcut_add_below">Add Slot (Below)</string>
     <string name="home_shortcut_not_enough_width">Not enough width</string>
     <string name="home_shortcut_remove_slot">Remove Slot</string>
-    <string name="home_shortcut_status">Status and warnings</string>
-    <string name="home_shortcut_indicators">System indicators</string>
+    <string name="home_shortcut_status">Metric</string>
+    <string name="home_shortcut_indicators">Statuses</string>
     <string name="home_shortcut_battery_level">Battery: %1$d%%</string>
-    <string name="home_shortcut_marker">Drop marker</string>
+    <string name="home_shortcut_marker">Drop 2525D</string>
     <string name="home_shortcut_bloodhound" translatable="false">Bloodhound</string>
     <string name="home_shortcut_manual_alert">Manual Alert</string>
     <string name="home_shortcut_plugin_launch_unavailable">Plugin cannot be opened</string>
@@ -22,8 +24,8 @@
     <string name="home_shortcut_metric" translatable="false">%1$s: %2$s</string>
     <string name="home_shortcut_connected">Connected</string>
     <string name="home_shortcut_disconnected">Disconnected</string>
-    <string name="home_shortcut_selected">Selected</string>
-    <string name="home_shortcut_in_use">In another slot</string>
+    <string name="home_shortcut_selected">In This Slot</string>
+    <string name="home_shortcut_in_use">In Other Slot</string>
     <string name="home_shortcut_unread">New messages</string>
     <string name="home_layout">Home Experience</string>
     <string name="home_layout_dashboard">Dashboard</string>
