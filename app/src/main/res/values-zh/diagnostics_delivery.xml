@@ -8,4 +8,5 @@
     <string name="diagnostics_delivery_rejected">接收方无法接收日志。</string>
     <string name="diagnostics_delivery_unconfirmed">未收到回执，无法确认送达。</string>
     <string name="diagnostics_delivery_failed">发送失败，请检查连接后重试。</string>
+    <string name="diagnostics_delivery_privacy">日志可能包含敏感的位置历史记录。本地传输使用未加密的 Wi-Fi。其他人可能可以访问上传到服务器的文件。</string>
 </resources>

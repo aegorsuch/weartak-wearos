@@ -8,4 +8,5 @@
     <string name="diagnostics_delivery_rejected">수신자가 로그를 받지 못했습니다.</string>
     <string name="diagnostics_delivery_unconfirmed">수신 응답이 없습니다. 전달이 확인되지 않았습니다.</string>
     <string name="diagnostics_delivery_failed">전송 실패. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="diagnostics_delivery_privacy">로그에 민감한 위치 기록이 포함될 수 있습니다. 로컬 전송은 암호화되지 않은 Wi-Fi를 사용합니다. 서버에 업로드한 파일은 다른 사람이 접근할 수 있습니다.</string>
 </resources>

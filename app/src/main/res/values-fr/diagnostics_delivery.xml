@@ -8,4 +8,5 @@
     <string name="diagnostics_delivery_rejected">Le destinataire n’a pas pu recevoir les journaux.</string>
     <string name="diagnostics_delivery_unconfirmed">Aucun accusé reçu. Livraison non confirmée.</string>
     <string name="diagnostics_delivery_failed">Échec de l’envoi. Vérifiez la connexion et réessayez.</string>
+    <string name="diagnostics_delivery_privacy">Les journaux peuvent contenir un historique de localisation sensible. Le transfert local utilise un réseau Wi-Fi non chiffré. Les fichiers envoyés au serveur peuvent être accessibles à d’autres personnes.</string>
 </resources>

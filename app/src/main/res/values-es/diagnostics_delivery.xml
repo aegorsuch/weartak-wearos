@@ -8,4 +8,5 @@
     <string name="diagnostics_delivery_rejected">El destinatario no pudo recibir los registros.</string>
     <string name="diagnostics_delivery_unconfirmed">Sin confirmación. Entrega no confirmada.</string>
     <string name="diagnostics_delivery_failed">Error de envío. Comprueba la conexión e inténtalo de nuevo.</string>
+    <string name="diagnostics_delivery_privacy">Los registros pueden contener un historial de ubicaciones sensible. La entrega local utiliza Wi-Fi sin cifrar. Otros podrían acceder a los archivos subidos al servidor.</string>
 </resources>

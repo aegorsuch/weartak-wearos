@@ -8,4 +8,5 @@
     <string name="diagnostics_delivery_rejected">تعذر على المستلم استلام السجلات.</string>
     <string name="diagnostics_delivery_unconfirmed">لم يصل تأكيد استلام. التسليم غير مؤكد.</string>
     <string name="diagnostics_delivery_failed">فشل الإرسال. تحقق من الاتصال وحاول مجددًا.</string>
+    <string name="diagnostics_delivery_privacy">قد تحتوي السجلات على سجل مواقع حساس. يستخدم الإرسال المحلي شبكة Wi-Fi غير مشفرة. قد يتمكن الآخرون من الوصول إلى الملفات المرفوعة إلى الخادم.</string>
 </resources>

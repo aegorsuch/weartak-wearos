@@ -8,4 +8,5 @@
     <string name="diagnostics_delivery_rejected">Empfänger konnte Protokolle nicht empfangen.</string>
     <string name="diagnostics_delivery_unconfirmed">Keine Empfangsbestätigung. Zustellung unbestätigt.</string>
     <string name="diagnostics_delivery_failed">Senden fehlgeschlagen. Verbindung prüfen und erneut versuchen.</string>
+    <string name="diagnostics_delivery_privacy">Protokolle können sensible Standortverläufe enthalten. Die lokale Übertragung erfolgt über unverschlüsseltes WLAN. Auf den Server hochgeladene Dateien sind möglicherweise für andere zugänglich.</string>
 </resources>

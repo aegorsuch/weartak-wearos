@@ -8,4 +8,5 @@
     <string name="diagnostics_delivery_rejected">Người nhận không thể nhận nhật ký.</string>
     <string name="diagnostics_delivery_unconfirmed">Không có xác nhận. Chưa xác nhận gửi thành công.</string>
     <string name="diagnostics_delivery_failed">Gửi thất bại. Kiểm tra kết nối và thử lại.</string>
+    <string name="diagnostics_delivery_privacy">Nhật ký có thể chứa lịch sử vị trí nhạy cảm. Việc gửi cục bộ sử dụng Wi-Fi không mã hóa. Người khác có thể truy cập các tệp được tải lên máy chủ.</string>
 </resources>
