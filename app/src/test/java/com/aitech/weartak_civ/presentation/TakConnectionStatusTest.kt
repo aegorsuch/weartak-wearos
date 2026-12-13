@@ -199,6 +199,7 @@ class TakConnectionStatusTest {
         assertNull(takServerRowStatusLabel(false, false, disconnected, false))
         assertEquals(R.string.tak_status_off, takServerRowStatusLabel(true, false, connected, false))
         assertNull(takServerRowStatusLabel(true, true, connected, false))
+        assertNull(takServerRowStatusLabel(true, true, connecting, false))
         assertNull(sitxMainNetworkStatus(false))
         assertEquals(R.string.enabled, sitxMainNetworkStatus(true))
     }
@@ -220,6 +221,8 @@ class TakConnectionStatusTest {
         compose.runOnIdle { waiting = false; status = connected }
         compose.onNodeWithText("Connected").assertDoesNotExist()
         compose.onNodeWithText("Off-Wrist").assertDoesNotExist()
+        compose.runOnIdle { status = connecting }
+        compose.onNodeWithText("Connecting").assertDoesNotExist()
         compose.runOnIdle { status = disconnected }
         compose.onNodeWithText("Disconnected").assertExists()
         compose.runOnIdle { waiting = true; status = failed }

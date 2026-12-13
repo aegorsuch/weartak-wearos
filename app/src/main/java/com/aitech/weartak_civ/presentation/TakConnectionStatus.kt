@@ -13,7 +13,7 @@ internal fun takServerSettingsTitle(serverCount: Int): Int =
 @StringRes
 internal fun takServerRowStatusLabel(checked: Boolean, masterEnabled: Boolean, status: String, offBodyWaiting: Boolean): Int? =
     if (checked) takServerStatusLabel(masterEnabled, status, offBodyWaiting)
-        .takeUnless { it == R.string.tak_status_connected }
+        .takeUnless { it == R.string.tak_status_connected || it == R.string.plugin_route_connecting }
     else null
 
 @StringRes

@@ -1540,7 +1540,10 @@ fun WearTAKSettingsNav(
                                             ) else if (takServerStatus == TAK_SERVER_CONNECTING_STRING) painterResource(
                                                 R.drawable.tak_server_connecting
                                             ) else painterResource(R.drawable.tak_server_disconnected),
-                                            contentDescription = null,
+                                            contentDescription =
+                                                if (takServerChecked && enableTakEndpoint &&
+                                                    takServerStatus == TAK_SERVER_CONNECTING_STRING
+                                                ) stringResource(R.string.plugin_route_connecting) else null,
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .padding(end = 2.dp),
