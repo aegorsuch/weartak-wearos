@@ -1393,7 +1393,7 @@ fun WearTAKSettingsNav(
                 enableTakEndpoint,
                 takServerList.map { it.isEnabled to (statuses[it.serverId] ?: TAK_SERVER_DISCONNECTED_STRING) },
                 offBodyWaiting,
-            ))
+            ), enableTakEndpoint)
             val pluginToggles by pluginVm.connectivityToggles.collectAsStateWithLifecycle()
             val dittoNetworkEnabled by pluginVm.dittoNetworkEnabled.collectAsStateWithLifecycle()
             val dittoPolicyLoaded by pluginVm.dittoNetworkPolicyLoaded.collectAsStateWithLifecycle()
@@ -2882,7 +2882,7 @@ fun WearTAKSettingsNav(
                     item {
                         SettingsGroupControl(
                             route = "bloodhound_compass",
-                            title = stringResource(R.string.bloodhound_compass),
+                            title = stringResource(R.string.bloodhound_vibration),
                             enabled = enableBloodhoundProximityVibration,
                             onToggle = settingsVm::storeEnableBloodhoundProximityVibration,
                             onClick = { navController.navigate("bloodhound_compass") },
@@ -3066,6 +3066,7 @@ fun WearTAKSettingsNav(
             val enableDataSync by settingsVm.savedEnableDataSync.collectAsState()
             val serverMissions by dataRepository.takMissions.collectAsStateWithLifecycle()
             val pluginMenuScope = rememberCoroutineScope()
+            val menuPlugins = pluginList.forPluginMenu(context.packageName)
             val menuEntries = (
                 listOf(
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.BATDOK, stringResource(R.string.batdok)),
@@ -3081,8 +3082,8 @@ fun WearTAKSettingsNav(
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, stringResource(R.string.somewear_labs)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.TABLET_COMMAND, stringResource(R.string.tablet_command)),
                     PluginMenuEntry.Market(stringResource(R.string.takwerx_market_title)),
-                ) + pluginList.installedPluginMenuEntries()
-            ).withoutSomewearPlaceholder().alphabetizedPluginEntries()
+                ) + menuPlugins.installedPluginMenuEntries()
+            ).withoutSomewearPlaceholder().withoutUninstalledPlaceholders(menuPlugins).alphabetizedPluginEntries()
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -3187,7 +3188,7 @@ fun WearTAKSettingsNav(
                                     val isDart = entry.kind == BuiltInPlugin.DART
                                     val packageName = if (isDart) PluginDetectionEventBridge.DART_PACKAGE
                                         else PluginDetectionEventBridge.FALCON_PACKAGE
-                                    val detector = pluginList.firstOrNull {
+                                    val detector = menuPlugins.firstOrNull {
                                         it.packageName == packageName
                                     }
                                     AudioDetectorPluginChip(

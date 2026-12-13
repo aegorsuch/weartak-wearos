@@ -341,6 +341,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Bloodhound 진동</string>
     <string name="plugins">Plugins</string>
     <string name="group">Group</string>
     <string name="n_a">N/A</string>
@@ -447,6 +448,9 @@
     <string name="mopp_enable_to_edit">상태를 변경하려면 플러그인에서 MOPP를 활성화하세요.</string>
     <string name="data_sync">데이터 동기화</string>
     <string name="data_sync_subscribed_count">%1$d개 구독 중</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="other">임무 %1$d개</item>
+    </plurals>
     <string name="data_sync_paused">일시중지됨; 구독 및 콘텐츠 유지</string>
     <string name="chat_preset_save">메시지 저장</string>
     <string name="chat_preset_save_error">메시지는 중복 없이 1~60자여야 하며 최대 20개까지 저장할 수 있습니다.</string>

@@ -68,8 +68,10 @@ internal fun takServerCounts(
     ).mapNotNull { label -> labels.count { it == label }.takeIf { it > 0 }?.let { label to it } }
 }
 
-internal fun takServerCountSummary(context: Context, counts: List<Pair<Int, Int>>): String {
-    if (counts.isEmpty()) return context.getString(R.string.tak_status_no_server)
+internal fun takServerCountSummary(context: Context, counts: List<Pair<Int, Int>>, masterEnabled: Boolean): String {
+    if (counts.isEmpty()) {
+        return context.getString(if (masterEnabled) R.string.unit_none else R.string.tak_status_no_server)
+    }
     val numberFormat = NumberFormat.getIntegerInstance(context.resources.configuration.locales[0])
     return counts.joinToString(", ") { (label, count) ->
         "${numberFormat.format(count)} ${context.getString(label)}"

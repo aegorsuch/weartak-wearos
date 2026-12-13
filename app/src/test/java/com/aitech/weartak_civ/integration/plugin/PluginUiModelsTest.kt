@@ -37,7 +37,33 @@ class PluginUiModelsTest {
                 assertEquals(status.toString(), plugin(status, subtitle).menuLabel)
             }
         }
+    }
 
+    @Test
+    fun jumpmasterDevHidesSubtitleWithoutChangingReleaseOrOtherPlugins() {
+        for (status in PluginLoadingStatus.entries) {
+            val jumpmaster = plugin(status, "Jump status").copy(
+                packageName = "com.weartak.plugin.jumpmaster.dev",
+            )
+            assertNull(jumpmaster.menuLabel)
+            assertEquals("Jump status", jumpmaster.copy(packageName = "com.weartak.plugin.jumpmaster").menuLabel)
+            assertEquals("Jump status", jumpmaster.copy(packageName = "org.example.jumpmaster.dev").menuLabel)
+        }
+    }
+
+    @Test
+    fun omniBlastAndTakCadHideSubtitlesInBothChannels() {
+        for (name in listOf("omniblast", "takcad")) {
+            for (suffix in listOf("", ".dev")) {
+                for (status in PluginLoadingStatus.entries) {
+                    val plugin = plugin(status, "Plugin subtitle").copy(
+                        packageName = "com.weartak.plugin.$name$suffix",
+                    )
+                    assertNull(plugin.menuLabel)
+                    assertEquals("Plugin subtitle", plugin.copy(packageName = "org.example.$name$suffix").menuLabel)
+                }
+            }
+        }
     }
 
     @Test

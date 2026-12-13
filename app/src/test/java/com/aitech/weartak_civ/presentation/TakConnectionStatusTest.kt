@@ -136,8 +136,9 @@ class TakConnectionStatusTest {
     @Test fun serverSummaryCountsAllStatesAndMasterDisablement() {
         val context = RuntimeEnvironment.getApplication()
         fun summary(master: Boolean, vararg servers: Pair<Boolean, String>, waiting: Boolean = false) =
-            takServerCountSummary(context, takServerCounts(master, servers.toList(), waiting))
-        assertEquals("No server configured", summary(true))
+            takServerCountSummary(context, takServerCounts(master, servers.toList(), waiting), master)
+        assertEquals("None", summary(true))
+        assertEquals("No server configured", summary(false))
         assertEquals("1 Connected, 1 Disabled, 1 Disconnected",
             summary(true, true to connected, false to connected, true to disconnected))
         assertEquals("3 Disabled", summary(false, true to connected, false to connected, true to disconnected))

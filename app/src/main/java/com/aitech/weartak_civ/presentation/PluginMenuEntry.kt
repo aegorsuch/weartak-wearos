@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.MoppStatus
@@ -13,8 +14,10 @@ import com.aitech.weartak_civ.integration.plugin.HandlerExertion
 import com.aitech.weartak_civ.integration.plugin.CRM_PLUGIN_PACKAGE
 import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
 import com.aitech.weartak_civ.integration.plugin.PluginDetectionEventBridge
+import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import com.aitech.weartak_civ.integration.plugin.TrustedCommunityPlugin
+import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
 
 internal enum class BuiltInPlugin(@DrawableRes val brandIconRes: Int? = null) {
     BATDOK(R.drawable.batdok),
@@ -87,8 +90,8 @@ internal fun DataSyncPluginChip(
     ) knownSubscribedCount(configuredServers) else null
     val label = when {
         !enabled -> null
-        count == null -> stringResource(R.string.enabled)
-        else -> stringResource(R.string.data_sync_subscribed_count, count)
+        count == null -> null
+        else -> pluralStringResource(R.plurals.data_sync_mission_count, count, count)
     }
     BuiltInPluginToggleChip(
         kind = BuiltInPlugin.DATA_SYNC,
@@ -171,10 +174,35 @@ internal fun List<PluginMenuEntry>.alphabetizedPluginEntries(): List<PluginMenuE
 internal fun List<PluginMenuEntry>.withoutSomewearPlaceholder(): List<PluginMenuEntry> =
     filterNot { it is PluginMenuEntry.BuiltIn && it.kind == BuiltInPlugin.SOMEWEAR_LABS }
 
+internal fun List<PluginUI>.forPluginMenu(hostPackage: String): List<PluginUI> = filter { plugin ->
+    val wearTakPlugin = plugin.packageName.startsWith("com.weartak.plugin.") ||
+        plugin.packageName == OpenVpnHostContract.PLUGIN_PACKAGE ||
+        plugin.packageName == "${OpenVpnHostContract.PLUGIN_PACKAGE}.dev"
+    plugin.loadingStatus != PluginLoadingStatus.NOT_INSTALLED &&
+        (!wearTakPlugin || when (hostPackage) {
+            "com.weartak.wearos.dev" -> plugin.packageName.endsWith(".dev")
+            "com.weartak.wearos" -> !plugin.packageName.endsWith(".dev")
+            else -> true
+        })
+}
+
+internal fun List<PluginMenuEntry>.withoutUninstalledPlaceholders(plugins: List<PluginUI>): List<PluginMenuEntry> =
+    filter { entry ->
+        if (entry !is PluginMenuEntry.BuiltIn) return@filter true
+        when (entry.kind) {
+            BuiltInPlugin.DART -> plugins.any { it.packageName == PluginDetectionEventBridge.DART_PACKAGE }
+            BuiltInPlugin.FALCON -> plugins.any { it.packageName == PluginDetectionEventBridge.FALCON_PACKAGE }
+            BuiltInPlugin.OPENVPN -> plugins.any { it.packageName == OpenVpnHostContract.PLUGIN_PACKAGE }
+            BuiltInPlugin.EVERYWHERE_COMMS, BuiltInPlugin.SENSOR_MANAGER -> false
+            else -> true
+        }
+    }
+
 internal fun List<PluginUI>.installedPluginMenuEntries(): List<PluginMenuEntry> =
     filterNot {
         it.packageName == PluginDetectionEventBridge.DART_PACKAGE ||
-            it.packageName == PluginDetectionEventBridge.FALCON_PACKAGE
+            it.packageName == PluginDetectionEventBridge.FALCON_PACKAGE ||
+            it.packageName == OpenVpnHostContract.PLUGIN_PACKAGE
     }
         .map { PluginMenuEntry.Installed(it) }
 

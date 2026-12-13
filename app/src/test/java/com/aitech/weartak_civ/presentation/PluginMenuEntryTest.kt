@@ -12,6 +12,37 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PluginMenuEntryTest {
     @Test
+    fun pluginMenuShowsInstalledMatchingChannelAndKeepsThirdPartyPlugins() {
+        val release = pluginUi("com.weartak.plugin.example", "Release")
+        val dev = pluginUi("com.weartak.plugin.example.dev", "Dev")
+        val thirdParty = pluginUi("org.example.telemetry", "Telemetry")
+        val legacyRelease = pluginUi("com.aitech.weartak.openvpn", "OpenVPN")
+        val legacyDev = pluginUi("com.aitech.weartak.openvpn.dev", "OpenVPN Dev")
+        val notInstalled = pluginUi("org.example.absent", "Absent")
+            .copy(loadingStatus = PluginLoadingStatus.NOT_INSTALLED)
+        val plugins = listOf(release, dev, thirdParty, legacyRelease, legacyDev, notInstalled)
+
+        assertEquals(listOf(dev, thirdParty, legacyDev), plugins.forPluginMenu("com.weartak.wearos.dev"))
+        assertEquals(listOf(release, thirdParty, legacyRelease), plugins.forPluginMenu("com.weartak.wearos"))
+    }
+
+    @Test
+    fun uninstalledPluginPlaceholdersAreHiddenButInstalledDetectorsRemain() {
+        val entries = listOf(
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, "DART"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, "FALCON"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, "Everywhere"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.COMMANDS, "Commands"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, "OpenVPN"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.SENSOR_MANAGER, "Sensor Manager"),
+        )
+        val installed = listOf(pluginUi("com.weartak.plugin.dart", "DART"),
+            pluginUi("com.aitech.weartak.openvpn", "OpenVPN"))
+        assertEquals(listOf(entries[0], entries[3], entries[4]), entries.withoutUninstalledPlaceholders(installed))
+        assertEquals(listOf(entries[3]), entries.withoutUninstalledPlaceholders(emptyList()))
+    }
+
+    @Test
     fun sortsBuiltInsAndInstalledPluginsTogetherIgnoringCase() {
         val entries = listOf(
             PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, "Somewear Labs"),

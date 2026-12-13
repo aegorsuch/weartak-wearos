@@ -59,37 +59,37 @@ class PluginBondLockTest {
                 DataSyncPluginChip(servers, configuredServerIds, bonded, enabled, { enabled = it }, {})
             }
         }
-        compose.onNodeWithText("Enabled").assertExists()
+        compose.onNodeWithText("Enabled").assertDoesNotExist()
         compose.runOnIdle {
             servers = listOf(server("one", TakMissionStatus.READY, true, false),
                 server("two", TakMissionStatus.READY, true))
         }
-        compose.onNodeWithText("2 Subscribed").assertExists()
+        compose.onNodeWithText("2 Missions").assertExists()
         compose.runOnIdle { servers = listOf(server("one", TakMissionStatus.READY, true)) }
-        compose.onNodeWithText("Enabled").assertExists()
-        compose.onNodeWithText("1 Subscribed").assertDoesNotExist()
+        compose.onNodeWithText("Enabled").assertDoesNotExist()
+        compose.onNodeWithText("1 Mission").assertDoesNotExist()
         compose.runOnIdle { configuredServerIds = setOf("one") }
-        compose.onNodeWithText("1 Subscribed").assertExists()
+        compose.onNodeWithText("1 Mission").assertExists()
         compose.runOnIdle { configuredServerIds = setOf("one", null) }
-        compose.onNodeWithText("Enabled").assertExists()
+        compose.onNodeWithText("Enabled").assertDoesNotExist()
         compose.runOnIdle { configuredServerIds = setOf("one") }
         compose.runOnIdle { servers = listOf(server("one", TakMissionStatus.LOADING)) }
-        compose.onNodeWithText("Enabled").assertExists()
-        compose.onNodeWithText("0 Subscribed").assertDoesNotExist()
+        compose.onNodeWithText("Enabled").assertDoesNotExist()
+        compose.onNodeWithText("0 Missions").assertDoesNotExist()
         compose.runOnIdle {
             configuredServerIds = setOf("one", "two")
             servers = listOf(server("one", TakMissionStatus.READY, true),
                 server("two", TakMissionStatus.ERROR))
         }
-        compose.onNodeWithText("Enabled").assertExists()
-        compose.onNodeWithText("1 Subscribed").assertDoesNotExist()
+        compose.onNodeWithText("Enabled").assertDoesNotExist()
+        compose.onNodeWithText("1 Mission").assertDoesNotExist()
         compose.runOnIdle {
             configuredServerIds = setOf("one")
             servers = listOf(server("one", TakMissionStatus.EMPTY))
         }
-        compose.onNodeWithText("0 Subscribed").assertExists()
+        compose.onNodeWithText("0 Missions").assertExists()
         compose.runOnIdle { enabled = false }
-        compose.onNodeWithText("0 Subscribed").assertDoesNotExist()
+        compose.onNodeWithText("0 Missions").assertDoesNotExist()
         compose.onNodeWithText("Paused; subscriptions and content retained").assertDoesNotExist()
         compose.runOnIdle { enabled = true; bonded = true }
         compose.onNodeWithText("Bonded").assertExists()

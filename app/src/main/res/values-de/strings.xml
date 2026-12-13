@@ -342,6 +342,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Bloodhound-Vibration</string>
     <string name="plugins">Plugins</string>
     <string name="n_a">N/A</string>
     <string name="male">Male</string>
@@ -448,6 +449,10 @@
     <string name="mopp_enable_to_edit">MOPP unter Plugins aktivieren, um den Status zu ändern.</string>
     <string name="data_sync">Datensynchronisierung</string>
     <string name="data_sync_subscribed_count">%1$d abonniert</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="one">%1$d Mission</item>
+        <item quantity="other">%1$d Missionen</item>
+    </plurals>
     <string name="data_sync_paused">Pausiert; Abonnements und Inhalte bleiben erhalten</string>
     <string name="chat_preset_save">Nachricht speichern</string>
     <string name="chat_preset_save_error">Die Nachricht muss eindeutig und 1–60 Zeichen lang sein; maximal 20 gespeicherte Nachrichten.</string>
