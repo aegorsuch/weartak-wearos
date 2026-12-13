@@ -1,5 +1,7 @@
 <resources>
-    <string name="home_shortcut_indicators">Indicadores del sistema</string>
+    <string name="home_shortcut_add_button">Añadir botón</string>
+    <string name="home_shortcut_alphabetize">Ordenar alfabéticamente</string>
+    <string name="home_shortcut_indicators">Estados</string>
     <string name="home_shortcut_battery_level">Batería: %1$d%%</string>
     <string name="home_shortcuts">Accesos directos de inicio</string>
     <string name="home_shortcut_slot">Botón %1$d</string>
@@ -10,15 +12,15 @@
     <string name="home_shortcut_add_below">Añadir espacio abajo</string>
     <string name="home_shortcut_not_enough_width">No hay suficiente espacio</string>
     <string name="home_shortcut_remove_slot">Eliminar espacio</string>
-    <string name="home_shortcut_status">Estado y advertencias</string>
-    <string name="home_shortcut_marker">Añadir marcador</string>
+    <string name="home_shortcut_status">Métrica</string>
+    <string name="home_shortcut_marker">Añadir 2525D</string>
     <string name="home_shortcut_manual_alert">Alerta manual</string>
     <string name="home_shortcut_plugin_launch_unavailable">No se puede abrir el complemento</string>
     <string name="home_shortcut_settings">Ajustes</string>
     <string name="home_shortcut_edit_hint">Mantén pulsado para cambiar</string>
     <string name="home_shortcut_connected">Conectado</string>
     <string name="home_shortcut_disconnected">Desconectado</string>
-    <string name="home_shortcut_selected">Seleccionado</string>
+    <string name="home_shortcut_selected">En esta casilla</string>
     <string name="home_shortcut_unread">Mensajes nuevos</string>
     <string name="home_layout">Pantalla de inicio</string>
     <string name="home_layout_dashboard">Panel</string>

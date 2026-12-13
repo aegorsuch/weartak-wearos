@@ -227,6 +227,40 @@ class HomeShortcutPreferencesTest {
     }
 
     @Test
+    fun alphabetizeUsesVisualReadingOrderAndPreservesLayout() {
+        store.addSlot(0, SlotDirection.BELOW, true)
+        store.addSlot(0, SlotDirection.RIGHT, true)
+        store.addSlot(1, SlotDirection.RIGHT, true)
+        store.save(0, HomeShortcut.MAP)
+        store.save(1, HomeShortcut.CHAT)
+        store.save(2, HomeShortcut.BLOODHOUND)
+        store.save(3, HomeShortcut.STATUS)
+        val layout = store.slotLayout(true)
+        assertEquals(listOf(0, 2, 1, 3), layout.readingOrder())
+
+        store.alphabetize(context, emptyList(), true)
+
+        val reloaded = HomeShortcutPreferences(preferences)
+        assertEquals(layout, reloaded.slotLayout(true))
+        assertEquals(
+            listOf(HomeShortcut.CHAT, HomeShortcut.MAP, HomeShortcut.BLOODHOUND, HomeShortcut.STATUS),
+            reloaded.readSlots(),
+        )
+    }
+
+    @Test
+    fun alphabetizeKeepsUnavailablePluginAndMovesEmptySlotsLast() {
+        repeat(3) { store.addSlot(it, SlotDirection.BELOW, true) }
+        store.save(0, HomeShortcut.MAP)
+        preferences.edit().putString("slot_1", "installed-plugin:missing.plugin").commit()
+        store.save(3, HomeShortcut.CHAT)
+        store.alphabetize(context, emptyList(), true)
+        assertEquals("installed-plugin:missing.plugin", preferences.getString("slot_1", null))
+        assertEquals(listOf(HomeShortcut.CHAT, null, HomeShortcut.MAP, null), store.readSlots())
+        assertEquals(4, store.slotCount())
+    }
+
+    @Test
     fun pluginsShortcutTargetsExistingSettingsPage() {
         val intent = settingsShortcutIntent(context, "plugins")
         assertEquals("plugins", settingsShortcutRoute(intent))

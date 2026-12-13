@@ -1,5 +1,6 @@
 package com.aitech.weartak_civ.presentation
 
+import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import com.aitech.weartak_civ.data.MoppStatus
@@ -181,7 +182,7 @@ class PluginMenuEntryTest {
     @Test
     fun moppSubtitleUsesCurrentStatusWithoutChangingManifestFallback() {
         val plugin = pluginUi("com.weartak.plugin.mopp", "MOPP")
-            .copy(menuSubtitle = "Protective posture")
+            .copy(packageName = MoppPluginAvailability.PACKAGE, menuSubtitle = "Protective posture")
         assertEquals("Protective posture", plugin.menuLabel(null, "None"))
         assertEquals(
             listOf("None", "MOPP0", "MOPP1", "MOPP2", "MOPP3", "MOPP4"),
@@ -197,8 +198,17 @@ class PluginMenuEntryTest {
             .copy(packageName = "com.weartak.plugin.mopp.other", menuSubtitle = "Other status")
         assertEquals("Other status", plugin.menuLabel(MoppStatus.LEVEL_2, "None"))
         assertEquals(null, plugin.copy(pluginId = "com.weartak.plugin.gotenna").menuLabel(MoppStatus.NONE, "None"))
-        assertEquals("MOPP2", plugin.copy(packageName = "com.weartak.plugin.mopp", pluginId = "other-id")
+        assertEquals("MOPP2", plugin.copy(packageName = MoppPluginAvailability.PACKAGE, pluginId = "other-id")
             .menuLabel(MoppStatus.LEVEL_2, "None"))
+    }
+
+    @Test
+    fun oppositeChannelMoppKeepsManifestSubtitle() {
+        val oppositePackage = if (MoppPluginAvailability.PACKAGE == "com.weartak.plugin.mopp.dev")
+            "com.weartak.plugin.mopp" else "com.weartak.plugin.mopp.dev"
+        val plugin = pluginUi("com.weartak.plugin.mopp", "MOPP")
+            .copy(packageName = oppositePackage, menuSubtitle = "Protective posture")
+        assertEquals("Protective posture", plugin.menuLabel(MoppStatus.LEVEL_2, "None"))
     }
 
     @Test

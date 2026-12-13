@@ -96,6 +96,29 @@ internal fun SlotLayout.minimumHeight(): Int = when (this) {
     }
 }
 
+internal fun SlotLayout.readingOrder(): List<Int> {
+    data class Position(val index: Int, val top: Double, val left: Double)
+
+    fun collect(layout: SlotLayout, left: Double, top: Double, width: Double, height: Double): List<Position> =
+        when (layout) {
+            is SlotLayout.Slot -> listOf(Position(layout.index, top, left))
+            is SlotLayout.Split -> if (layout.direction == SlotDirection.RIGHT) {
+                val firstWidth = width * layout.firstFraction
+                collect(layout.first, left, top, firstWidth, height) +
+                    collect(layout.second, left + firstWidth, top, width - firstWidth, height)
+            } else {
+                val firstHeight = height * layout.first.rowUnits() /
+                    (layout.first.rowUnits() + layout.second.rowUnits())
+                collect(layout.first, left, top, width, firstHeight) +
+                    collect(layout.second, left, top + firstHeight, width, height - firstHeight)
+            }
+        }
+
+    return collect(this, 0.0, 0.0, 1.0, 1.0)
+        .sortedWith(compareBy<Position> { kotlin.math.round(it.top * 1_000_000) }.thenBy { it.left })
+        .map { it.index }
+}
+
 internal fun SlotLayout.minimumWidth(): Float = when (this) {
     is SlotLayout.Slot -> 48f
     is SlotLayout.Split -> if (direction == SlotDirection.RIGHT) {

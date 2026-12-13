@@ -1,5 +1,7 @@
 <resources>
-    <string name="home_shortcut_indicators">Chỉ báo hệ thống</string>
+    <string name="home_shortcut_add_button">Thêm nút</string>
+    <string name="home_shortcut_alphabetize">Sắp xếp theo chữ cái</string>
+    <string name="home_shortcut_indicators">Trạng thái</string>
     <string name="home_shortcut_battery_level">Pin: %1$d%%</string>
     <string name="home_shortcuts">Lối tắt màn hình chính</string>
     <string name="home_shortcut_slot">Nút %1$d</string>
@@ -10,15 +12,15 @@
     <string name="home_shortcut_add_below">Thêm ô bên dưới</string>
     <string name="home_shortcut_not_enough_width">Không đủ chiều rộng</string>
     <string name="home_shortcut_remove_slot">Xóa ô</string>
-    <string name="home_shortcut_status">Trạng thái và cảnh báo</string>
-    <string name="home_shortcut_marker">Đặt điểm đánh dấu</string>
+    <string name="home_shortcut_status">Chỉ số</string>
+    <string name="home_shortcut_marker">Đặt 2525D</string>
     <string name="home_shortcut_manual_alert">Cảnh báo thủ công</string>
     <string name="home_shortcut_plugin_launch_unavailable">Không thể mở plugin</string>
     <string name="home_shortcut_settings">Cài đặt</string>
     <string name="home_shortcut_edit_hint">Nhấn giữ để thay đổi</string>
     <string name="home_shortcut_connected">Đã kết nối</string>
     <string name="home_shortcut_disconnected">Đã ngắt kết nối</string>
-    <string name="home_shortcut_selected">Đã chọn</string>
+    <string name="home_shortcut_selected">Trong ô này</string>
     <string name="home_shortcut_unread">Tin nhắn mới</string>
     <string name="home_layout">Màn hình chính</string>
     <string name="home_layout_dashboard">Bảng điều khiển</string>
