@@ -55,9 +55,10 @@ class MapChannelsButtonTest {
             listOf(TakChannel("one", "in", true, 0), TakChannel("two", "in", true, 1),
                 TakChannel("three", "in", false, 2)),
         ))
+        val expanded = mutableStateOf(false)
         compose.setContent {
             Box(Modifier.width(126.dp)) {
-                ServerDropdown(channelServerHeading(server.value), mutableStateOf(false), {})
+                ServerDropdown(channelServerHeading(server.value), expanded, {})
             }
         }
         val text = "ODIN-TAKX-SERVER (2)"
