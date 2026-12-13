@@ -103,13 +103,11 @@ class TAKConnectServiceLifecycleTest {
                 "user", "password", "", "", serverId,
             )
         )
-        every { repository.getEnableEsriEndpoint } returns flowOf(false)
         every { repository.getEnableTakEndpoint } returns takEnabled
         every { repository.latestDeviceWornObservation } returns worn
         every { repository.chargingState } returns charging
         every { repository.dockType } returns dock
         every { repository.stayConnectedOffWrist } returns stayConnectedOffWrist
-        every { repository.getEsriEndpoint } returns flowOf("")
         every { repository.takServerConfigurationRefreshes } returns emptyFlow()
         every { repository.geofenceServiceEnabled } returns MutableStateFlow(false)
         every { repository.multicastEnabled } returns MutableStateFlow(false)

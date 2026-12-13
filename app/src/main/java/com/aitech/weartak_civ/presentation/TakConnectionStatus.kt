@@ -13,8 +13,19 @@ internal fun takServerSettingsTitle(serverCount: Int): Int =
 @StringRes
 internal fun takServerRowStatusLabel(checked: Boolean, masterEnabled: Boolean, status: String, offBodyWaiting: Boolean): Int? =
     if (checked) takServerStatusLabel(masterEnabled, status, offBodyWaiting)
-        .takeUnless { it == R.string.tak_status_connected || it == R.string.plugin_route_connecting }
+        .takeUnless {
+            it == R.string.tak_status_connected || it == R.string.plugin_route_connecting ||
+                it == R.string.tak_status_not_connected
+        }
     else null
+
+@StringRes
+internal fun takServerRowIconDescription(checked: Boolean, masterEnabled: Boolean, status: String, offBodyWaiting: Boolean): Int? {
+    if (!checked || !masterEnabled) return null
+    return takServerStatusLabel(masterEnabled, status, offBodyWaiting).takeIf {
+        it == R.string.plugin_route_connecting || it == R.string.tak_status_not_connected
+    }
+}
 
 @StringRes
 internal fun sitxMainNetworkStatus(enabled: Boolean): Int? =

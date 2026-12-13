@@ -1386,7 +1386,13 @@ internal fun HiddenBaseMapLayers(baseLayerIds: Set<String>, hiddenLayerIds: Set<
 // SHARED OVERLAY MANAGER COMPONENTS
 // Displays one clickable visibility option with an eye icon
 @Composable
-fun ToggleRow(label: String, visible: Boolean, onToggle: () -> Unit, enabled: Boolean = true) {
+fun ToggleRow(
+    label: String,
+    visible: Boolean,
+    onToggle: () -> Unit,
+    enabled: Boolean = true,
+    fitOrWrapLabel: Boolean = false,
+) {
     // Make the entire row clickable instead of only the icon
     Row(
         verticalAlignment = Alignment.Top,
@@ -1408,7 +1414,16 @@ fun ToggleRow(label: String, visible: Boolean, onToggle: () -> Unit, enabled: Bo
                 .size(14.dp)
                 .width(16.dp)
         )
-        Text(label, color = Color.White, fontSize = 10.sp)
+        if (fitOrWrapLabel) {
+            FittedOrWrappedSettingsText(
+                label,
+                style = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 10.sp),
+                minFontSize = 7.sp,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Text(label, color = Color.White, fontSize = 10.sp)
+        }
     }
 }
 
@@ -1432,7 +1447,12 @@ fun ServerDropdown(label: String, opened: MutableState<Boolean>, onToggle: () ->
                 .size(22.dp)
                 .padding(end = 2.dp),
         )
-        Text(label, color = Color.White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FittedOrWrappedSettingsText(
+            label,
+            style = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 9.sp),
+            minFontSize = 7.sp,
+            modifier = Modifier.weight(1f),
+        )
         Icon(
             imageVector =
                 if (opened.value)
@@ -1732,6 +1752,15 @@ fun OverlayManagerPopup(
 }
 
 @Composable
+internal fun channelServerHeading(server: TakServerChannels): String {
+    val count = if (server.status in setOf(TakChannelStatus.READY, TakChannelStatus.EMPTY)) {
+        server.channels.count { it.active }
+    } else null
+    return if (count == null) server.serverName else
+        stringResource(R.string.data_sync_server_subscribed_count, server.serverName, count)
+}
+
+@Composable
 fun LayerChannelsPopup(
     onDismiss: () -> Unit,
     mapVm: MapViewModel,
@@ -1779,7 +1808,7 @@ fun LayerChannelsPopup(
                     ) { _, (_, serverItem) ->
                         val channelsVisible = remember(serverItem.serverId) { mutableStateOf(false) }
                         ServerDropdown(
-                            label = serverItem.serverName,
+                            label = channelServerHeading(serverItem),
                             opened = channelsVisible,
                             onToggle = {
                                 if (channelsVisible.value) {
@@ -1830,6 +1859,7 @@ fun LayerChannelsPopup(
                                             channelItem.name
                                         },
                                         visible = channelItem.active,
+                                        fitOrWrapLabel = true,
                                         onToggle = {
                                             if (!channelItem.updating) {
                                                 Log.i(

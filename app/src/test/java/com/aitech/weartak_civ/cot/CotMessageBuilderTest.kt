@@ -2,7 +2,6 @@ package com.aitech.weartak_civ.cot
 
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.integration.plugin.HandlerExertion
-import com.aitech.weartak_civ.service.LegacyPliPayloadBuilder
 import com.aitech.weartak_civ.service.HailPliDetailSelector
 import com.aitech.weartak_civ.service.BatteryPowerObserver.DockType
 import org.junit.Assert.assertEquals
@@ -23,7 +22,7 @@ class CotMessageBuilderTest {
             plugin = { pluginCalls++; "<__hail>plugin</__hail>" },
         )
         val xml = CotMessageBuilder.pli(pliSnapshot(),
-            CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", false, detail))
+            CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", detail))
         val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(InputSource(StringReader(xml))).documentElement
         assertEquals(0, pluginCalls)
@@ -39,7 +38,7 @@ class CotMessageBuilderTest {
                 usePlugin = true,
             )
             val xml = CotMessageBuilder.pli(pliSnapshot(),
-                CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", false, detail))
+                CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", detail))
             val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(InputSource(StringReader(xml))).documentElement
             val hail = event.getElementsByTagName("__hail")
@@ -55,17 +54,13 @@ class CotMessageBuilderTest {
     @Test fun handlerOverrideChangesOnlyOutboundExertion() {
         val native = pliSnapshot().copy(monitoredPhysio = physio().data)
         val replaced = HandlerExertion.pli(native, 0.75)
-        val options = CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", false, "")
+        val options = CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", "")
         assertTrue(CotMessageBuilder.pli(replaced, options).contains("<exert>0.75</exert>"))
         assertTrue(CotDetailBuilder.dittoTrack(replaced.monitoredPhysio, 80, "EAGLE", "Medic", "Blue",
             "watch-1", 0f, 0f, dittoA = "peer", dittoVersion = "1", dittoDeviceName = "watch")
             .contains("<exert>0.75</exert>"))
         assertEquals(native.monitoredPhysio!!.copy(exertion = 0.75), replaced.monitoredPhysio)
         assertEquals(native.physioData, replaced.physioData)
-        val legacy = LegacyPliPayloadBuilder.build(replaced,
-            LegacyPliPayloadBuilder.Options("EAGLE", "Medic", "Blue", false, true, true))
-        assertTrue(legacy.esriGeoJson!!.contains("\"exertion\":0.75"))
-        assertTrue(legacy.tabletCommandJson!!.contains("\"exertion\":0.75"))
         assertEquals(.25, native.monitoredPhysio!!.exertion!!, 0.0)
         assertEquals(native, HandlerExertion.pli(native, null))
         assertEquals(native.copy(monitoredPhysio = null),
@@ -86,7 +81,7 @@ class CotMessageBuilderTest {
         val uid = "WEAROS_056b9ca33004b318"
         val snapshot = base.copy(systemData = base.systemData.copy(deviceId = uid))
         val xml = CotMessageBuilder.pli(snapshot,
-            CotMessageBuilder.PliOptions("ODIN-WEARTAK", "Medic", "Blue", false, "",
+            CotMessageBuilder.PliOptions("ODIN-WEARTAK", "Medic", "Blue", "",
                 dittoMetadata = CotDetailBuilder.DittoMetadata("watch-sdk-peer", "T004b318", "runtime-sdk")))
         val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(InputSource(StringReader(xml))).documentElement
@@ -109,7 +104,7 @@ class CotMessageBuilderTest {
         )
         for (local in listOf(metadata, null)) {
             val xml = CotMessageBuilder.pli(pliSnapshot(),
-                CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", false, "",
+                CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", "",
                     dittoMetadata = local))
             val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(InputSource(StringReader(xml))).documentElement
@@ -160,7 +155,7 @@ class CotMessageBuilderTest {
             val base = pliSnapshot()
             val snapshot = base.copy(loc = base.loc!!.copy(provider = provider, coordinateSource = source))
             val xml = CotMessageBuilder.pli(snapshot,
-                CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", false, ""))
+                CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", ""))
             val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(InputSource(StringReader(xml))).documentElement
             val precision = event.getElementsByTagName("precisionlocation").item(0) as Element
@@ -174,98 +169,31 @@ class CotMessageBuilderTest {
 
     @Test
     fun pliMatchesLegacyStructureWithStatus() {
-        val actual = CotMessageBuilder.pli(pliSnapshot(), CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", false, "<hail/>"))
+        val actual = CotMessageBuilder.pli(pliSnapshot(), CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", "<hail/>"))
         val legacy = "<?xml version='1.0' encoding='UTF-8' standalone='yes'?><event version='2.0' uid='watch-1' type='a-f-G-U-C' time='$START' start='$START' stale='$STALE' how='m-g'><point lat='41.000000' lon='-87.000000' hae='100.0' ce='4' le='5'/><detail><status readiness='true' battery='80'/><remarks/><contact endpoint='*:-1:stcp' callsign='EAGLE'/><__group role='Team Member' name='Cyan'/><track course='45' speed='3'/><hail/></detail></event>"
         val expected = legacy.replace("<detail>", "<detail>${CotDetailBuilder.takv()}")
             .replace("<remarks/>", "<remarks/>${CotDetailBuilder.physiology("watch-1", null, 80)}${CotDetailBuilder.biometrics("watch-1", null, 80)}")
         assertEquals(project(expected), project(actual))
     }
 
-    @Test fun pliTelemetryIsIndependentOfBatdokAndGatesVitalsOnMonitoredPhysio() {
+    @Test fun pliGatesVitalsOnMonitoredPhysioAndOmitsBatdok() {
         for (monitoring in listOf(false, true)) {
-            for (batdok in listOf(false, true)) {
-                val snapshot = pliSnapshot().copy(monitoredPhysio = physio().data.takeIf { monitoring })
-                val xml = CotMessageBuilder.pli(snapshot,
-                    CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", batdok, ""))
-                assertTrue(xml.contains(CotDetailBuilder.physiology("watch-1", snapshot.monitoredPhysio, 80)))
-                val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-                    .parse(InputSource(StringReader(xml))).documentElement
-                for (detailTag in listOf("physiology", "biometrics")) {
-                    assertEquals(1, root.getElementsByTagName(detailTag).length)
-                    val telemetry = root.getElementsByTagName(detailTag).item(0) as Element
-                    assertEquals("detail", telemetry.parentNode.nodeName)
-                    for ((tag, value) in listOf("hr" to "72", "skt" to "98.6", "exert" to "0.25")) {
-                        assertEquals(if (monitoring) 1 else 0, telemetry.getElementsByTagName(tag).length)
-                        if (monitoring) assertEquals(value, telemetry.getElementsByTagName(tag).item(0).textContent)
-                    }
-                }
-                assertEquals(if (batdok) 1 else 0, root.getElementsByTagName("_atmist_").length)
-            }
-        }
-    }
-
-    @Test
-    fun batdokHeartRateOnlyUsesIncidentTimeNotExpiration() {
-        assertBatdokVitalTimes(72, -1f)
-    }
-
-    @Test
-    fun batdokHeartRateAndTemperatureUseIncidentTimeNotExpiration() {
-        assertBatdokVitalTimes(72, 98.6f)
-    }
-
-    @Test
-    fun batdokTemperatureOnlyKeepsIncidentTime() {
-        assertBatdokVitalTimes(-1, 98.6f)
-    }
-
-    private fun assertBatdokVitalTimes(heartRateBpm: Int, skinTempF: Float) {
-        val epoch = Instant.parse("2026-10-15T12:34:56.789Z").toEpochMilli()
-        val staleOffsets = listOf(60, 300).flatMap { reportingIntervalSeconds ->
-            // Exercise both the reported historical offsets and the current PLI policy.
-            listOf(3 * reportingIntervalSeconds, 2 * reportingIntervalSeconds + 15)
-        }
-        for (staleOffsetSeconds in staleOffsets) {
-            val eventTime = CotEventTimeFactory.at(
-                nowMillis = epoch,
-                staleOffset = CotTimeOffset(seconds = staleOffsetSeconds),
-            )
-            val physio = physio().copy(data = physio().data.copy(
-                heartRateBpm = heartRateBpm,
-                skinTempF = skinTempF,
-            ))
-            val xml = CotMessageBuilder.pli(
-                pliSnapshot().copy(time = eventTime, physioData = physio),
-                CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", true, ""),
-            )
-            val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            val snapshot = pliSnapshot().copy(monitoredPhysio = physio().data.takeIf { monitoring })
+            val xml = CotMessageBuilder.pli(snapshot,
+                CotMessageBuilder.PliOptions("EAGLE", "Medic", "Blue", ""))
+            assertTrue(xml.contains(CotDetailBuilder.physiology("watch-1", snapshot.monitoredPhysio, 80)))
+            val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(InputSource(StringReader(xml))).documentElement
-            assertEquals(eventTime.startCot, event.getAttribute("time"))
-            assertEquals(eventTime.startCot, event.getAttribute("start"))
-            assertEquals(eventTime.staleCot, event.getAttribute("stale"))
-            assertEquals(
-                epoch + staleOffsetSeconds * 1_000L,
-                Instant.parse(event.getAttribute("stale")).toEpochMilli(),
-            )
-
-            val atmistNodes = event.getElementsByTagName("_atmist_")
-            assertEquals(1, atmistNodes.length)
-            val atmist = atmistNodes.item(0) as Element
-            assertEquals("30", atmist.getAttribute("age"))
-            assertEquals(eventTime.startCot, atmist.getAttribute("timeOfIncident"))
-            val expectedTuples = buildList {
-                if (heartRateBpm != -1) add("(HR,72,$epoch)")
-                if (skinTempF != -1f) add("(Temp,98.6 (F) 37 (C),$epoch)")
+            for (detailTag in listOf("physiology", "biometrics")) {
+                assertEquals(1, root.getElementsByTagName(detailTag).length)
+                val telemetry = root.getElementsByTagName(detailTag).item(0) as Element
+                assertEquals("detail", telemetry.parentNode.nodeName)
+                for ((tag, value) in listOf("hr" to "72", "skt" to "98.6", "exert" to "0.25")) {
+                    assertEquals(if (monitoring) 1 else 0, telemetry.getElementsByTagName(tag).length)
+                    if (monitoring) assertEquals(value, telemetry.getElementsByTagName(tag).item(0).textContent)
+                }
             }
-            val vitals = atmist.getElementsByTagName("vitalSign")
-            assertEquals(expectedTuples.size, vitals.length)
-            expectedTuples.forEachIndexed { index, tuple ->
-                val vital = vitals.item(index) as Element
-                assertEquals(index.toString(), vital.getAttribute("index"))
-                assertEquals(tuple, vital.textContent)
-                assertEquals(atmist.getAttribute("timeOfIncident"), vital.getAttribute("timestamp"))
-                assertEquals(epoch, Instant.parse(vital.getAttribute("timestamp")).toEpochMilli())
-            }
+            assertEquals(0, root.getElementsByTagName("_atmist_").length)
         }
     }
 
@@ -402,7 +330,7 @@ class CotMessageBuilderTest {
                 assertEquals("2026-10-22T14:18:18.469Z", rootAttribute(xml, "stale"))
             }
     @Test fun pliNeverInventsPositionFromMissingOrInvalidFix() {
-        val options = CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", false, "")
+        val options = CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", "")
         val valid = pliSnapshot()
         for (location in listOf(null, valid.loc!!.copy(timeMillis = 0),
             valid.loc.copy(lat = Double.NaN), valid.loc.copy(lon = 181.0))) {
@@ -420,17 +348,13 @@ class CotMessageBuilderTest {
             Locale.setDefault(Locale.GERMANY)
             assertEquals("Test locale must use a decimal comma", "1,5", "%.1f".format(1.5))
             val xml = CotMessageBuilder.pli(pliSnapshot(),
-                CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", true, ""))
+                CotMessageBuilder.PliOptions("EAGLE", "Team Member", "Cyan", ""))
             val event = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(InputSource(StringReader(xml))).documentElement
             val point = event.getElementsByTagName("point").item(0) as Element
             assertEquals("41.000000", point.getAttribute("lat"))
             assertEquals("-87.000000", point.getAttribute("lon"))
             assertEquals("100.0", point.getAttribute("hae"))
-            val vitals = event.getElementsByTagName("vitalSign")
-            val temperature = (0 until vitals.length).map { vitals.item(it).textContent }
-                .single { it.startsWith("(Temp,") }
-            assertTrue(temperature, temperature.startsWith("(Temp,98.6 (F) 37 (C),"))
         } finally {
             Locale.setDefault(original)
         }

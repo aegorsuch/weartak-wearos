@@ -228,7 +228,6 @@ android_host_regression:
     - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-310-hail-core-removal" && $CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-333-remove-core-crm" && $CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-369-dart-opt-in" && $CI_PIPELINE_SOURCE == "push"'
-    - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-batdok-patient-sharing" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "web"'
 
 verify_tak_sdk_source_access:
   stage: test
@@ -487,7 +486,7 @@ agp_resolution_diagnostic:
 # Common WearTAK release build
 #
 # This is a hidden job and does not run by itself.
-# Main, official and manual BATTAK trial builds reuse this configuration.
+# Main and official builds reuse this configuration.
 # ---------------------------------------------------------------------------
 
 .release_build:
@@ -518,8 +517,6 @@ agp_resolution_diagnostic:
       [ -n "$RELEASE_KEY_ALIAS" ] || { echo "ERROR: RELEASE_KEY_ALIAS missing"; exit 1; }
       [ -n "$RELEASE_KEY_PASSWORD" ] || { echo "ERROR: RELEASE_KEY_PASSWORD missing"; exit 1; }
       [ -n "$DITTO_COMMUNITY_IDENTITY" ] || { echo "ERROR: DITTO_COMMUNITY_IDENTITY missing"; exit 1; }
-      [ -n "$BATTAK_INTEROP_PASSPHRASE" ] || { echo "ERROR: BATTAK_INTEROP_PASSPHRASE missing"; exit 1; }
-      [ -n "$BATTAK_INTEROP_SALT_BASE64" ] || { echo "ERROR: BATTAK_INTEROP_SALT_BASE64 missing"; exit 1; }
 
     # Recreate the exact release keystore used locally.
     - printf '%s' "$WEARTAK_RELEASE_KEYSTORE_B64" | base64 -d > "$CI_PROJECT_DIR/app/weartak.keystore"
@@ -553,7 +550,7 @@ agp_resolution_diagnostic:
   script:
     # Build the same release APK that we previously built manually.
     # Share the 4Gi Gradle heap with Kotlin and bound workers within the 8Gi container.
-    - ./gradlew --profile --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process -PbatdokAcceptance=true :app:assembleRelease :openvpn-plugin:assembleRelease :weartak-plugin-host-services-sdk:assembleRelease
+    - ./gradlew --profile --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :openvpn-plugin:assembleRelease :weartak-plugin-host-services-sdk:assembleRelease
     - sh ci/verify_host_services_aar.sh
 
     # Verify that the resulting APK is signed with the established
@@ -654,7 +651,7 @@ arm64_qualification:
     name: battak-release
     action: prepare
   script:
-    - ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process -PbatdokAcceptance=true -PweartakArm64Qualification=true :app:assembleRelease
+    - ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process -PweartakArm64Qualification=true :app:assembleRelease
     - |
       APK_LIST="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print)"
       APK_COUNT="$(printf '%s\n' "$APK_LIST" | sed '/^$/d' | wc -l | tr -d ' ')"

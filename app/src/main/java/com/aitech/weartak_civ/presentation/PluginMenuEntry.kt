@@ -20,19 +20,16 @@ import com.aitech.weartak_civ.integration.plugin.TrustedCommunityPlugin
 import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
 
 internal enum class BuiltInPlugin(@DrawableRes val brandIconRes: Int? = null) {
-    BATDOK(R.drawable.batdok),
     COMMANDS(R.drawable.ic_commands_megaphone),
     COMPANION(R.drawable.weartak_companion_plugin),
     DART(R.drawable.ic_integration_certus),
     DATA_SYNC(R.drawable.ic_data_sync),
     DITTO(R.drawable.ic_integration_ditto),
-    ESRI(R.drawable.plugin_esri_logo),
     EVERYWHERE_COMMS(R.drawable.ic_integration_everywhere),
     FALCON(R.drawable.ic_integration_certus),
     OPENVPN,
     SENSOR_MANAGER(R.drawable.ic_sensor_manager),
-    SOMEWEAR_LABS(R.drawable.ic_integration_somewear),
-    TABLET_COMMAND(R.drawable.plugin_tablet_command_logo);
+    SOMEWEAR_LABS(R.drawable.ic_integration_somewear);
 
     val locksDuringPhoneManagement: Boolean
         get() = when (this) {
@@ -40,6 +37,13 @@ internal enum class BuiltInPlugin(@DrawableRes val brandIconRes: Int? = null) {
             else -> false
         }
 }
+
+internal fun builtInMenuTitle(title: String, hostPackage: String): String =
+    if (hostPackage == "com.weartak.wearos.dev" && !title.endsWith(" Dev", ignoreCase = true)) {
+        "$title Dev"
+    } else {
+        title
+    }
 
 @Composable
 internal fun BuiltInPluginToggleChip(
@@ -58,7 +62,6 @@ internal fun BuiltInPluginToggleChip(
         title = title,
         fitOrWrapTitle = true,
         label = when {
-            kind == BuiltInPlugin.ESRI || kind == BuiltInPlugin.TABLET_COMMAND -> null
             !checked && kind == BuiltInPlugin.DATA_SYNC -> null
             bonded -> stringResource(R.string.network_control_bonded)
             else -> label
@@ -85,6 +88,7 @@ internal fun DataSyncPluginChip(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
+    title: String? = null,
 ) {
     val configuredServers = servers.filter { it.serverId in configuredServerIds }
     val count = if (configuredServerIds.isNotEmpty() &&
@@ -98,7 +102,7 @@ internal fun DataSyncPluginChip(
     BuiltInPluginToggleChip(
         kind = BuiltInPlugin.DATA_SYNC,
         phoneManagedSettings = phoneManagedSettings,
-        title = stringResource(R.string.data_sync),
+        title = title ?: stringResource(R.string.data_sync),
         label = label,
         checked = enabled,
         onCheckedChange = onCheckedChange,

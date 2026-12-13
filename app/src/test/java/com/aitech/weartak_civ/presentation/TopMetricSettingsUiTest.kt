@@ -79,6 +79,31 @@ class TopMetricSettingsUiTest {
         compose.runOnIdle { assertTrue(checked.value); assertEquals(1, opens) }
     }
 
+    @Test fun missionNameFitsAndSubscriptionRemainsAccessible() {
+        val checked = mutableStateOf(false)
+        val enabled = mutableStateOf(true)
+        compose.setContent {
+            WearTAKCIVTheme {
+                Box(Modifier.width(168.dp)) {
+                    MissionSubscriptionChip("ODIN-TAKX-MISSION", checked.value, enabled.value) {
+                        checked.value = it
+                    }
+                }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("ODIN-TAKX-MISSION")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().didOverflowWidth)
+        assertFalse(layouts.single().isLineEllipsized(0))
+        compose.onNodeWithText("Not subscribed").assertDoesNotExist()
+        compose.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithText("Subscribed").assertDoesNotExist()
+        compose.runOnIdle { enabled.value = false }
+        compose.onNode(isToggleable()).assertIsNotEnabled()
+    }
+
     @Test fun callsignAndPressureLabelsFitSmallWatch() {
         val labels = listOf("Callsign and Device Prefs", "Low Pressure Alert", "High Pressure Alert")
         compose.setContent {

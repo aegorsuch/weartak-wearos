@@ -386,11 +386,6 @@ fun WearTAKSettingsNav(
     val wifiSsidList by settingsVm.savedWifiSsidList.collectAsState()
 
     val enablePhysiologicalServices by settingsVm.savedEnablePhysiologicalServices.collectAsState()
-    val enableBatdokCot by settingsVm.savedEnableBatdokCot.collectAsState()
-    val batdokSharingConsent by settingsVm.savedBatdokSharingConsent.collectAsState()
-    val batdokPatientStatus by settingsVm.batdokPatientStatus.collectAsState()
-    val batdokPatientFailureCode by settingsVm.batdokPatientFailureCode.collectAsState()
-    val batdokSharingSaveFailed by settingsVm.batdokSharingSaveFailed.collectAsState()
     val takServerList by settingsVm.savedTakServerList.collectAsState()
 
     val enableMulticast by settingsVm.savedEnableMulticast.collectAsState()
@@ -421,11 +416,6 @@ fun WearTAKSettingsNav(
     }
     val enableSmsAlerts by settingsVm.savedEnableSmsForAlerts.collectAsState()
     val smsNumberList by settingsVm.savedSmsNumbersList.collectAsState()
-    val enableTabletCommandEndpoint by settingsVm.savedEnableTabletCommandEndpoint.collectAsState()
-    val tabletCommandEndpoint by settingsVm.savedTabletCommandEndpoint.collectAsState()
-    val tabletCommandAPIKey by settingsVm.savedTabletCommandApikey.collectAsState()
-    val enableEsriEndpoint by settingsVm.savedEnableEsriEndpoint.collectAsState()
-    val esriEndpoint by settingsVm.savedEsriEndpoint.collectAsState()
 
     val enableBatteryAlerts by settingsVm.savedEnableBatteryAlerts.collectAsState()
     val enablePhysioAlerts by settingsVm.savedEnablePhysiologicalAlerts.collectAsState()
@@ -1540,10 +1530,9 @@ fun WearTAKSettingsNav(
                                             ) else if (takServerStatus == TAK_SERVER_CONNECTING_STRING) painterResource(
                                                 R.drawable.tak_server_connecting
                                             ) else painterResource(R.drawable.tak_server_disconnected),
-                                            contentDescription =
-                                                if (takServerChecked && enableTakEndpoint &&
-                                                    takServerStatus == TAK_SERVER_CONNECTING_STRING
-                                                ) stringResource(R.string.plugin_route_connecting) else null,
+                                            contentDescription = takServerRowIconDescription(
+                                                takServerChecked, enableTakEndpoint, takServerStatus, offBodyWaiting
+                                            )?.let { stringResource(it) },
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .padding(end = 2.dp),
@@ -2349,70 +2338,6 @@ fun WearTAKSettingsNav(
                 }
             )
         }
-        composable("tablet_command"){
-            WearTAKPageWithBackArrow(
-                title =  stringResource(R.string.tablet_command),
-                columnContent = {
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "tablet_command_api_key",
-                            title =  stringResource(R.string.api_key),
-                            state = tabletCommandAPIKey,
-                            navController = navController
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "tablet_command_endpoint",
-                            title =  stringResource(R.string.endpoint),
-                            state = tabletCommandEndpoint,
-                            navController = navController
-                        )
-                    }
-                },
-                navController = navController,
-            )
-        }
-        composable("tablet_command_endpoint"){
-            WearTAKStringEntryPage(
-                navController = navController,
-                item = tabletCommandEndpoint,
-                label =  stringResource(R.string.endpoint),
-                confirmFunction = { settingsVm.storeTabletCommandEndpoint(it) }
-            )
-        }
-        composable("tablet_command_api_key"){
-            WearTAKStringEntryPage(
-                navController = navController,
-                item = tabletCommandAPIKey,
-                label =  stringResource(R.string.api_key),
-                confirmFunction = { settingsVm.storeTabletCommandApikey(it) }
-            )
-        }
-        composable("esri"){
-            WearTAKPageWithBackArrow(
-                title =  stringResource(R.string.esri),
-                columnContent = {
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "esri_endpoint",
-                            title =  stringResource(R.string.endpoint),
-                            state = esriEndpoint,
-                            navController = navController
-                        )
-                    }
-                },
-                navController = navController,
-            )
-        }
-        composable("esri_endpoint"){
-            WearTAKStringEntryPage(
-                navController = navController,
-                item = esriEndpoint,
-                label =  stringResource(R.string.endpoint),
-                confirmFunction = { settingsVm.storeEsriEndpoint(it) }
-            )
-        }
         //Network Settings ^^^
 
         //Alerting Settings vvv
@@ -3072,19 +2997,16 @@ fun WearTAKSettingsNav(
             val menuPlugins = pluginList.forPluginMenu(context.packageName)
             val menuEntries = (
                 listOf(
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.BATDOK, stringResource(R.string.batdok)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.COMMANDS, stringResource(R.string.chat_commands)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.COMPANION, stringResource(R.string.companion_app)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.COMMANDS, builtInMenuTitle(stringResource(R.string.chat_commands), context.packageName)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.COMPANION, builtInMenuTitle(stringResource(R.string.companion_app), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, stringResource(R.string.gunshot_detection)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.DATA_SYNC, stringResource(R.string.data_sync)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.ESRI, stringResource(R.string.esri)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.DATA_SYNC, builtInMenuTitle(stringResource(R.string.data_sync), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, stringResource(R.string.everywhere_comms)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, stringResource(R.string.uas_detection)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, stringResource(R.string.openvpn)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SENSOR_MANAGER, stringResource(R.string.sensor_manager)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, stringResource(R.string.somewear_labs)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.TABLET_COMMAND, stringResource(R.string.tablet_command)),
-                    PluginMenuEntry.Market(stringResource(R.string.takwerx_market_title)),
+                    PluginMenuEntry.Market(builtInMenuTitle(stringResource(R.string.takwerx_market_title), context.packageName)),
                 ) + menuPlugins.installedPluginMenuEntries()
             ).withoutSomewearPlaceholder().withoutUninstalledPlaceholders(menuPlugins).alphabetizedPluginEntries()
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -3133,17 +3055,9 @@ fun WearTAKSettingsNav(
                                 fitTitle = true,
                             )
                             is PluginMenuEntry.BuiltIn -> when (entry.kind) {
-                                BuiltInPlugin.BATDOK -> {
-                                    BatdokPatientToggle(
-                                        consent = batdokSharingConsent,
-                                        status = batdokPatientStatus,
-                                        failureCode = batdokPatientFailureCode,
-                                        onToggle = settingsVm::storeEnableBatdokCot,
-                                        saveFailed = batdokSharingSaveFailed
-                                    )
-                                }
                                 BuiltInPlugin.COMPANION -> {
                                     CompanionPluginChip(
+                                        title = entry.title,
                                         enabled = enableCompanionAppService,
                                         status = companionStatus,
                                         onToggle = { settingsVm.storeEnableCompanionAppService(it) },
@@ -3152,6 +3066,7 @@ fun WearTAKSettingsNav(
                                 }
                                 BuiltInPlugin.DATA_SYNC -> {
                                     DataSyncPluginChip(
+                                        title = entry.title,
                                         servers = serverMissions,
                                         configuredServerIds = takServerList.map { it.serverId }.toSet(),
                                         phoneManagedSettings = phoneManagedSettings,
@@ -3228,28 +3143,6 @@ fun WearTAKSettingsNav(
                                                 showPopup.value = true
                                             }
                                         },
-                                    )
-                                }
-                                BuiltInPlugin.ESRI -> {
-                                    BuiltInPluginToggleChip(
-                                        kind = entry.kind,
-                                        phoneManagedSettings = phoneManagedSettings,
-                                        title = entry.title,
-                                        label = null,
-                                        checked = enableEsriEndpoint,
-                                        onCheckedChange = { settingsVm.storeEnableEsriEndpoint(it) },
-                                        onClick = { navController.navigate("esri") }
-                                    )
-                                }
-                                BuiltInPlugin.TABLET_COMMAND -> {
-                                    BuiltInPluginToggleChip(
-                                        kind = entry.kind,
-                                        phoneManagedSettings = phoneManagedSettings,
-                                        title = entry.title,
-                                        label = null,
-                                        checked = enableTabletCommandEndpoint,
-                                        onCheckedChange = { settingsVm.storeEnableTabletCommandEndpoint(it) },
-                                        onClick = { navController.navigate("tablet_command") }
                                     )
                                 }
                                 BuiltInPlugin.EVERYWHERE_COMMS, BuiltInPlugin.SOMEWEAR_LABS -> {
@@ -3543,13 +3436,8 @@ fun WearTAKSettingsNav(
                             items = server.missions,
                             key = { _, missionState -> "${server.serverId}:${missionState.mission.name}" }
                         ) { _, missionState ->
-                            WearTAKSplitToggleChip(
+                            MissionSubscriptionChip(
                                 title = missionState.mission.name,
-                                label = if (missionState.subscribed) {
-                                    "Subscribed"
-                                } else {
-                                    "Not subscribed"
-                                },
                                 checked = missionState.subscribed,
                                 enabled = enableDataSync,
                                 onCheckedChange = { subscribed ->
@@ -3565,7 +3453,6 @@ fun WearTAKSettingsNav(
                                         )
                                     }
                                 },
-                                onClick = {}
                             )
                         }
                     }
@@ -4069,6 +3956,25 @@ internal fun PressureAlertSettingsChip(
     }
 }
 // Used for items that combine an enable toggle with a separate configuration action.
+@Composable
+internal fun MissionSubscriptionChip(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    WearTAKSplitToggleChip(
+        title = title,
+        label = null,
+        checked = checked,
+        enabled = enabled,
+        onCheckedChange = onCheckedChange,
+        onClick = {},
+        fitOrWrapTitle = true,
+        minTitleFontSize = 7.sp,
+    )
+}
+
 @Composable
 fun WearTAKSplitToggleChip(
     appIcon: @Composable () -> Unit = {}, //Optional icon

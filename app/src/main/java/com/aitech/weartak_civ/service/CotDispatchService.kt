@@ -48,9 +48,6 @@ import com.aitech.weartak_civ.manager.SMSManager
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.bhRepo
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.callsign
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableEsriEndpoint
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableTabletCommandEndpoint
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableBatdokCot
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.mainActivity
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.role
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.smsNumbersList
@@ -172,7 +169,7 @@ class CotDispatchService : Service() {
                     }
                 }
                 if (snapshot == null || location == null) {
-                    sendDataTAKServers(message.xml, false, includeCompatibilityOutputs = message.testDispatch == null,
+                    sendDataTAKServers(message.xml, false,
                         onWriteResult = if (message.testDispatch != null) reportTestWrite else null,
                         eligible = {
                             (message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true) &&
@@ -191,7 +188,7 @@ class CotDispatchService : Service() {
                             reportTestWrite(written)
                         }
                         callback
-                    }, includeCompatibilityOutputs = message.testDispatch == null,
+                    },
                         eligible = {
                             (message.testDispatch?.let { AdbTestControls.isActive(applicationContext, it) } ?: true) &&
                                 com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(snapshot.laceGeneration) &&
@@ -369,74 +366,6 @@ class CotDispatchService : Service() {
         }
         startOutboundPliAnnouncements()
         startPendingPluginAlertClears()
-        startBatdokPatientSharing()
-    }
-
-    private fun startBatdokPatientSharing() {
-        var codec: com.aitech.weartak_civ.cot.BatdokPatientCodec? = null
-        var lastLoggedOutcome: String? = null
-        val publisher = BatdokPatientPublisher(
-            input = {
-                val waitReason = when {
-                    !locationAnnouncementAllowed() -> "location_service_off"
-                    !dataRepository.getEnableTakEndpoint.first() -> "tak_endpoint_off"
-                    dataRepository.shouldSuppressWatchTransportNow() -> "transport_suppressed"
-                    TAKConnectService.offBodyTakWaiting.value -> "off_wrist"
-                    !TAKConnectService.isAnyTakConnected -> "no_tak_connected"
-                    else -> null
-                }
-                BatdokPublishingInput(
-                    consent = dataRepository.batdokSharing.consent.first(),
-                    allowed = waitReason == null,
-                    waitReason = waitReason,
-                    profile = com.aitech.weartak_civ.cot.BatdokPatientProfile(
-                        dataRepository.getCallsign.first(), dataRepository.getPhysiologicalMetricUserType.first(),
-                        dataRepository.getYearOfBirth.first()
-                    ),
-                    location = dataRepository.snapshotLocation(dataRepository.bestKnownLocation()),
-                    physiology = dataRepository.selfStatusInputs().first()
-                )
-            },
-            patientId = { dataRepository.batdokSharing.patientId() },
-            encoder = {
-                codec ?: com.aitech.weartak_civ.cot.BatdokBuiltInConfiguration.createCodecOrNull()
-                    ?.also { codec = it }
-            },
-            sendToTak = TAKConnectService::sendBatdokPatient,
-        )
-        serviceScope.launch {
-            try {
-                val heartbeat = kotlinx.coroutines.flow.flow {
-                    while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                        emit(Unit)
-                        kotlinx.coroutines.delay(25_000L)
-                    }
-                }
-                combine(dataRepository.batdokSharing.consent, dataRepository.outboundReadyRoutes, heartbeat) { _, _, _ -> Unit }
-                    .collectLatest {
-                        try {
-                            val status = publisher.publish()
-                            dataRepository.batdokPatientStatus.value = status
-                            dataRepository.batdokPatientFailureCode.value = null
-                            val outcome = batdokOutcomeLog(status, publisher.lastDetail)
-                            if (outcome != lastLoggedOutcome) {
-                                lastLoggedOutcome = outcome
-                                Log.i(TAG, outcome)
-                            }
-                        } catch (error: kotlinx.coroutines.CancellationException) {
-                            throw error
-                        } catch (error: Exception) {
-                            val code = batdokFailureCode(error)
-                            lastLoggedOutcome = null
-                            Log.w(TAG, "BATTAK patient sharing blocked: $code")
-                            dataRepository.batdokPatientFailureCode.value = code
-                            dataRepository.batdokPatientStatus.value = BatdokPatientStatus.FAILED
-                        }
-                    }
-            } finally {
-                codec?.close()
-            }
-        }
     }
 
     private fun startAnyEndpointConnectedCollector() {
@@ -1672,32 +1601,12 @@ class CotDispatchService : Service() {
         val callsign = snapshot.systemData.callsign
         val role = snapshot.systemData.role
         val teamValue = snapshot.systemData.team
-        val compatibilityPayloads = LegacyPliPayloadBuilder.build(
-            snapshot,
-            LegacyPliPayloadBuilder.Options(
-                callsign = callsign,
-                role = role,
-                team = teamValue,
-                includeActivityMetrics = MainActivity.enablePhysiologicalServices &&
-                    (MainActivity.enableActRecService || MainActivity.enableDynamicReportingStrategy),
-                buildEsri = enableEsriEndpoint,
-                buildTabletCommand = enableTabletCommandEndpoint,
-            ),
-        )
-        if (logPayload) {
-            compatibilityPayloads.esriGeoJson?.let {
-                esriGeojsonMsg = it
-                Log.d(TAG, "esriGeojsonMsg: $it")
-            }
-            compatibilityPayloads.tabletCommandJson?.let { tabletCommandJsonMsg = it }
-        }
-
         val hailDetail = HailPliDetailSelector.select(
             plugin = { buildPluginHailDetail(snapshot) },
         )
         val xml = CotMessageBuilder.pli(
             snapshot,
-            CotMessageBuilder.PliOptions(callsign, role, teamValue, enableBatdokCot, hailDetail),
+            CotMessageBuilder.PliOptions(callsign, role, teamValue, hailDetail),
         )
         if (logPayload) Log.e("WEARTAK_COT_XML", "XML=$xml")
         return xml
@@ -2631,7 +2540,5 @@ class CotDispatchService : Service() {
             if (isRunning.get() && ::instance.isInitialized) instance.prepareForCompanionHandoff()
         }
         val dateTimeFormatter: SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
-        var esriGeojsonMsg = ""
-        var tabletCommandJsonMsg = ""
     }
 }

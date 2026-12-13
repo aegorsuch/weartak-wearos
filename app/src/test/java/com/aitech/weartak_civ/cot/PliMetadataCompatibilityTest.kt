@@ -54,7 +54,7 @@ class PliMetadataCompatibilityTest {
     fun identityAndDittoAttributesRoundTripXmlMetacharactersWithoutChangingIdentity() {
         val value = "Test & <unit> \"quoted\" 'watch'"
         val snapshot = snapshot().let { it.copy(systemData = it.systemData.copy(deviceId = value)) }
-        val event = parse(pli(snapshot, value, value, value, includeBatdok = true))
+        val event = parse(pli(snapshot, value, value, value))
         assertEquals(value, event.getAttribute("uid"))
         for (detail in listOf(child(event, "detail"), parse(ditto(callsign = value, role = value, team = value, uid = value)))) {
             assertEquals(value, child(detail, "contact").getAttribute("callsign"))
@@ -204,8 +204,7 @@ class PliMetadataCompatibilityTest {
         callsign: String = "TEST WATCH",
         role: String = snapshot.systemData.role,
         team: String = snapshot.systemData.team,
-        includeBatdok: Boolean = false,
-    ) = CotMessageBuilder.pli(snapshot, CotMessageBuilder.PliOptions(callsign, role, team, includeBatdok, ""))
+    ) = CotMessageBuilder.pli(snapshot, CotMessageBuilder.PliOptions(callsign, role, team, ""))
 
     private fun ditto(
         battery: Int = 72,

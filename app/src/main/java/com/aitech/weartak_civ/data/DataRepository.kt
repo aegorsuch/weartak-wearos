@@ -59,7 +59,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_ACTIVITY_RECOGNITION_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_ENABLE_AUDIO_CAP_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BETA_FEATURES
-import com.aitech.weartak_civ.DEFAULT_ENABLE_BATDOK_COT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BATTERY_ALERTS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BLE_BEACON_SERVICE
 import com.aitech.weartak_civ.DEFAULT_BLOODHOUND_PROXIMITY_RADIUS_METERS
@@ -74,7 +73,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_COMPANION_APP_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_CRM_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DITTO_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DYNAMIC_REPORTING
-import com.aitech.weartak_civ.DEFAULT_ENABLE_ESRI_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_GEOFENCE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HEART_RATE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_LOCATION_SERVICE
@@ -89,7 +87,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_PHYSIOLOGICAL_SERVICES
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SITX_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SKIN_TEMPERATURE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SMS_ALERTS
-import com.aitech.weartak_civ.DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_PRECENTAGE
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_LENGTH_SECS
@@ -1102,19 +1099,6 @@ class DataRepository(
     val managedHailServicePolicy: StateFlow<ManagedHailServicePolicy> = managedHailPolicyCache.policy
 
     fun refreshManagedHailServicePolicy() = managedHailPolicyCache.refresh()
-
-    suspend fun storeEnableBatdokCot(enable: Boolean) {
-        batdokSharing.setEnabled(enable)
-    }
-
-    val batdokSharing = BatdokSharingStore(context.dataStore)
-    val batdokPatientStatus = MutableStateFlow(com.aitech.weartak_civ.service.BatdokPatientStatus.CONFIRMATION_REQUIRED)
-    /** Sanitized code for the last FAILED publish (stage + exception class), null otherwise. */
-    val batdokPatientFailureCode = MutableStateFlow<String?>(null)
-
-    val getEnableBatdokCot: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[ENABLE_BATDOK_COT] ?: DEFAULT_ENABLE_BATDOK_COT
-    }
 
     // ======== ======== Multicast SECTION Start ======== ==========
 
@@ -4892,77 +4876,6 @@ class DataRepository(
         storeNetworkToggle(ENABLE_TAK_ENDPOINT, enableTakEndpoint)
     }
 
-    val getEnableEsriEndpoint: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[ENABLE_ESRI_ENDPOINT] ?: DEFAULT_ENABLE_ESRI_ENDPOINT
-    }
-
-    suspend fun storeEnableEsriEndpoint(enableEsriEndpoint: Boolean) {
-        context.dataStore.edit { prefs ->
-            prefs[ENABLE_ESRI_ENDPOINT] = enableEsriEndpoint
-        }
-    }
-
-    val getEsriEndpoint: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[ESRI_ENDPOINT] ?: ""
-    }
-
-    suspend fun storeEsriEndpoint(esriEndpoint: String) {
-        context.dataStore.edit { prefs ->
-            prefs[ESRI_ENDPOINT] = esriEndpoint
-        }
-    }
-
-    val getEsriReportingUpdateInterval: Flow<Int> = context.dataStore.data.map { prefs ->
-        prefs[ESRI_REPORTING_UPDATE_INTERVAL] ?: DEFAULT_CONSTANT_REPORTING_INTERVAL
-    }
-
-    suspend fun storeEsriReportingUpdateInterval(esriReportingUpdateInterval: Int) {
-        context.dataStore.edit { prefs ->
-            prefs[ESRI_REPORTING_UPDATE_INTERVAL] = esriReportingUpdateInterval
-        }
-    }
-
-    val getEnableTabletCommandEndpoint: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[ENABLE_TABLET_COMMAND_ENDPOINT] ?: DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
-    }
-
-    suspend fun storeEnableTabletCommandEndpoint(enableTabletCommandEndpoint: Boolean) {
-        context.dataStore.edit { prefs ->
-            prefs[ENABLE_TABLET_COMMAND_ENDPOINT] = enableTabletCommandEndpoint
-        }
-    }
-
-    val getTabletCommandEndpoint: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[TABLET_COMMAND_ENDPOINT] ?: ""
-    }
-
-    suspend fun storeTabletCommandEndpoint(tabletCommandEndpoint: String) {
-        context.dataStore.edit { prefs ->
-            prefs[TABLET_COMMAND_ENDPOINT] = tabletCommandEndpoint
-        }
-    }
-
-    val getTabletCommandApikey: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[TABLET_COMMAND_APIKEY] ?: ""
-    }
-
-    suspend fun storeTabletCommandApikey(tabletCommandApikey: String) {
-        context.dataStore.edit { prefs ->
-            prefs[TABLET_COMMAND_APIKEY] = tabletCommandApikey
-        }
-    }
-
-
-    val getTabletCommandReportingUpdateInterval: Flow<Int> = context.dataStore.data.map { prefs ->
-        prefs[TABLET_COMMAND_REPORTING_UPDATE_INTERVAL] ?: DEFAULT_CONSTANT_REPORTING_INTERVAL
-    }
-
-    suspend fun storeTabletCommandReportingUpdateInterval(tabletCommandReportingUpdateInterval: Int) {
-        context.dataStore.edit { prefs ->
-            prefs[TABLET_COMMAND_REPORTING_UPDATE_INTERVAL] = tabletCommandReportingUpdateInterval
-        }
-    }
-
     data class TakServerItem(
         var isEnabled: Boolean,
         val name: String,
@@ -7143,7 +7056,6 @@ class DataRepository(
         private val BIOMETRICS_SEND_INTERVAL = intPreferencesKey("biometrics_send_interval")
         private val ENABLE_WIFI_BATTERY_OPTIMIZATION = booleanPreferencesKey("enable_wifi_battery_optimization")
         private val ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION = booleanPreferencesKey("enable_all_wifi_battery_optimization")
-        private val ENABLE_BATDOK_COT = BatdokSharingStore.ENABLED
         private val WIFI_SSID_LIST_KEY = stringPreferencesKey("wifi_ssid_list")
         private val TAK_SERVER_LIST_KEY = stringPreferencesKey("tak_server_list")
         private val ENABLE_BLE_BEACON_SERVICE = booleanPreferencesKey("enable_ble_beacon_service")
@@ -7251,13 +7163,6 @@ class DataRepository(
         private val MULTICAST_PORT =intPreferencesKey("multicast_port")
         private val ENABLE_SITX_SERVICE = booleanPreferencesKey("enable_sitx_service")
         private val ENABLE_TAK_ENDPOINT = TAK_ENDPOINT_ENABLED
-        private val ENABLE_ESRI_ENDPOINT = booleanPreferencesKey("enable_esri_endpoint")
-        private val ESRI_ENDPOINT = stringPreferencesKey("esri_endpoint")
-        private val ESRI_REPORTING_UPDATE_INTERVAL = intPreferencesKey("esri_reporting_update_interval")
-        private val ENABLE_TABLET_COMMAND_ENDPOINT = booleanPreferencesKey("enable_tablet_command_endpoint")
-        private val TABLET_COMMAND_ENDPOINT = stringPreferencesKey("tablet_command_endpoint")
-        private val TABLET_COMMAND_APIKEY = stringPreferencesKey("tablet_command_apikey")
-        private val TABLET_COMMAND_REPORTING_UPDATE_INTERVAL = intPreferencesKey("tablet_command_reporting_update_interval")
         private val YEAR_OF_BIRTH = intPreferencesKey("year_of_birth")
         private val BIRTH_YEAR_EXPLICITLY_SUPPLIED = booleanPreferencesKey("birth_year_explicitly_supplied")
     }
