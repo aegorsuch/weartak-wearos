@@ -138,12 +138,38 @@ class TakConnectionStatusTest {
         fun summary(master: Boolean, vararg servers: Pair<Boolean, String>, waiting: Boolean = false) =
             takServerCountSummary(context, takServerCounts(master, servers.toList(), waiting), master)
         assertEquals("None", summary(true))
-        assertEquals("No server configured", summary(false))
+        assertEquals("", summary(false))
         assertEquals("1 Connected, 1 Disabled, 1 Disconnected",
             summary(true, true to connected, false to connected, true to disconnected))
-        assertEquals("3 Disabled", summary(false, true to connected, false to connected, true to disconnected))
+        assertEquals("", summary(false, true to connected, false to connected, true to disconnected))
         assertEquals("1 Connecting, 1 Failed, 1 Off-Wrist",
             summary(true, true to connecting, true to failed, true to disconnected, waiting = true))
+    }
+
+    @Test fun disabledTakServerSummaryHidesSubtitleEvenWhenPhoneManaged() {
+        var enabled by mutableStateOf(true)
+        var bonded by mutableStateOf(false)
+        compose.setContent {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val summary = takServerCountSummary(
+                context, takServerCounts(enabled, listOf(true to connected), false), enabled,
+            )
+            WearTAKCIVTheme {
+                NetworkConnectivityChip(
+                    NetworkConnectivityRow("tak", "TAK Servers", summary, enabled, {}),
+                    networkPreferencesLocked = false, phoneManagedSettings = bonded,
+                    navigate = {}, showPhoneManagedNotice = {}, showNetworkLockedNotice = {},
+                )
+            }
+        }
+        compose.onNodeWithText("1 Connected").assertExists()
+        compose.runOnIdle { enabled = false }
+        compose.onNodeWithText("1 Connected").assertDoesNotExist()
+        compose.onNodeWithText("1 Disabled").assertDoesNotExist()
+        compose.runOnIdle { bonded = true }
+        compose.onNodeWithText("Bonded").assertDoesNotExist()
+        compose.runOnIdle { enabled = true }
+        compose.onNodeWithText("Bonded").assertExists()
     }
 
     @Test fun onlyEnabledDisconnectedServersInBatchingGapShowOffWrist() {

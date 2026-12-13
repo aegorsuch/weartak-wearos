@@ -3127,6 +3127,7 @@ fun WearTAKSettingsNav(
                                 title = entry.title,
                                 route = "takwerx_market",
                                 navController = navController,
+                                fitTitle = true,
                             )
                             is PluginMenuEntry.BuiltIn -> when (entry.kind) {
                                 BuiltInPlugin.BATDOK -> {
@@ -3172,6 +3173,7 @@ fun WearTAKSettingsNav(
                                     title = entry.title,
                                     route = "openvpn_plugin",
                                     navController = navController,
+                                    fitTitle = true,
                                 )
                                 BuiltInPlugin.SENSOR_MANAGER -> {
                                     BuiltInPluginToggleChip(
@@ -3230,7 +3232,7 @@ fun WearTAKSettingsNav(
                                         kind = entry.kind,
                                         phoneManagedSettings = phoneManagedSettings,
                                         title = entry.title,
-                                        label = stringResource(if (enableEsriEndpoint) R.string.enabled else R.string.disabled),
+                                        label = null,
                                         checked = enableEsriEndpoint,
                                         onCheckedChange = { settingsVm.storeEnableEsriEndpoint(it) },
                                         onClick = { navController.navigate("esri") }
@@ -3241,7 +3243,7 @@ fun WearTAKSettingsNav(
                                         kind = entry.kind,
                                         phoneManagedSettings = phoneManagedSettings,
                                         title = entry.title,
-                                        label = stringResource(if (enableTabletCommandEndpoint) R.string.enabled else R.string.disabled),
+                                        label = null,
                                         checked = enableTabletCommandEndpoint,
                                         onCheckedChange = { settingsVm.storeEnableTabletCommandEndpoint(it) },
                                         onClick = { navController.navigate("tablet_command") }
@@ -3302,6 +3304,7 @@ fun WearTAKSettingsNav(
                                                 }
                                             },
                                             title = entry.title,
+                                            fitOrWrapTitle = true,
                                             label = menuLabel,
                                             modifier = Modifier.semantics {
                                                 if (menuLabel == null && item.desc.isNotBlank()) {

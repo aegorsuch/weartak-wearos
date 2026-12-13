@@ -52,8 +52,8 @@ class PluginUiModelsTest {
     }
 
     @Test
-    fun omniBlastAndTakCadHideSubtitlesInBothChannels() {
-        for (name in listOf("omniblast", "takcad")) {
+    fun selectedPluginsHideSubtitlesInBothChannels() {
+        for (name in listOf("omniblast", "takcad", "uastool")) {
             for (suffix in listOf("", ".dev")) {
                 for (status in PluginLoadingStatus.entries) {
                     val plugin = plugin(status, "Plugin subtitle").copy(

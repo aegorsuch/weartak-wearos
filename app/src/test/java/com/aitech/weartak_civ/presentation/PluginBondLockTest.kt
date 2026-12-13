@@ -4,16 +4,22 @@ import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Text
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.model.TakMission
@@ -96,7 +102,7 @@ class PluginBondLockTest {
         compose.onNode(isToggleable()).assertIsNotEnabled()
     }
 
-    @Test fun disabledEsriAndTabletCommandHideSubtitles() {
+    @Test fun esriAndTabletCommandAlwaysHideSubtitlesAndRemainToggleable() {
         var kind by mutableStateOf(BuiltInPlugin.ESRI)
         var enabled by mutableStateOf(false)
         compose.setContent {
@@ -108,8 +114,9 @@ class PluginBondLockTest {
         for (next in listOf(BuiltInPlugin.ESRI, BuiltInPlugin.TABLET_COMMAND)) {
             compose.runOnIdle { kind = next; enabled = false }
             compose.onNodeWithText("Status").assertDoesNotExist()
-            compose.onNode(isToggleable()).performClick()
-            compose.onNodeWithText("Status").assertExists()
+            compose.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()
+            compose.onNodeWithText("Status").assertDoesNotExist()
+            compose.onNode(isToggleable()).performClick().assertIsOff()
         }
     }
 
@@ -135,6 +142,48 @@ class PluginBondLockTest {
         compose.onNodeWithText("Commands").assertIsDisplayed().performClick()
         compose.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()
         compose.runOnIdle { assertEquals(1, details) }
+    }
+
+    @Test fun installedPluginNameFitsOneLineOnRoundWatch() {
+        compose.setContent {
+            WearTAKCIVTheme {
+                Box(Modifier.width(168.dp)) {
+                    WearTAKSplitToggleChip(
+                        appIcon = { Box(Modifier.size(25.dp)) },
+                        title = "Jumpmaster Dev", label = null, checked = true,
+                        onCheckedChange = {}, onClick = {}, fitOrWrapTitle = true,
+                    )
+                }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Jumpmaster Dev", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().hasVisualOverflow)
+    }
+
+    @Test fun pluginNamesWrapAtLargerFontScales() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
+                WearTAKCIVTheme {
+                    Box(Modifier.width(168.dp)) {
+                        WearTAKSplitToggleChip(
+                            appIcon = { Box(Modifier.size(25.dp)) },
+                            title = "Jumpmaster Dev", label = null, checked = true,
+                            onCheckedChange = {}, onClick = {}, fitOrWrapTitle = true,
+                        )
+                    }
+                }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Jumpmaster Dev", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue(layouts.single().lineCount > 1)
+        assertEquals(14.sp, layouts.single().layoutInput.style.fontSize)
+        assertFalse(layouts.single().hasVisualOverflow)
     }
 
     @Test fun bondDisablesBothActionsReplacesAccessibleSubtitleAndReleaseRestoresIt() {
@@ -188,7 +237,12 @@ class PluginBondLockTest {
         for (next in BuiltInPlugin.entries.filterNot { it in lockedKinds }) {
             compose.runOnIdle { kind = next; checked = true }
             compose.onNodeWithText("Bonded").assertDoesNotExist()
-            compose.onNodeWithText("Original status").assertIsDisplayed().assertIsEnabled().performClick()
+            if (next == BuiltInPlugin.ESRI || next == BuiltInPlugin.TABLET_COMMAND) {
+                compose.onNodeWithText("Original status").assertDoesNotExist()
+                compose.onNodeWithText("Other entry").assertIsEnabled().performClick()
+            } else {
+                compose.onNodeWithText("Original status").assertIsDisplayed().assertIsEnabled().performClick()
+            }
             compose.onNode(isToggleable()).assertIsEnabled().performClick().assertIsOff()
         }
         compose.runOnIdle {

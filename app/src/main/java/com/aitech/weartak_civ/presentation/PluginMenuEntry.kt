@@ -56,8 +56,10 @@ internal fun BuiltInPluginToggleChip(
         modifier = Modifier.testTag("settings_plugin_${kind.name.lowercase(java.util.Locale.ROOT)}"),
         appIcon = { BuiltInPluginBrandIcon(kind) },
         title = title,
+        fitOrWrapTitle = true,
         label = when {
-            !checked && kind in setOf(BuiltInPlugin.DATA_SYNC, BuiltInPlugin.ESRI, BuiltInPlugin.TABLET_COMMAND) -> null
+            kind == BuiltInPlugin.ESRI || kind == BuiltInPlugin.TABLET_COMMAND -> null
+            !checked && kind == BuiltInPlugin.DATA_SYNC -> null
             bonded -> stringResource(R.string.network_control_bonded)
             else -> label
         },
