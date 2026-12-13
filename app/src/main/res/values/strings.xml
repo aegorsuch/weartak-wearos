@@ -177,6 +177,10 @@
     <string name="mopp_enable_to_edit">Enable MOPP in Plugins to change status.</string>
     <string name="data_sync">Data Sync</string>
     <string name="data_sync_subscribed_count">%1$d Subscribed</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="one">%1$d Mission</item>
+        <item quantity="other">%1$d Missions</item>
+    </plurals>
     <string name="data_sync_server_subscribed_count" translatable="false">%1$s (%2$d)</string>
     <string name="data_sync_paused">Paused; subscriptions and content retained</string>
     <string name="manual_alert_add_hint">Type Custom Alert</string>
@@ -1074,6 +1078,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Bloodhound Vibration</string>
     <string name="plugins">Plugins</string>
     <string name="takwerx_market_title">TAKwerx Market</string>
     <string name="market_admin_lock">TAKwerx Market Lock</string>

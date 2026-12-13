@@ -31,8 +31,17 @@ data class PluginUI(
     val isEnabled: Boolean = isLoaded || loadingStatus == PluginLoadingStatus.BINDING,
 ) {
     val menuLabel: String?
-        get() = when (pluginId) {
-            "com.weartak.plugin.gotenna", "com.weartak.plugin.takcad" -> null
+        get() = when {
+            packageName in setOf(
+                "com.weartak.plugin.jumpmaster.dev",
+                "com.weartak.plugin.omniblast",
+                "com.weartak.plugin.omniblast.dev",
+                "com.weartak.plugin.takcad",
+                "com.weartak.plugin.takcad.dev",
+                "com.weartak.plugin.uastool",
+                "com.weartak.plugin.uastool.dev",
+            ) -> null
+            pluginId in setOf("com.weartak.plugin.gotenna", "com.weartak.plugin.takcad") -> null
             else -> menuSubtitle?.takeIf { it.isNotBlank() } ?: loadingStatus.toString()
         }
 }

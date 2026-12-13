@@ -342,6 +342,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Rung Bloodhound</string>
     <string name="plugins">Plugins</string>
     <string name="n_a">N/A</string>
     <string name="male">Male</string>
@@ -447,6 +448,9 @@
     <string name="mopp_enable_to_edit">Bật MOPP trong Tiện ích để thay đổi trạng thái.</string>
     <string name="data_sync">Đồng bộ dữ liệu</string>
     <string name="data_sync_subscribed_count">%1$d đã đăng ký</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="other">%1$d nhiệm vụ</item>
+    </plurals>
     <string name="data_sync_paused">Đã tạm dừng; vẫn giữ đăng ký và nội dung</string>
     <string name="chat_preset_save">Lưu tin nhắn</string>
     <string name="chat_preset_save_error">Tin nhắn phải không trùng lặp, dài 1–60 ký tự; lưu tối đa 20 tin.</string>

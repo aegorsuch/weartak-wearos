@@ -134,7 +134,7 @@ internal fun NetworkConnectivityChip(
 ) {
     val bondLocked = phoneManagedSettings && row.key != "companion"
     val toggleEnabled = !networkPreferencesLocked && !bondLocked
-    val subtitle = networkControlSubtitle(row.subtitle, bondLocked)
+    val subtitle = if (row.key == "tak" && !row.checked) "" else networkControlSubtitle(row.subtitle, bondLocked)
     val statusDescription = networkControlSubtitle(row.statusDescription, bondLocked)
     val route = row.settingsRoute
     if (!row.toggleAvailable) {

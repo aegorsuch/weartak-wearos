@@ -342,6 +342,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">اهتزاز Bloodhound</string>
     <string name="plugins">Plugins</string>
     <string name="n_a">N/A</string>
     <string name="male">Male</string>
@@ -452,6 +453,14 @@
     <string name="mopp_enable_to_edit">فعّل MOPP ضمن الإضافات لتغيير الحالة.</string>
     <string name="data_sync">مزامنة البيانات</string>
     <string name="data_sync_subscribed_count">%1$d مشترك</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="zero">%1$d مهمة</item>
+        <item quantity="one">%1$d مهمة</item>
+        <item quantity="two">%1$d مهمتان</item>
+        <item quantity="few">%1$d مهمات</item>
+        <item quantity="many">%1$d مهمة</item>
+        <item quantity="other">%1$d مهمة</item>
+    </plurals>
     <string name="data_sync_paused">متوقفة مؤقتًا؛ مع الاحتفاظ بالاشتراكات والمحتوى</string>
     <string name="chat_preset_save">حفظ الرسالة</string>
     <string name="chat_preset_save_error">يجب أن تكون الرسالة غير مكررة وبطول 1–60 حرفًا؛ يمكن حفظ 20 رسالة كحد أقصى.</string>

@@ -1393,7 +1393,7 @@ fun WearTAKSettingsNav(
                 enableTakEndpoint,
                 takServerList.map { it.isEnabled to (statuses[it.serverId] ?: TAK_SERVER_DISCONNECTED_STRING) },
                 offBodyWaiting,
-            ))
+            ), enableTakEndpoint)
             val pluginToggles by pluginVm.connectivityToggles.collectAsStateWithLifecycle()
             val dittoNetworkEnabled by pluginVm.dittoNetworkEnabled.collectAsStateWithLifecycle()
             val dittoPolicyLoaded by pluginVm.dittoNetworkPolicyLoaded.collectAsStateWithLifecycle()
@@ -1540,7 +1540,10 @@ fun WearTAKSettingsNav(
                                             ) else if (takServerStatus == TAK_SERVER_CONNECTING_STRING) painterResource(
                                                 R.drawable.tak_server_connecting
                                             ) else painterResource(R.drawable.tak_server_disconnected),
-                                            contentDescription = null,
+                                            contentDescription =
+                                                if (takServerChecked && enableTakEndpoint &&
+                                                    takServerStatus == TAK_SERVER_CONNECTING_STRING
+                                                ) stringResource(R.string.plugin_route_connecting) else null,
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .padding(end = 2.dp),
@@ -2882,7 +2885,7 @@ fun WearTAKSettingsNav(
                     item {
                         SettingsGroupControl(
                             route = "bloodhound_compass",
-                            title = stringResource(R.string.bloodhound_compass),
+                            title = stringResource(R.string.bloodhound_vibration),
                             enabled = enableBloodhoundProximityVibration,
                             onToggle = settingsVm::storeEnableBloodhoundProximityVibration,
                             onClick = { navController.navigate("bloodhound_compass") },
@@ -3066,6 +3069,7 @@ fun WearTAKSettingsNav(
             val enableDataSync by settingsVm.savedEnableDataSync.collectAsState()
             val serverMissions by dataRepository.takMissions.collectAsStateWithLifecycle()
             val pluginMenuScope = rememberCoroutineScope()
+            val menuPlugins = pluginList.forPluginMenu(context.packageName)
             val menuEntries = (
                 listOf(
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.BATDOK, stringResource(R.string.batdok)),
@@ -3081,8 +3085,8 @@ fun WearTAKSettingsNav(
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, stringResource(R.string.somewear_labs)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.TABLET_COMMAND, stringResource(R.string.tablet_command)),
                     PluginMenuEntry.Market(stringResource(R.string.takwerx_market_title)),
-                ) + pluginList.installedPluginMenuEntries()
-            ).withoutSomewearPlaceholder().alphabetizedPluginEntries()
+                ) + menuPlugins.installedPluginMenuEntries()
+            ).withoutSomewearPlaceholder().withoutUninstalledPlaceholders(menuPlugins).alphabetizedPluginEntries()
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -3126,6 +3130,7 @@ fun WearTAKSettingsNav(
                                 title = entry.title,
                                 route = "takwerx_market",
                                 navController = navController,
+                                fitTitle = true,
                             )
                             is PluginMenuEntry.BuiltIn -> when (entry.kind) {
                                 BuiltInPlugin.BATDOK -> {
@@ -3171,6 +3176,7 @@ fun WearTAKSettingsNav(
                                     title = entry.title,
                                     route = "openvpn_plugin",
                                     navController = navController,
+                                    fitTitle = true,
                                 )
                                 BuiltInPlugin.SENSOR_MANAGER -> {
                                     BuiltInPluginToggleChip(
@@ -3187,7 +3193,7 @@ fun WearTAKSettingsNav(
                                     val isDart = entry.kind == BuiltInPlugin.DART
                                     val packageName = if (isDart) PluginDetectionEventBridge.DART_PACKAGE
                                         else PluginDetectionEventBridge.FALCON_PACKAGE
-                                    val detector = pluginList.firstOrNull {
+                                    val detector = menuPlugins.firstOrNull {
                                         it.packageName == packageName
                                     }
                                     AudioDetectorPluginChip(
@@ -3229,7 +3235,7 @@ fun WearTAKSettingsNav(
                                         kind = entry.kind,
                                         phoneManagedSettings = phoneManagedSettings,
                                         title = entry.title,
-                                        label = stringResource(if (enableEsriEndpoint) R.string.enabled else R.string.disabled),
+                                        label = null,
                                         checked = enableEsriEndpoint,
                                         onCheckedChange = { settingsVm.storeEnableEsriEndpoint(it) },
                                         onClick = { navController.navigate("esri") }
@@ -3240,7 +3246,7 @@ fun WearTAKSettingsNav(
                                         kind = entry.kind,
                                         phoneManagedSettings = phoneManagedSettings,
                                         title = entry.title,
-                                        label = stringResource(if (enableTabletCommandEndpoint) R.string.enabled else R.string.disabled),
+                                        label = null,
                                         checked = enableTabletCommandEndpoint,
                                         onCheckedChange = { settingsVm.storeEnableTabletCommandEndpoint(it) },
                                         onClick = { navController.navigate("tablet_command") }
@@ -3301,6 +3307,7 @@ fun WearTAKSettingsNav(
                                                 }
                                             },
                                             title = entry.title,
+                                            fitOrWrapTitle = true,
                                             label = menuLabel,
                                             modifier = Modifier.semantics {
                                                 if (menuLabel == null && item.desc.isNotBlank()) {

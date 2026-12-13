@@ -227,7 +227,9 @@ class HostPluginRepository(
             ?: packageInfo?.versionName
             ?: "unknown"
         val desc = info?.description.orEmpty()
-        val status = PluginStatusMapper.mapLoadingStatus(packageName, diagnostics)
+        val status = PluginStatusMapper.mapLoadingStatus(packageName, diagnostics).let {
+            if (it == PluginLoadingStatus.NOT_INSTALLED) PluginLoadingStatus.NOT_LOADED else it
+        }
         val compatibility = PluginStatusMapper.mapCompatibility(packageName, diagnostics)
         val errorMessage = buildErrorMessage(packageName, diagnostics)
         val icon = PluginIconResolver.resolve(app, packageName)

@@ -127,6 +127,25 @@ class PluginManagerLifecycleMockTest {
     }
 
     @Test
+    fun discoveredPackageRemainsInstalledBeforeDiagnosticsRefresh() {
+        val app = mockHostApp(listOf(resolveInfoFor(pluginPkg, ".FakeSvc")))
+        val store = PluginStateStore(RuntimeEnvironment.getApplication())
+        val manager = PluginManager(app, mockk(relaxed = true), noopPluginTrust(), pluginStateStore = store)
+        val repository = HostPluginRepository(app, manager, store)
+        try {
+            PluginDiagnostics.resetForTest()
+            repository.refresh()
+            val plugin = repository.plugins.value.single()
+            assertEquals(pluginPkg, plugin.packageName)
+            assertEquals(PluginLoadingStatus.NOT_LOADED, plugin.loadingStatus)
+        } finally {
+            repository.close()
+            manager.shutdownAll()
+            store.remove(pluginPkg)
+        }
+    }
+
+    @Test
     fun refreshBindings_bindsDiscoveredPluginsOnce() {
         val ri = resolveInfoFor(pluginPkg, ".FakeSvc")
         val captured = mutableListOf<ServiceConnection>()

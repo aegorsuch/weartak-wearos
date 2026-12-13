@@ -13,7 +13,7 @@ internal fun takServerSettingsTitle(serverCount: Int): Int =
 @StringRes
 internal fun takServerRowStatusLabel(checked: Boolean, masterEnabled: Boolean, status: String, offBodyWaiting: Boolean): Int? =
     if (checked) takServerStatusLabel(masterEnabled, status, offBodyWaiting)
-        .takeUnless { it == R.string.tak_status_connected }
+        .takeUnless { it == R.string.tak_status_connected || it == R.string.plugin_route_connecting }
     else null
 
 @StringRes
@@ -68,8 +68,9 @@ internal fun takServerCounts(
     ).mapNotNull { label -> labels.count { it == label }.takeIf { it > 0 }?.let { label to it } }
 }
 
-internal fun takServerCountSummary(context: Context, counts: List<Pair<Int, Int>>): String {
-    if (counts.isEmpty()) return context.getString(R.string.tak_status_no_server)
+internal fun takServerCountSummary(context: Context, counts: List<Pair<Int, Int>>, masterEnabled: Boolean): String {
+    if (!masterEnabled) return ""
+    if (counts.isEmpty()) return context.getString(R.string.unit_none)
     val numberFormat = NumberFormat.getIntegerInstance(context.resources.configuration.locales[0])
     return counts.joinToString(", ") { (label, count) ->
         "${numberFormat.format(count)} ${context.getString(label)}"
