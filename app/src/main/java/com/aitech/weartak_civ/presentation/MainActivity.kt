@@ -202,7 +202,6 @@ import com.aitech.weartak_civ.DEFAULT_BLOOD_TYPE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ACTIVITY_RECOGNITION_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BETA_FEATURES
-import com.aitech.weartak_civ.DEFAULT_ENABLE_BATDOK_COT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BATTERY_ALERTS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BLE_BEACON_SERVICE
 import com.aitech.weartak_civ.DEFAULT_BLOODHOUND_PROXIMITY_INTENSITY
@@ -213,7 +212,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_BLOODHOUND_PROXIMITY_VIBRATION
 import com.aitech.weartak_civ.DEFAULT_ENABLE_COMPANION_APP_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DITTO_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DYNAMIC_REPORTING
-import com.aitech.weartak_civ.DEFAULT_ENABLE_ESRI_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_GEOFENCE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HEART_RATE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HIGH_ATM_PRESSURE_ALERT
@@ -225,7 +223,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_PHYSIOLOGICAL_SERVICES
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SITX_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SKIN_TEMPERATURE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SMS_ALERTS
-import com.aitech.weartak_civ.DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_TAK_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_PRECENTAGE
@@ -339,7 +336,6 @@ class MainActivity : ComponentActivity() {
         var bloodhoundProximityRadiusMeters: Int = DEFAULT_BLOODHOUND_PROXIMITY_RADIUS_METERS
         var bloodhoundProximityIntensity: String = DEFAULT_BLOODHOUND_PROXIMITY_INTENSITY
         var enableBatteryAlerts: Boolean = DEFAULT_ENABLE_BATTERY_ALERTS
-        var enableBatdokCot: Boolean = DEFAULT_ENABLE_BATDOK_COT
         var enableSitxService: Boolean = DEFAULT_ENABLE_SITX_SERVICE
         var sitxTakUrl : String = ""
 
@@ -432,13 +428,6 @@ class MainActivity : ComponentActivity() {
         var enableAllWifiBatteryOptimization : Boolean = DEFAULT_ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION
         var wifiSsidList : List<DataRepository.WifiSsidItem> = listOf()
         var enableTakEndpoint : Boolean = DEFAULT_ENABLE_TAK_ENDPOINT
-        var enableEsriEndpoint : Boolean = DEFAULT_ENABLE_ESRI_ENDPOINT
-        var esriEndpoint : String = ""
-        var esriReportingUpdateInterval : Int = DEFAULT_CONSTANT_REPORTING_INTERVAL
-        var enableTabletCommandEndpoint: Boolean = DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
-        var tabletCommandEndpoint : String = ""
-        var tabletCommandApikey : String = ""
-        var tabletCommandReportingUpdateInterval : Int = DEFAULT_CONSTANT_REPORTING_INTERVAL
 
         var enableDynamicReportingStrategy = DEFAULT_ENABLE_DYNAMIC_REPORTING
         var constantReportingInterval = DEFAULT_CONSTANT_REPORTING_INTERVAL
@@ -801,7 +790,6 @@ class MainActivity : ComponentActivity() {
             enableCompanionAppService      = dataRepository.getEnableCompanionAppService.first()
             enableBatteryAlerts            = dataRepository.getEnableBatteryAlerts.first()
             enableSitxService              = dataRepository.getEnableSitxService.first()
-            enableBatdokCot                = dataRepository.getEnableBatdokCot.first()
             enableMulticastOnWifi          = dataRepository.getEnableMulticast.first()
             enableBloodhoundProximityVibration = dataRepository.getEnableBloodhoundProximityVibration.first()
             bloodhoundProximityRadiusMeters = dataRepository.getBloodhoundProximityRadiusMeters.first()
@@ -855,13 +843,6 @@ class MainActivity : ComponentActivity() {
 
             // --- External endpoints / integrations ---
             enableTakEndpoint              = dataRepository.getEnableTakEndpoint.first()
-            enableEsriEndpoint             = dataRepository.getEnableEsriEndpoint.first()
-            enableTabletCommandEndpoint    = dataRepository.getEnableTabletCommandEndpoint.first()
-            esriEndpoint                   = dataRepository.getEsriEndpoint.first()
-            esriReportingUpdateInterval    = dataRepository.getEsriReportingUpdateInterval.first()
-            tabletCommandEndpoint          = dataRepository.getTabletCommandEndpoint.first()
-            tabletCommandApikey            = dataRepository.getTabletCommandApikey.first()
-            tabletCommandReportingUpdateInterval = dataRepository.getTabletCommandReportingUpdateInterval.first()
 
             // --- Wi-Fi / battery optimization ---
             enableWifiBatteryOptimization      = dataRepository.getEnableWifiBatteryOptimization.first()
@@ -941,8 +922,6 @@ class MainActivity : ComponentActivity() {
 
                     ${String.format("%-25s %-30s", "Enable Tak Endpoint:", enableTakEndpoint)}
                     ${String.format("%-25s %-30s", "Enable Sit(x) Endpoint:", enableSitxService.toString())}
-                    ${String.format("%-25s %-30s", "Enable Esri Endpoint:", enableEsriEndpoint)}
-                    ${String.format("%-25s %-30s", "Enable Tablet Command Endpoint:", enableTabletCommandEndpoint)}
                     
                     === === TAK Server Settings === ===
                     ${String.format("%-25s %-30s", "Number of Servers:", takServerList.size)}
@@ -978,15 +957,6 @@ class MainActivity : ComponentActivity() {
                     ${String.format("%-25s %-30s", "Sitx TAK URL:", sitxTakUrl)}
                     ${String.format("%-25s %-30s", "Sitx TAK Client ID:", "${sitxTakClientId.take(3)}...(${sitxTakClientId.length})")}
                     
-                    === === ESRI Server Settings === ===
-                    ${String.format("%-25s %-30s", "ESRI Endpoint:", esriEndpoint)}
-                    ${String.format("%-25s %-30s", "ESRI Reporting Interval:", esriReportingUpdateInterval)}
-                    
-                    === === Tablet Command Server Settings === ===
-                    ${String.format("%-25s %-30s", "Tablet Command Endpoint:", tabletCommandEndpoint)}
-                    ${String.format("%-25s %-30s", "Tablet Command Apikey:", "${tabletCommandApikey.take(3)}...(${tabletCommandApikey.length})")}
-                    ${String.format("%-25s %-30s", "Tablet Command Reporting Interval:", tabletCommandReportingUpdateInterval)}
-                    
                     === === Service Settings === ===
                     ${String.format("%-25s %-30s", "License Key:", license)}
                     ${String.format("%-25s %-30s", "Ditto App Id:", dittoAppId)}
@@ -1017,7 +987,6 @@ class MainActivity : ComponentActivity() {
                     ${String.format("%-25s %-30s", "Enable High Atm Pressure Alert:", enableHighAtmPressureAlert.toString())}
                     ${String.format("%-25s %-30s", "High Atm Pressure Alert Threshold (hPa):", highAtmPressureAlertThreshold.toString())}
                     ${String.format("%-25s %-30s", "Enable Battery Alerts:", enableBatteryAlerts.toString())}
-                    ${String.format("%-25s %-30s", "Enable Batdok COT:", enableBatdokCot.toString())}
                     ${String.format("%-25s %-30s", "Enable Physiological Alerts:", enablePhysiologicalAlerts.toString())}
                     ${String.format("%-25s %-30s", "High Resting Heart Rate Threshold (bpm):", restingHrHighAlertBpmThreshold.toString())} 
                     ${String.format("%-25s %-30s", "High Resting Heart Rate Warning Threshold Length (minutes):", highRestingHrWarningThresholdLength.toString())}
@@ -1451,9 +1420,6 @@ class MainActivity : ComponentActivity() {
         val categoryRolesJsonStr = appRestrictions.getString("custom_roles", null)
 
         val enableTakEndpointConfigUpdate = managedNetwork.tak ?: enableTakEndpoint
-        val enableEsriEndpointConfigUpdate = managedNetwork.esri ?: enableEsriEndpoint
-        val enableTabletCommandEndpointConfigUpdate =
-            managedNetwork.tabletCommand ?: enableTabletCommandEndpoint
 
         var serverEnableTAKConnectService: Boolean? = null
         var serverName: String? = null
@@ -1506,15 +1472,6 @@ class MainActivity : ComponentActivity() {
         } else {
             Log.d(TAG, "tak_server_list is null or empty.")
         }
-
-        val esriEndpointConfigUpdate = appRestrictions.getString("esri_endpoint", null)
-        val esriReportingIntervalConfigUpdate = appRestrictions.getInt("esri_reporting_interval")
-        Log.d(TAG, "esriEndpoint($esriEndpointConfigUpdate), esriReportingInterval($esriReportingIntervalConfigUpdate)")
-
-        val tabletCommandEndpointConfigUpdate = appRestrictions.getString("tabletcommand_endpoint", null)
-        val tabletCommandApikeyConfigUpdate = appRestrictions.getString("tabletcommand_apikey", null)
-        val tabletCommandReportingIntervalConfigUpdate = appRestrictions.getInt("tabletcommand_reporting_interval", tabletCommandReportingUpdateInterval)
-        Log.d(TAG, "tabletCommandEndpoint($tabletCommandEndpointConfigUpdate), tabletCommandApikey($tabletCommandApikeyConfigUpdate), tabletCommandReportingInterval($tabletCommandReportingIntervalConfigUpdate)")
 
         val sitxTakUrlConfigUpdate = appRestrictions.getString("sitx_tak_url", null)
         val sitxTakClientIdConfigUpdate = appRestrictions.getString("sitx_tak_client_id", null)
@@ -1609,7 +1566,6 @@ class MainActivity : ComponentActivity() {
         val enableHighAtmPressureAlertConfigUpdate = appRestrictions.getBoolean("enable_high_atm_pressure_alert", enableHighAtmPressureAlert)
         val lowAtmPressureAlertThresholdConfigUpdate = appRestrictions.getInt("low_atm_pressure_alert_threshold", lowAtmPressureAlertThreshold)
         val highAtmPressureAlertThresholdConfigUpdate = appRestrictions.getInt("high_atm_pressure_alert_threshold", highAtmPressureAlertThreshold)
-        val enableBatdokCotConfigUpdate = appRestrictions.getBoolean("batdok_enabled", enableBatdokCot)
         val enableMulticastConfigUpdate = managedNetwork.multicast ?: enableMulticastOnWifi
         val enableGeofenceServiceConfigUpdate = appRestrictions.getBoolean("geofence_service_enabled", enableGeofenceService)
 
@@ -1802,40 +1758,6 @@ class MainActivity : ComponentActivity() {
                 serverParcels != null
             )
 
-            if ((null != esriEndpointConfigUpdate) && (esriEndpoint != esriEndpointConfigUpdate)) {
-                esriEndpoint = esriEndpointConfigUpdate
-                dataRepository.storeEsriEndpoint(esriEndpointConfigUpdate)
-            }
-            if ((0 != esriReportingIntervalConfigUpdate) && (esriReportingUpdateInterval != esriReportingIntervalConfigUpdate)) {
-                esriReportingUpdateInterval = esriReportingIntervalConfigUpdate
-                dataRepository.storeEsriReportingUpdateInterval(esriReportingIntervalConfigUpdate)
-            }
-            if (managedNetwork.esri != null && enableEsriEndpointConfigUpdate != enableEsriEndpoint) {
-                enableEsriEndpoint = enableEsriEndpointConfigUpdate
-                dataRepository.storeEnableEsriEndpoint(enableEsriEndpointConfigUpdate)
-            }
-
-            if ((null != tabletCommandEndpointConfigUpdate) && (tabletCommandEndpoint != tabletCommandEndpointConfigUpdate)) {
-                tabletCommandEndpoint = tabletCommandEndpointConfigUpdate
-                dataRepository.storeTabletCommandEndpoint(tabletCommandEndpointConfigUpdate)
-            }
-            if ((null != tabletCommandApikeyConfigUpdate) && (tabletCommandApikey != tabletCommandApikeyConfigUpdate)) {
-                tabletCommandApikey = tabletCommandApikeyConfigUpdate
-                dataRepository.storeTabletCommandApikey(tabletCommandApikeyConfigUpdate)
-            }
-            if ((0 != tabletCommandReportingIntervalConfigUpdate) && (tabletCommandReportingUpdateInterval != tabletCommandReportingIntervalConfigUpdate)) {
-                tabletCommandReportingUpdateInterval = tabletCommandReportingIntervalConfigUpdate
-                dataRepository.storeTabletCommandReportingUpdateInterval(
-                    tabletCommandReportingIntervalConfigUpdate
-                )
-            }
-            if (managedNetwork.tabletCommand != null && enableTabletCommandEndpointConfigUpdate != enableTabletCommandEndpoint) {
-                enableTabletCommandEndpoint = enableTabletCommandEndpointConfigUpdate
-                dataRepository.storeEnableTabletCommandEndpoint(
-                    enableTabletCommandEndpointConfigUpdate
-                )
-            }
-
             if (enableTakEndpointConfigUpdate != enableTakEndpoint) {
                 enableTakEndpoint = enableTakEndpointConfigUpdate
             }
@@ -1953,7 +1875,6 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { Log.w(TAG, "Ignoring invalid managed ${UnitPrefs.KEY_RANGE_UNITS}") }
             }
             dataRepository.storeBloodhoundProximityIntensity(bloodhoundProximityIntensityConfigUpdate)
-            dataRepository.storeEnableBatdokCot(enableBatdokCotConfigUpdate)
             dataRepository.storeEnableSmsForAlerts(enableSmsForAlertsConfigUpdate)
             dataRepository.storeSmsNumbersList(smsNumbersListConfigUpdate)
             dataRepository.storeEnableBatteryAlerts(enableBatteryAlertsConfigUpdate)
@@ -2122,7 +2043,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
             enableSitxService = enableSitxServiceConfigUpdate
-            enableBatdokCot = enableBatdokCotConfigUpdate
             enableMulticastOnWifi = enableMulticastConfigUpdate
 
             enableSmsForAlerts = enableSmsForAlertsConfigUpdate

@@ -23,7 +23,6 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class IntegrationIconsTest {
     private val expected = linkedMapOf(
-        BuiltInPlugin.BATDOK to R.drawable.batdok,
         BuiltInPlugin.COMMANDS to R.drawable.ic_commands_megaphone,
         BuiltInPlugin.COMPANION to R.drawable.weartak_companion_plugin,
         BuiltInPlugin.SENSOR_MANAGER to R.drawable.ic_sensor_manager,
@@ -33,8 +32,6 @@ class IntegrationIconsTest {
         BuiltInPlugin.FALCON to R.drawable.ic_integration_certus,
         BuiltInPlugin.DITTO to R.drawable.ic_integration_ditto,
         BuiltInPlugin.DATA_SYNC to R.drawable.ic_data_sync,
-        BuiltInPlugin.ESRI to R.drawable.plugin_esri_logo,
-        BuiltInPlugin.TABLET_COMMAND to R.drawable.plugin_tablet_command_logo,
     )
 
     @Test

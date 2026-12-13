@@ -182,13 +182,6 @@
         android:defaultValue="@string/hail_service_enabled_default" />
 
     <restriction
-        android:key="batdok_enabled"
-        android:restrictionType="bool"
-        android:title="@string/batdok_title"
-        android:description="@string/batdok_description"
-        android:defaultValue="@string/batdok_enabled_default" />
-
-    <restriction
         android:key="multicast_service_enabled"
         android:restrictionType="bool"
         android:title="@string/multicast_service_enabled_title"
@@ -548,41 +541,6 @@
                 android:defaultValue="" />
         </restriction>
     </restriction>
-
-    <restriction
-        android:key="esri_endpoint"
-        android:restrictionType="string"
-        android:title="@string/esri_endpoint_title"
-        android:description="@string/esri_endpoint_description"
-        android:defaultValue="" />
-
-    <restriction
-        android:key="esri_reporting_interval"
-        android:restrictionType="integer"
-        android:title="@string/esri_reporting_interval_title"
-        android:description="@string/esri_reporting_interval_description"
-        android:defaultValue="@string/update_interval_default" />
-
-    <restriction
-        android:key="tabletcommand_endpoint"
-        android:restrictionType="string"
-        android:title="@string/tabletcommand_endpoint_title"
-        android:description="@string/tabletcommand_endpoint_description"
-        android:defaultValue="" />
-
-    <restriction
-        android:key="tabletcommand_apikey"
-        android:restrictionType="string"
-        android:title="@string/tabletcommand_apikey_title"
-        android:description="@string/tabletcommand_apikey_description"
-        android:defaultValue="" />
-
-    <restriction
-        android:key="tabletcommand_reporting_interval"
-        android:restrictionType="integer"
-        android:title="@string/tabletcommand_reporting_interval_title"
-        android:description="@string/tabletcommand_reporting_interval_description"
-        android:defaultValue="@string/update_interval_default" />
 
     <restriction
         android:key="sitx_service_enabled"

@@ -2,6 +2,7 @@ package com.aitech.weartak_civ.presentation
 
 import android.app.Application
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,19 @@ class PluginBondLockTest {
 
     @Test fun onlyFourStableBuiltInIdsAreBondLocked() {
         assertEquals(lockedKinds, BuiltInPlugin.entries.filter { it.locksDuringPhoneManagement }.toSet())
+    }
+
+    @Test fun companionAndDataSyncRenderProvidedDevTitles() {
+        compose.setContent {
+            WearTAKCIVTheme {
+                Column {
+                    CompanionPluginChip(true, "Waiting", {}, {}, title = "WearTAK Companion Dev")
+                    DataSyncPluginChip(emptyList(), emptySet(), false, true, {}, {}, title = "Data Sync Dev")
+                }
+            }
+        }
+        compose.onNodeWithText("WearTAK Companion Dev").assertExists()
+        compose.onNodeWithText("Data Sync Dev").assertExists()
     }
 
     @Test fun dataSyncCountUpdatesWithoutMistakingUnloadedServersForZero() {
@@ -100,24 +114,6 @@ class PluginBondLockTest {
         compose.runOnIdle { enabled = true; bonded = true }
         compose.onNodeWithText("Bonded").assertExists()
         compose.onNode(isToggleable()).assertIsNotEnabled()
-    }
-
-    @Test fun esriAndTabletCommandAlwaysHideSubtitlesAndRemainToggleable() {
-        var kind by mutableStateOf(BuiltInPlugin.ESRI)
-        var enabled by mutableStateOf(false)
-        compose.setContent {
-            WearTAKCIVTheme {
-                BuiltInPluginToggleChip(kind, false, "Integration", "Status", enabled,
-                    { enabled = it }, {})
-            }
-        }
-        for (next in listOf(BuiltInPlugin.ESRI, BuiltInPlugin.TABLET_COMMAND)) {
-            compose.runOnIdle { kind = next; enabled = false }
-            compose.onNodeWithText("Status").assertDoesNotExist()
-            compose.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()
-            compose.onNodeWithText("Status").assertDoesNotExist()
-            compose.onNode(isToggleable()).performClick().assertIsOff()
-        }
     }
 
     @Test fun dataSyncServerHeadingOmitsUnknownCount() {
@@ -237,12 +233,7 @@ class PluginBondLockTest {
         for (next in BuiltInPlugin.entries.filterNot { it in lockedKinds }) {
             compose.runOnIdle { kind = next; checked = true }
             compose.onNodeWithText("Bonded").assertDoesNotExist()
-            if (next == BuiltInPlugin.ESRI || next == BuiltInPlugin.TABLET_COMMAND) {
-                compose.onNodeWithText("Original status").assertDoesNotExist()
-                compose.onNodeWithText("Other entry").assertIsEnabled().performClick()
-            } else {
-                compose.onNodeWithText("Original status").assertIsDisplayed().assertIsEnabled().performClick()
-            }
+            compose.onNodeWithText("Original status").assertIsDisplayed().assertIsEnabled().performClick()
             compose.onNode(isToggleable()).assertIsEnabled().performClick().assertIsOff()
         }
         compose.runOnIdle {

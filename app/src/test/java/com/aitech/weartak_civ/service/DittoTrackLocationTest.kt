@@ -213,7 +213,7 @@ class DittoTrackLocationTest {
             assertTrue(snapshot.remarks.contains("; Skin: 91.1F @ "))
             assertTrue(snapshot.remarks.contains("; Exert: "))
             val direct = CotMessageBuilder.pli(snapshot,
-                CotMessageBuilder.PliOptions("WATCH", "Team Member", "Blue", false, ""))
+                CotMessageBuilder.PliOptions("WATCH", "Team Member", "Blue", ""))
             assertTrue(direct.contains("<remarks>${snapshot.remarks}</remarks>"))
             val physiology = CotDetailBuilder.physiology("test-watch", snapshot.monitoredPhysio,
                 snapshot.systemData.batteryPercent)
@@ -245,32 +245,15 @@ class DittoTrackLocationTest {
             companionPpe.last().getJSONObject("ppe").toString())
         val now = System.currentTimeMillis()
         var snapshot = repo.snapshotPli()
-        fun assertLegacy(snapshot: DataRepository.PliSnapshot, hasVitals: Boolean) {
-            val legacy = LegacyPliPayloadBuilder.build(snapshot,
-                LegacyPliPayloadBuilder.Options("WATCH", "Medic", "Blue", true, true, true))
-            val esri = JSONObject(legacy.esriGeoJson!!).getJSONArray("features")
-                .getJSONObject(0).getJSONObject("properties").getJSONArray("biometrics").getJSONObject(0)
-            val tablet = JSONObject(legacy.tabletCommandJson!!).getJSONArray("biometrics").getJSONObject(0)
-            for (biometrics in listOf(esri, tablet)) {
-                assertEquals(if (hasVitals) 79 else -1, biometrics.getInt("hr"))
-                assertEquals(if (hasVitals) 91.1 else -1.0, biometrics.getDouble("skintemp"), 0.0)
-                assertEquals(snapshot.monitoredPhysio?.exertion ?: -1.0,
-                    biometrics.getDouble("exertion"), .005)
-                for (field in listOf("hribi", "hrv", "spo2")) assertEquals(-1, biometrics.getInt(field))
-                assertEquals("", biometrics.getString("spo2measuretimeutc"))
-            }
-        }
-        assertLegacy(snapshot, true)
         for (invalidTime in listOf(now - 120_001, now + 60_000)) {
             repo.storeLatestHeartRate(79, invalidTime)
             repo.storeLatestSkinTemp(91.1f, invalidTime)
             snapshot = repo.snapshotPli()
-            assertLegacy(snapshot, false)
             if (invalidTime < now) {
                 assertTrue(snapshot.remarks.contains("HR: 79 bpm @ ${java.time.Instant.ofEpochMilli(invalidTime)}"))
                 assertTrue(snapshot.remarks.contains("Skin: 91.1F @ ${java.time.Instant.ofEpochMilli(invalidTime)}"))
                 val direct = CotMessageBuilder.pli(snapshot,
-                    CotMessageBuilder.PliOptions("WATCH", "Team Member", "Blue", false, ""))
+                    CotMessageBuilder.PliOptions("WATCH", "Team Member", "Blue", ""))
                 assertTrue(direct.contains("<remarks>${snapshot.remarks}</remarks>"))
                 assertFalse(direct.contains("<hr>79</hr>"))
                 val ditto = requireNotNull(DittoTrackSnapshot.capture(repo, null, "test-watch") { null })
@@ -297,12 +280,10 @@ class DittoTrackLocationTest {
         repo.storeEnableSkinTempService(true)
         repo.storeLatestIsDeviceWorn(false)
         assertNull(repo.snapshotPli().monitoredPhysio)
-        assertLegacy(repo.snapshotPli(), false)
         repo.storeLatestIsDeviceWorn(true)
         repo.storeEnableMopp(false)
         repo.storeEnablePhysiologicalServices(false)
         MoppPluginAvailability.release(moppLease)
         assertNull(repo.snapshotPli().monitoredPhysio)
-        assertLegacy(repo.snapshotPli(), false)
     }
 }

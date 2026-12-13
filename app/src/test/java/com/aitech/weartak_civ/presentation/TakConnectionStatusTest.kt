@@ -17,6 +17,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -200,6 +201,10 @@ class TakConnectionStatusTest {
         assertEquals(R.string.tak_status_off, takServerRowStatusLabel(true, false, connected, false))
         assertNull(takServerRowStatusLabel(true, true, connected, false))
         assertNull(takServerRowStatusLabel(true, true, connecting, false))
+        assertNull(takServerRowStatusLabel(true, true, disconnected, false))
+        assertEquals(R.string.tak_status_not_connected, takServerRowIconDescription(true, true, disconnected, false))
+        assertEquals(R.string.physio_not_worn, takServerRowStatusLabel(true, true, disconnected, true))
+        assertEquals(R.string.tak_status_failed, takServerRowStatusLabel(true, true, failed, false))
         assertNull(sitxMainNetworkStatus(false))
         assertEquals(R.string.enabled, sitxMainNetworkStatus(true))
     }
@@ -211,6 +216,12 @@ class TakConnectionStatusTest {
         compose.setContent {
             WearTAKCIVTheme {
                 WearTAKSplitToggleChip(
+                    appIcon = {
+                        Image(
+                            painterResource(R.drawable.tak_server_disconnected),
+                            takServerRowIconDescription(enabled, true, status, waiting)?.let { stringResource(it) },
+                        )
+                    },
                     title = "Test TAK",
                     label = takServerRowStatusLabel(enabled, true, status, waiting)?.let { stringResource(it) },
                     checked = enabled, onCheckedChange = {}, onClick = {},
@@ -224,7 +235,8 @@ class TakConnectionStatusTest {
         compose.runOnIdle { status = connecting }
         compose.onNodeWithText("Connecting").assertDoesNotExist()
         compose.runOnIdle { status = disconnected }
-        compose.onNodeWithText("Disconnected").assertExists()
+        compose.onNodeWithText("Disconnected").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Disconnected").assertExists()
         compose.runOnIdle { waiting = true; status = failed }
         compose.onNodeWithText("Failed").assertExists()
         compose.onNodeWithText("Off-Wrist").assertDoesNotExist()

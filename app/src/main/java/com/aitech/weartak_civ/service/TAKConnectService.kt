@@ -78,15 +78,8 @@ import com.aitech.weartak_civ.manager.MulticastWifiRequest
 import kotlinx.coroutines.flow.StateFlow
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.dataRepository
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableEsriEndpoint
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableTabletCommandEndpoint
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.esriEndpoint
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.mainActivity
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.tabletCommandApikey
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.tabletCommandEndpoint
 import com.aitech.weartak_civ.presentation.requestStatusIconsComplicationUpdate
-import com.aitech.weartak_civ.service.CotDispatchService.Companion.esriGeojsonMsg
-import com.aitech.weartak_civ.service.CotDispatchService.Companion.tabletCommandJsonMsg
 import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
 import com.aitech.weartak_civ.service.LicenseManager.isLicenseValid
 import com.aitech.weartak_civ.data.takserver.TakEnrollment
@@ -565,9 +558,7 @@ class TAKConnectService: Service() {
             configurationMutex.withLock {
                 val takServers: List<TakServerItem> = dataRepository.tryAwaitTakServerList()
                     ?: return@withLock
-                enableEsriEndpoint = dataRepository.getEnableEsriEndpoint.first()
                 takEndpointEnabled = dataRepository.getEnableTakEndpoint.first()
-                esriEndpoint = dataRepository.getEsriEndpoint.first()
                 reconcileTakServers(takServers)
             }
         }
@@ -4413,59 +4404,6 @@ class TAKConnectService: Service() {
             return text.substring(valueStartIndex, endIndex)
         }
 
-        fun sendEsriData(msg: String, eligible: () -> Boolean = { true }) {
-            val client = OkHttpClient()
-            val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-            val body = RequestBody.create(mediaType, msg)
-            val request = Request.Builder()
-                .url(esriEndpoint)
-                .post(body)
-                .build()
-            try {
-                if (!eligible()) return
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        Log.e(
-                            TAG,
-                            "ERROR sendEsriData returned unexpected HTTP code: ${response.code} w/ body: ${response.body?.string()} and response: $response"
-                        )
-                    } else {
-                        Log.d(TAG, "sendEsriData Response Code: ${response.code} w/ Body: ${response.body?.string()}")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "ERROR in sendEsriData: ${e.message}", e)
-            }
-        }
-
-        fun sendTabletCommandData(msg: String, eligible: () -> Boolean = { true }) {
-            if (tabletCommandEndpoint.isEmpty() || tabletCommandApikey.isEmpty()) {
-                return
-            }
-            try {
-                val client = OkHttpClient()
-                val mediaType = "application/json".toMediaTypeOrNull()
-                val body = RequestBody.create(mediaType, msg)
-                val request = Request.Builder()
-                .url(tabletCommandEndpoint)
-                .method("POST", body)
-                .addHeader("apikey", tabletCommandApikey)
-                .addHeader("Content-Type", "application/json")
-                .build()
-                if (!eligible()) return
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        Log.e(TAG, "ERROR sendTabletCommandData returned unexpected HTTP code: ${response.code} w/ body: ${response.body?.string()} and response: $response")
-                    }
-                    //else {
-                    //    Log.d(TAG, "sendTabletCommandData Response Code: ${response.code} w/ Body: ${response.body?.string()}")
-                    //}
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "ERROR in sendTabletCommandData: ${e.message}", e)
-            }
-        }
-
         internal fun sendCommandReply(serverId: String, xml: String): Boolean {
             if (dataRepository.shouldSuppressWatchTransportNow() || !isLicenseValid()) return false
             val detail = takServerDetailsById[serverId] ?: return false
@@ -4533,31 +4471,6 @@ class TAKConnectService: Service() {
             return result ?: false
         }
 
-        internal suspend fun sendBatdokPatient(xml: String, stillAllowed: suspend () -> Boolean): BatdokTakWrite {
-            val blockedBy = when {
-                !isLicenseValid() -> "license"
-                !isNetworkConnected -> "network"
-                !takEndpointEnabled -> "tak_endpoint_off"
-                !offBodyAllowsConnection() -> "off_wrist"
-                dataRepository.shouldSuppressWatchTransportNow() -> "transport_suppressed"
-                else -> null
-            }
-            if (blockedBy != null) return BatdokTakWrite(0, 0, blockedBy)
-            var written = 0
-            var eligible = 0
-            // Deliberately bypass generic egress: only enabled direct TAK streams, no other destinations.
-            for (detail in takServerDetails.toList()) {
-                if (!detail.isEnabled || detail.duplicateEndpointSuppressed ||
-                    detail.connectionStatus.get() != TAK_SERVER_CONNECTED_COT_PORT) continue
-                eligible++
-                val accepted = writeCommandReply(detail, xml, beforeWrite = {
-                    offBodyAllowsConnection() && isLicenseValid() && stillAllowed()
-                })
-                if (accepted) written++
-            }
-            return BatdokTakWrite(written, eligible)
-        }
-
         fun sendFinalExpiredSelfPli(xml: String, eligible: () -> Boolean = { true }): Boolean {
             if (!isLicenseValid() || !isNetworkConnected || !takEndpointEnabled) return false
             val now = System.currentTimeMillis()
@@ -4579,7 +4492,6 @@ class TAKConnectService: Service() {
         fun sendDataTAKServers(msg: String, isNotPli: Boolean,
             onWriteStart: (() -> ((Boolean) -> Unit)?)? = null,
             onWriteResult: ((Boolean) -> Unit)? = null,
-            includeCompatibilityOutputs: Boolean = true,
             eligible: () -> Boolean = { true }) {
             if (dataRepository.shouldSuppressWatchTransportNow()) return
             if (isLicenseValid() && isNetworkConnected) {
@@ -4592,21 +4504,8 @@ class TAKConnectService: Service() {
 
                     if (takServerDetail.isEnabled && !takServerDetail.duplicateEndpointSuppressed) {
                         val resultCallback = onWriteStart?.invoke() ?: onWriteResult
-                        if (isNotPli) {
-                            // Send immediately
-                            if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback, eligible = eligible))
-                                resultCallback?.invoke(false)
-                            // TODO: We need to add for ESRI and TabletCommand
-                        } else {
-                            if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback, eligible = eligible))
-                                resultCallback?.invoke(false)
-                            if (includeCompatibilityOutputs && enableEsriEndpoint && !esriEndpoint.isNullOrEmpty() && !esriGeojsonMsg.isNullOrEmpty()) {
-                                sendEsriData(esriGeojsonMsg, eligible)
-                            }
-                            if (includeCompatibilityOutputs && enableTabletCommandEndpoint && !tabletCommandEndpoint.isNullOrEmpty() && !tabletCommandApikey.isNullOrEmpty() && !tabletCommandJsonMsg.isNullOrEmpty()) {
-                                sendTabletCommandData(tabletCommandJsonMsg, eligible)
-                            }
-                        }
+                        if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback, eligible = eligible))
+                            resultCallback?.invoke(false)
                     }
                 }
             } else {

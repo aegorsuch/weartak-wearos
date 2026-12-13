@@ -12,6 +12,15 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PluginMenuEntryTest {
     @Test
+    fun builtInTitlesUseDevSuffixOnlyForDevHost() {
+        for (title in listOf("WearTAK Companion", "Commands", "TAKwerx Market", "Data Sync")) {
+            assertEquals("$title Dev", builtInMenuTitle(title, "com.weartak.wearos.dev"))
+            assertEquals(title, builtInMenuTitle(title, "com.weartak.wearos"))
+            assertEquals("$title Dev", builtInMenuTitle("$title Dev", "com.weartak.wearos.dev"))
+        }
+    }
+
+    @Test
     fun pluginMenuShowsInstalledMatchingChannelAndKeepsThirdPartyPlugins() {
         val release = pluginUi("com.weartak.plugin.example", "Release")
         val dev = pluginUi("com.weartak.plugin.example.dev", "Dev")
@@ -46,7 +55,6 @@ class PluginMenuEntryTest {
     fun sortsBuiltInsAndInstalledPluginsTogetherIgnoringCase() {
         val entries = listOf(
             PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, "Somewear Labs"),
-            PluginMenuEntry.BuiltIn(BuiltInPlugin.BATDOK, "BATTAK"),
             installed("zulu", "zulu"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.DITTO, "Ditto"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, "Everywhere Comms"),
@@ -58,15 +66,13 @@ class PluginMenuEntryTest {
             PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, "DART"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.DATA_SYNC, "Data Sync"),
             installed("com.weartak.plugin.crm", "CRM"),
-            PluginMenuEntry.BuiltIn(BuiltInPlugin.TABLET_COMMAND, "Tablet Command"),
             PluginMenuEntry.Market("TAKwerx Market"),
-            PluginMenuEntry.BuiltIn(BuiltInPlugin.ESRI, "ESRI"),
             installed("com.weartak.plugin.mopp", "MOPP"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, "OpenVPN"),
         )
 
         assertEquals(
-            listOf("alpha", "BATTAK", "Commands", "Companion Plugin", "CRM", "DART", "Data Sync", "Ditto", "ESRI", "Everywhere Comms", "FALCON", "MOPP", "OpenVPN", "Sensor Manager", "Somewear Labs", "Tablet Command", "TAKwerx Market", "zulu"),
+            listOf("alpha", "Commands", "Companion Plugin", "CRM", "DART", "Data Sync", "Ditto", "Everywhere Comms", "FALCON", "MOPP", "OpenVPN", "Sensor Manager", "Somewear Labs", "TAKwerx Market", "zulu"),
             entries.alphabetizedPluginEntries().map { it.title },
         )
         assertEquals("Somewear Labs", entries.first().title)

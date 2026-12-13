@@ -24,7 +24,6 @@ import com.aitech.weartak_civ.DEFAULT_CRM_MODERATE_MAX_THRESHOLD
 import com.aitech.weartak_civ.DEFAULT_CRM_POOR_MAX_THRESHOLD
 import com.aitech.weartak_civ.DEFAULT_ENABLE_CRM_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION
-import com.aitech.weartak_civ.DEFAULT_ENABLE_BATDOK_COT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BATTERY_ALERTS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BLOODHOUND_COMPASS_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BLOODHOUND_PROXIMITY_VIBRATION
@@ -32,7 +31,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_CHAT_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_CHAT_COMMANDS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_COMPANION_APP_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DITTO_SERVICE
-import com.aitech.weartak_civ.DEFAULT_ENABLE_ESRI_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HIGH_ATM_PRESSURE_ALERT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_IMMERSION_ALERTS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_LOCATION_SERVICE
@@ -44,7 +42,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_PHYSIOLOGICAL_ALERTS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_PHYSIOLOGICAL_SERVICES
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SITX_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SMS_ALERTS
-import com.aitech.weartak_civ.DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_LENGTH_SECS
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_PRECENTAGE
@@ -99,14 +96,12 @@ import com.aitech.weartak_civ.presentation.MainActivity.Constants.crmModerateMax
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.crmPoorMaxThreshold
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.dataRepository
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableAllWifiBatteryOptimization
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableBatdokCot
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableBatteryAlerts
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableBetaFeatures
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableBloodhoundProximityVibration
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableCompanionAppService
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableDittoService
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableDynamicReportingStrategy
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableEsriEndpoint
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableHighAtmPressureAlert
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableImmersionAlerts
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableLowAtmPressureAlert
@@ -116,9 +111,7 @@ import com.aitech.weartak_civ.presentation.MainActivity.Constants.enablePhysiolo
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enablePhysiologicalServices
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableSitxService
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableSmsForAlerts
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableTabletCommandEndpoint
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableWifiBatteryOptimization
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.esriEndpoint
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.exertionAlertThresholdLength
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.exertionThresholdAlert
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.exertionThresholdWarning
@@ -148,8 +141,6 @@ import com.aitech.weartak_civ.presentation.MainActivity.Constants.sitxTakUrl
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.smsNumbersList
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.stationaryReportingInterval
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.strideLength
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.tabletCommandApikey
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.tabletCommandEndpoint
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.takServerList
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.team
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.teamEntriesValuesList
@@ -890,35 +881,6 @@ class WearTAKSettingsViewModel : ViewModel() {
         }
     }
 
-    val savedEnableBatdokCot: StateFlow<Boolean> =
-        dataRepository.getEnableBatdokCot.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = DEFAULT_ENABLE_BATDOK_COT
-        )
-
-    val savedBatdokSharingConsent = dataRepository.batdokSharing.consent.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = com.aitech.weartak_civ.data.BatdokSharingConsent(false, 0, 0)
-    )
-    val batdokPatientStatus = dataRepository.batdokPatientStatus
-    val batdokPatientFailureCode = dataRepository.batdokPatientFailureCode
-    val batdokSharingSaveFailed = MutableStateFlow(false)
-
-    fun storeEnableBatdokCot(enable: Boolean) {
-        viewModelScope.launch {
-            try {
-                dataRepository.batdokSharing.setEnabledByUser(enable)
-                enableBatdokCot = enable
-                batdokSharingSaveFailed.value = false
-            } catch (error: java.io.IOException) {
-                android.util.Log.e("WearTAK-BATTAK", "Could not save BATTAK sharing setting")
-                batdokSharingSaveFailed.value = true
-            }
-        }
-    }
-
     val savedEnableLocationService: StateFlow<Boolean> =
         dataRepository.getEnableLocationService.stateIn(
             scope = viewModelScope,
@@ -1399,75 +1361,6 @@ fun displaySitxGroupDialog(
         }
     }
 
-    val savedEnableTabletCommandEndpoint: StateFlow<Boolean> =
-        dataRepository.getEnableTabletCommandEndpoint.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
-        )
-
-    fun storeEnableTabletCommandEndpoint(enable: Boolean) {
-        viewModelScope.launch {
-            dataRepository.storeEnableTabletCommandEndpoint(enable)
-            enableTabletCommandEndpoint = enable
-        }
-    }
-
-    val savedTabletCommandEndpoint: StateFlow<String> =
-        dataRepository.getTabletCommandEndpoint.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = ""
-        )
-
-    fun storeTabletCommandEndpoint(endpoint: String) {
-        viewModelScope.launch {
-            dataRepository.storeTabletCommandEndpoint(endpoint)
-            tabletCommandEndpoint = endpoint
-        }
-    }
-
-    val savedTabletCommandApikey: StateFlow<String> =
-        dataRepository.getTabletCommandApikey.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = ""
-        )
-
-    fun storeTabletCommandApikey(key: String) {
-        viewModelScope.launch {
-            dataRepository.storeTabletCommandApikey(key)
-            tabletCommandApikey = key
-        }
-    }
-
-    val savedEnableEsriEndpoint: StateFlow<Boolean> =
-        dataRepository.getEnableEsriEndpoint.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = DEFAULT_ENABLE_ESRI_ENDPOINT
-        )
-
-    fun storeEnableEsriEndpoint(enable: Boolean) {
-        viewModelScope.launch {
-            dataRepository.storeEnableEsriEndpoint(enable)
-            enableEsriEndpoint = enable
-        }
-    }
-
-    val savedEsriEndpoint: StateFlow<String> =
-        dataRepository.getEsriEndpoint.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = ""
-        )
-
-    fun storeEsriEndpoint(endpoint: String) {
-        viewModelScope.launch {
-            dataRepository.storeEsriEndpoint(endpoint)
-            esriEndpoint = endpoint
-        }
-    }
     //Network Preferences ^^^
 
     //Alerting Preferences vvv

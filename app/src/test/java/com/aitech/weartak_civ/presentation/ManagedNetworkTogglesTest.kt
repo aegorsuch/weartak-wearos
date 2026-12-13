@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 class ManagedNetworkTogglesTest {
     @Test fun emptyOrUnrelatedBundleHasNoNetworkOverrides() {
         listOf(Bundle(), Bundle().apply { putString("license_key", "unrelated") }).forEach {
-            assertEquals(ManagedNetworkToggles(null, null, null, null, null, null, null),
+            assertEquals(ManagedNetworkToggles(null, null, null, null, null),
                 ManagedNetworkToggles.parse(it))
         }
     }
@@ -23,8 +23,6 @@ class ManagedNetworkTogglesTest {
             putStringArray("select_data_endpoints", emptyArray())
         })
         assertEquals(false, parsed.tak)
-        assertEquals(false, parsed.esri)
-        assertEquals(false, parsed.tabletCommand)
         assertNull(parsed.multicast)
     }
 
@@ -34,8 +32,6 @@ class ManagedNetworkTogglesTest {
                 putStringArray("select_data_endpoints", arrayOf(endpoint))
             })
             assertEquals(endpoint == "TAK", parsed.tak)
-            assertEquals(endpoint == "ESRI", parsed.esri)
-            assertEquals(endpoint == "Tablet Command", parsed.tabletCommand)
         }
     }
 
