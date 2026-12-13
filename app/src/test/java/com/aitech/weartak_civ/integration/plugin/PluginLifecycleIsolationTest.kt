@@ -361,6 +361,9 @@ class PluginLifecycleIsolationTest {
                         sessionId?.let { activeSession ->
                             staleUnregister = host.unregisterTransport("stale-session")
                             currentUnregister = host.unregisterTransport(activeSession)
+                            if (currentUnregister?.code == TransportResultCode.ACCEPTED) {
+                                sessionId = null
+                            }
                         }
                     }
                     super.stopPlugin()
@@ -438,6 +441,7 @@ class PluginLifecycleIsolationTest {
 
             releaseStop.countDown()
             awaitPluginLifecycle(pkg)
+            oldPlugin.stopPlugin()
             assertEquals(TransportResultCode.INACTIVE_SESSION, registrationWhileStopping?.code)
             assertEquals(TransportResultCode.INACTIVE_SESSION, staleUnregister?.code)
             assertEquals(TransportResultCode.ACCEPTED, currentUnregister?.code)
