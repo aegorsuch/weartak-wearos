@@ -93,6 +93,52 @@ class AdbTestControlsTest {
         assertFalse(AdbTestControls.isActive(context, test))
     }
 
+    @Test fun gridExportGrantsAreSingleUseAndRevokedAcrossOptOut() {
+        setEnabled(true)
+        val generation = requireNotNull(AdbTestControls.consumeRequest(context))
+        val test = com.aitech.weartak_civ.cot.CotTestDispatch("id", null, generation,
+            android.os.SystemClock.elapsedRealtime() + 10_000)
+        assertTrue(AdbTestControls.grantGridExport(context, "one", test))
+        assertNull(AdbTestControls.consumeGridExport(context, "wrong"))
+        assertEquals(test, AdbTestControls.consumeGridExport(context, "one"))
+        assertNull(AdbTestControls.consumeGridExport(context, "one"))
+        assertTrue(AdbTestControls.grantGridExport(context, "two", test))
+        setEnabled(false)
+        setEnabled(true)
+        assertNull(AdbTestControls.consumeGridExport(context, "two"))
+        assertFalse(AdbTestControls.grantGridExport(context, "three", test))
+    }
+
+    @Test fun expiredGridExportGrantCannotBeIssued() {
+        setEnabled(true)
+        val generation = requireNotNull(AdbTestControls.consumeRequest(context))
+        val test = com.aitech.weartak_civ.cot.CotTestDispatch("id", null, generation,
+            android.os.SystemClock.elapsedRealtime())
+        assertFalse(AdbTestControls.grantGridExport(context, "expired", test))
+        assertNull(AdbTestControls.consumeGridExport(context, "expired"))
+    }
+
+    @Test fun gridProviderIsPermissionProtectedAndRejectsAppCaller() {
+        val info = context.packageManager.getProviderInfo(
+            ComponentName(context, AdbGridExportProvider::class.java), PackageManager.MATCH_DISABLED_COMPONENTS)
+        assertTrue(info.exported)
+        assertEquals("android.permission.DUMP", info.readPermission)
+        assertEquals("android.permission.DUMP", info.writePermission)
+        val provider = org.robolectric.Robolectric.buildContentProvider(AdbGridExportProvider::class.java)
+            .create().get()
+        val token = java.util.UUID.randomUUID().toString()
+        val uri = android.net.Uri.parse("content://${context.packageName}.adb-grid/grid?token=$token")
+        setEnabled(true)
+        val generation = requireNotNull(AdbTestControls.consumeRequest(context))
+        val test = com.aitech.weartak_civ.cot.CotTestDispatch("id", null, generation,
+            android.os.SystemClock.elapsedRealtime() + 10_000)
+        assertTrue(AdbTestControls.grantGridExport(context, token, test))
+        org.junit.Assert.assertThrows(java.io.FileNotFoundException::class.java) {
+            provider.openFile(uri, "r")
+        }
+        assertEquals(test, AdbTestControls.consumeGridExport(context, token))
+    }
+
     @Test fun chatReceiptRejectsDisabledAndNonShellCallers() {
         val receiver = spyk(AdbTestControlReceiver())
         val intent = Intent(AdbTestControlReceiver.ACTION)
@@ -118,7 +164,7 @@ class AdbTestControlsTest {
         val entered = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
         val write = async(Dispatchers.Default) {
-            AdbTestControls.whileProfileActive(context, test) {
+            AdbTestControls.whileSettingsWriteActive(context, test) {
                 entered.complete(Unit)
                 finish.await()
                 true
@@ -134,9 +180,36 @@ class AdbTestControlsTest {
         finish.complete(Unit)
         assertEquals(true, write.await())
         disable.await()
-        assertNull(AdbTestControls.whileProfileActive(context, test) { true })
+        assertNull(AdbTestControls.whileSettingsWriteActive(context, test) { true })
         AdbTestControls.setEnabled(context, true)
         assertFalse(AdbTestControls.isActive(context, test))
+    }
+
+    @Test fun disablingRejectsWhileAnAdmittedGridWriteFinishes() = runBlocking {
+        AdbTestControls.setEnabled(context, true)
+        val generation = requireNotNull(AdbTestControls.consumeRequest(context))
+        val test = com.aitech.weartak_civ.cot.CotTestDispatch("id", null, generation,
+            android.os.SystemClock.elapsedRealtime() + 10_000)
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val write = async(Dispatchers.Default) {
+            AdbTestControls.whileSettingsWriteActive(context, test) {
+                entered.complete(Unit)
+                finish.await()
+                AdbTestControls.isActive(context, test)
+            }
+        }
+        entered.await()
+        val disable = async(start = CoroutineStart.UNDISPATCHED) { AdbTestControls.setEnabled(context, false) }
+        try {
+            assertFalse(AdbTestControls.isEnabled(context))
+            assertFalse(AdbTestControls.isActive(context, test))
+            assertFalse(disable.isCompleted)
+        } finally {
+            finish.complete(Unit)
+        }
+        assertEquals(false, write.await())
+        disable.await()
     }
 
     @Test fun profileCommandsRejectNonShellAndDisabledCallersWithoutPayloadLogs() {
@@ -154,6 +227,47 @@ class AdbTestControlsTest {
         assertTrue(logs.any { it.msg.contains("rejected=disabled") })
         assertTrue(logs.any { it.msg.contains("rejected=caller") })
         assertFalse(logs.any { it.msg.contains(payload) || it.msg.contains("PRIVATE") })
+    }
+
+    @Test fun gridCommandsRejectDisabledAndNonShellWithoutChangingGrid() {
+        val preferences = context.getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE)
+        preferences.edit().putString("slot_0", "map").commit()
+        val receiver = spyk(AdbTestControlReceiver())
+        val payload = java.util.Base64.getEncoder().encodeToString(
+            """{"version":1,"layout":"classic","slot_layout":{"slot":0},"slots":["chat"]}""".toByteArray())
+        for (command in listOf("grid-import", "grid-export")) {
+            val intent = Intent(AdbTestControlReceiver.ACTION)
+                .putExtra("request_id", java.util.UUID.randomUUID().toString()).putExtra("command", command)
+            if (command == "grid-import") intent.putExtra("grid", payload)
+            setEnabled(false)
+            every { receiver.sentFromUid } returns Process.SHELL_UID
+            receiver.onReceive(context, intent)
+            setEnabled(true)
+            every { receiver.sentFromUid } returns 10001
+            receiver.onReceive(context, intent)
+        }
+        val logs = ShadowLog.getLogsForTag(AdbTestControlReceiver.TAG)
+        assertTrue(logs.any { it.msg.contains("rejected=disabled") })
+        assertTrue(logs.any { it.msg.contains("rejected=caller") })
+        assertFalse(logs.any { it.msg.contains(payload) || it.msg.contains("\"data\"") })
+        assertEquals("map", preferences.getString("slot_0", null))
+    }
+
+    @Test fun revokedGridRequestCannotWriteAfterReenable() {
+        setEnabled(true)
+        val generation = requireNotNull(AdbTestControls.consumeRequest(context))
+        val test = com.aitech.weartak_civ.cot.CotTestDispatch("id", null, generation,
+            android.os.SystemClock.elapsedRealtime() + 10_000)
+        val preferences = context.getSharedPreferences("grid_revocation_test", Context.MODE_PRIVATE)
+        preferences.edit().clear().putString("slot_0", "map").commit()
+        val json = """{"version":1,"layout":"classic","slot_layout":{"slot":0},"slots":["chat"]}"""
+        val grid = requireNotNull(com.aitech.weartak_civ.presentation.HomeGridTransfer.parse(json.toByteArray()))
+        setEnabled(false)
+        setEnabled(true)
+        assertNull(AdbTestControls.whileActive(context, test) {
+            com.aitech.weartak_civ.presentation.HomeShortcutPreferences(preferences).importGrid(grid)
+        })
+        assertEquals("map", preferences.getString("slot_0", null))
     }
 
     @Test fun serverStatusExposesOnlyIdentityAndReadiness() {

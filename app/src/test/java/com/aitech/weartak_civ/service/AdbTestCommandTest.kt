@@ -58,6 +58,24 @@ class AdbTestCommandTest {
         assertNull(AdbTestCommandParser.parse(command("profile-set", "profile" to "x".repeat(2733))))
     }
 
+    @Test fun gridRequiresValidBoundedPayloadAndNoExtraFields() {
+        val json = """{"version":1,"layout":"classic","slot_layout":{"slot":0},"slots":["map"]}"""
+        val payload = java.util.Base64.getEncoder().encodeToString(json.toByteArray())
+        assertNotNull(AdbTestCommandParser.parse(command("grid-import", "grid" to payload)))
+        assertNull(AdbTestCommandParser.parse(command("grid-export")))
+        assertNull(AdbTestCommandParser.parse(command("grid-import", "grid" to "%%%")))
+        assertNull(AdbTestCommandParser.parse(command("grid-import", "grid" to "x".repeat(21849))))
+        assertNull(AdbTestCommandParser.parse(command("grid-export", "grid" to payload)))
+    }
+
+    @Test fun gridExportRequiresCanonicalRequestToken() {
+        val token = java.util.UUID.randomUUID().toString()
+        assertNotNull(AdbTestCommandParser.parse(command("grid-export", "token" to token)))
+        assertNull(AdbTestCommandParser.parse(command("grid-export", "token" to token.uppercase())))
+        assertNull(AdbTestCommandParser.parse(command("grid-export", "token" to "invalid")))
+        assertNull(AdbTestCommandParser.parse(command("grid-export", "token" to token, "other" to "value")))
+    }
+
     @Test fun pliRequiresSupportedExplicitRoute() {
         assertNotNull(AdbTestCommandParser.parse(command("pli", "route" to "tak")))
         assertNotNull(AdbTestCommandParser.parse(command("pli", "route" to "multicast")))

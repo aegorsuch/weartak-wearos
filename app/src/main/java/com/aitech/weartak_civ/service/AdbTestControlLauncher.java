@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
+import com.aitech.weartak_civ.presentation.HomeGridTransfer;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.InputStream;
@@ -14,6 +15,10 @@ import java.util.HashSet;
 import java.util.Base64;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
 /** Shell-side launcher; the receiver independently authenticates the broadcast sender. */
@@ -26,7 +31,11 @@ public final class AdbTestControlLauncher {
             run(args, requestId);
         } catch (Exception error) {
             Log.w("WearTAK-AdbTest", "request=" + requestId + " rejected=launcher");
-            System.err.println("Request " + requestId + " rejected: " + error.getClass().getSimpleName());
+            if (error instanceof GridUnresolvedException) {
+                System.err.println("Grid import rejected: plugin packages unavailable; grid unchanged.");
+            } else {
+                System.err.println("Request " + requestId + " rejected: " + error.getClass().getSimpleName());
+            }
             System.exit(1);
         }
     }
@@ -83,7 +92,11 @@ public final class AdbTestControlLauncher {
             intent.putExtra("certificate", Base64.getEncoder().encodeToString(readCertificate(System.in)));
         } else if (command.equals("profile-set") || command.equals("profile-check")) {
             intent.putExtra("profile", Base64.getEncoder().encodeToString(readProfile(System.in)));
+        } else if (command.equals("grid-import")) {
+            intent.putExtra("grid", Base64.getEncoder().encodeToString(readGrid(System.in)));
         }
+        String exportToken = command.equals("grid-export") ? UUID.randomUUID().toString() : null;
+        if (exportToken != null) intent.putExtra("token", exportToken);
         Object manager = Class.forName("android.app.ActivityManager")
                 .getMethod("getService").invoke(null);
         Method broadcast = null;
@@ -101,13 +114,55 @@ public final class AdbTestControlLauncher {
                 false, false, -2);
         if (result != 0) throw new IllegalStateException("Broadcast enqueue failed");
         Log.i("WearTAK-AdbTest", "request=" + requestId + " result=broadcast_enqueued");
-        System.out.println(awaitResult(requestId, command));
+        String response = awaitResult(requestId, command);
+        if (exportToken != null) {
+            if (!response.endsWith("result=grid_ready")) throw new IllegalStateException("Grid export not ready");
+            System.out.write(readGridExport(target, exportToken));
+            System.out.flush();
+        } else {
+            System.out.println(response);
+        }
     }
 
     static boolean isSupportedCommand(String command) {
         return Set.of("status", "tak-endpoint-status", "server-status", "pli-status", "pli", "chat",
                 "alert", "cancel-alert", "server-remove", "server-enroll", "point-drop", "point-remove",
-                "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check").contains(command);
+                "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check",
+                "grid-import", "grid-export").contains(command);
+    }
+
+    static byte[] readGridExport(String target, String token) throws Exception {
+        String uri = "content://" + target + ".adb-grid/grid?token=" + token;
+        java.lang.Process content = new ProcessBuilder("/system/bin/content", "read", "--uri", uri)
+                .redirectErrorStream(true).start();
+        ExecutorService reader = Executors.newSingleThreadExecutor();
+        try {
+            Future<byte[]> output = reader.submit(() -> content.getInputStream().readNBytes(16 * 1024 + 1));
+            if (!content.waitFor(10, TimeUnit.SECONDS)) throw new IllegalStateException("Grid export timed out");
+            byte[] bytes = output.get(2, TimeUnit.SECONDS);
+            if (content.exitValue() != 0) throw new IllegalStateException("Grid export failed");
+            return validateGridExport(bytes);
+        } finally {
+            content.destroyForcibly();
+            try {
+                content.getInputStream().close();
+            } finally {
+                reader.shutdownNow();
+            }
+        }
+    }
+
+    static byte[] validateGridExport(byte[] bytes) {
+        if (bytes.length > 16 * 1024 || HomeGridTransfer.INSTANCE.parse(bytes) == null) {
+            throw new IllegalStateException("Grid export incomplete");
+        }
+        return bytes;
+    }
+
+    static byte[] readGrid(InputStream input) throws Exception {
+        byte[] bytes = input.readNBytes(16 * 1024 + 1);
+        if (bytes.length == 0 || bytes.length > 16 * 1024) throw new IllegalArgumentException("Invalid grid size");
+        return bytes;
     }
 
     static byte[] readProfile(InputStream input) throws Exception {
@@ -161,7 +216,13 @@ public final class AdbTestControlLauncher {
         throw new IllegalStateException("No result; check opt-in and logcat");
     }
 
+    static final class GridUnresolvedException extends IllegalStateException {}
+
     static String matchingResult(String requestId, String command, String line) throws Exception {
+        if (command.equals("grid-import")
+                && line.startsWith("request=" + requestId + " rejected=grid_unresolved_plugins ")) {
+            throw new GridUnresolvedException();
+        }
         if (line.startsWith("request=" + requestId + " rejected=")
                 || line.startsWith("request=" + requestId + " result=error")) {
             throw new IllegalStateException("Request rejected or failed");
@@ -188,6 +249,12 @@ public final class AdbTestControlLauncher {
             }
             if (command.equals("profile-set") && !line.contains("result=applied")) {
                 throw new IllegalStateException("Profile was not applied");
+            }
+            if (command.equals("grid-import") && !line.contains("result=applied")) {
+                throw new IllegalStateException("Grid was not applied");
+            }
+            if (command.equals("grid-export") && !line.contains("result=grid_ready")) {
+                throw new IllegalStateException("Grid export was not authorized");
             }
             return line;
         }

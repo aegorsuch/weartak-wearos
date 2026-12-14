@@ -9,13 +9,15 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.aitech.weartak_civ.cot.CotTestDispatch
 
 internal object AdbTestControls {
     private const val PREFERENCES = "adb_test_controls"
     private const val ENABLED = "enabled"
     private const val GENERATION = "generation"
     private val lock = Any()
-    private val profileWrite = Mutex()
+    private val settingsWrite = Mutex()
+    private val gridGrants = mutableMapOf<String, CotTestDispatch>()
     @Volatile private var revoking = false
 
     fun isEnabled(context: Context): Boolean =
@@ -39,6 +41,18 @@ internal object AdbTestControls {
     fun <T> whileActive(context: Context, test: com.aitech.weartak_civ.cot.CotTestDispatch, action: () -> T): T? =
         synchronized(lock) { if (isActive(context, test)) action() else null }
 
+    fun grantGridExport(context: Context, token: String, test: CotTestDispatch): Boolean = synchronized(lock) {
+        gridGrants.entries.removeAll { !isActive(context, it.value) }
+        if (!isActive(context, test) || gridGrants.containsKey(token)) return@synchronized false
+        gridGrants[token] = test
+        true
+    }
+
+    fun consumeGridExport(context: Context, token: String): CotTestDispatch? = synchronized(lock) {
+        val test = gridGrants.remove(token) ?: return@synchronized null
+        test.takeIf { isActive(context, it) }
+    }
+
     fun consumeRequest(context: Context): String? = synchronized(lock) {
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         if (revoking || !preferences.getBoolean(ENABLED, false)) return@synchronized null
@@ -55,17 +69,18 @@ internal object AdbTestControls {
         generation
     }
 
-    suspend fun <T> whileProfileActive(
+    suspend fun <T> whileSettingsWriteActive(
         context: Context,
         test: com.aitech.weartak_civ.cot.CotTestDispatch,
         action: suspend () -> T
-    ): T? = profileWrite.withLock {
+    ): T? = settingsWrite.withLock {
         if (!isActive(context, test)) null else withContext(NonCancellable) { action() }
     }
 
     suspend fun setEnabled(context: Context, enabled: Boolean) = withContext(NonCancellable) {
         if (!enabled) synchronized(lock) {
             revoking = true
+            gridGrants.clear()
             check(context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putBoolean(ENABLED, false).putString(GENERATION, UUID.randomUUID().toString()).commit()) {
                 "Unable to revoke ADB Test Controls"
@@ -77,7 +92,7 @@ internal object AdbTestControls {
             )
         }
         try {
-            profileWrite.withLock {
+            settingsWrite.withLock {
                 synchronized(lock) {
                     val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                     check(preferences.edit().putBoolean(ENABLED, enabled)

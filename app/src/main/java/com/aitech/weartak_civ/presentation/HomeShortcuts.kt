@@ -141,7 +141,7 @@ internal sealed interface HomeShortcut {
 
 internal const val INITIAL_HOME_SHORTCUT_COUNT = 1
 private const val PLUGIN_SHORTCUT_PREFIX = "installed-plugin:"
-private const val HOME_SHORTCUT_PREFERENCES = "home_shortcuts"
+internal const val HOME_SHORTCUT_PREFERENCES = "home_shortcuts"
 private const val HOME_SHORTCUT_SLOT_COUNT = "slot_count"
 private const val HOME_SHORTCUT_SLOT_LAYOUT = "slot_layout"
 private fun shortcutKey(index: Int) = "slot_$index"
@@ -197,13 +197,19 @@ internal class HomeShortcutPreferences(private val preferences: SharedPreference
     fun slotLayout(devGrid: Boolean): SlotLayout {
         val count = slotCount()
         val saved = preferences.getString(HOME_SHORTCUT_SLOT_LAYOUT, null)
+        return slotLayout(saved, count, devGrid)
+    }
+
+    private fun slotLayout(saved: String?, count: Int, devGrid: Boolean, logDetails: Boolean = true): SlotLayout {
         if (saved != null) {
             try {
                 return parseSlotLayout(saved, count)
             } catch (error: org.json.JSONException) {
-                Log.e("HomeShortcuts", "Invalid saved slot layout; using legacy layout", error)
+                if (logDetails) Log.e("HomeShortcuts", "Invalid saved slot layout; using legacy layout", error)
+                else Log.e("HomeShortcuts", "Invalid saved slot layout; using legacy layout")
             } catch (error: IllegalArgumentException) {
-                Log.e("HomeShortcuts", "Invalid saved slot layout; using legacy layout", error)
+                if (logDetails) Log.e("HomeShortcuts", "Invalid saved slot layout; using legacy layout", error)
+                else Log.e("HomeShortcuts", "Invalid saved slot layout; using legacy layout")
             }
         }
         val columns = when {
@@ -249,6 +255,36 @@ internal class HomeShortcutPreferences(private val preferences: SharedPreference
 
     fun layout(): HomeLayout = HomeLayout.fromKey(preferences.getString("layout", null))
     fun saveLayout(layout: HomeLayout) = preferences.edit().putString("layout", layout.key).apply()
+
+    fun exportGrid(devGrid: Boolean): ByteArray {
+        val snapshot = preferences.all
+        val count = ((snapshot[HOME_SHORTCUT_SLOT_COUNT] as Int?) ?: INITIAL_HOME_SHORTCUT_COUNT)
+            .coerceAtLeast(INITIAL_HOME_SHORTCUT_COUNT)
+        require(count <= HomeGridTransfer.MAX_SLOTS)
+        val layout = HomeLayout.fromKey(snapshot["layout"] as String?)
+        val slotLayout = slotLayout(snapshot[HOME_SHORTCUT_SLOT_LAYOUT] as String?, count, devGrid, logDetails = false)
+        val slots = List(count) { snapshot[shortcutKey(it)] as String? }
+        return HomeGridTransfer.encode(layout, slotLayout, slots).toByteArray(Charsets.UTF_8)
+    }
+
+    fun importGrid(grid: HomeGridTransfer.Grid) {
+        HomeGridTransfer.encode(grid.layout, grid.slotLayout, grid.slots)
+        val editor = preferences.edit()
+        preferences.all.keys.filter { it.matches(Regex("slot_[0-9]+")) }.forEach(editor::remove)
+        editor.putInt(HOME_SHORTCUT_SLOT_COUNT, grid.slots.size)
+            .putString("layout", grid.layout.key)
+            .putString(HOME_SHORTCUT_SLOT_LAYOUT, grid.slotLayout.serialize())
+        grid.slots.forEachIndexed { index, value ->
+            if (value != null) editor.putString(shortcutKey(index), value)
+        }
+        check(editor.commit()) { "Unable to save home grid" }
+    }
+
+    fun importGridIfAvailable(grid: HomeGridTransfer.Grid, availablePackages: Set<String>): Int {
+        val unresolved = HomeGridTransfer.unresolvedPlugins(grid, availablePackages)
+        if (unresolved == 0) importGrid(grid)
+        return unresolved
+    }
 }
 
 @Composable
