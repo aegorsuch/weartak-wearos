@@ -1378,6 +1378,16 @@ fun displaySitxGroupDialog(
         }
     }
 
+    val savedEnablePassivityAlert = dataRepository.getEnablePassivityAlert.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun storeEnablePassivityAlert(enabled: Boolean) {
+        viewModelScope.launch { dataRepository.storeEnablePassivityAlert(enabled) }
+    }
+
     val savedEnablePhysiologicalAlerts: StateFlow<Boolean> =
         dataRepository.getEnablePhysiologicalAlerts.stateIn(
             scope = viewModelScope,

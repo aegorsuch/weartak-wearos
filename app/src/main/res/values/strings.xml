@@ -1066,6 +1066,17 @@
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
+    <string name="passivity_alert">Passivity Alert</string>
+    <string name="passivity_off">Off</string>
+    <string name="passivity_off_body">Paused: watch off wrist or worn state unknown</string>
+    <string name="passivity_paused">Paused: enable Physiological Monitoring and Physiological Alerts</string>
+    <string name="passivity_waiting_sensor">Waiting for fresh motion data</string>
+    <string name="passivity_monitoring">Monitoring on-wrist movement</string>
+    <string name="passivity_warning">No movement: yellow warning active</string>
+    <string name="passivity_alert_active">No movement: TAK alert requested</string>
+    <string name="passivity_unavailable">Motion sensor unavailable: not monitoring</string>
+    <string name="passivity_waiting_dispatch">Waiting for alert service</string>
+    <string name="passivity_explanation">On wrist only. After 1 minute without movement: vibration and yellow warning. After 3 minutes total: red TAK alert. Movement, removal or switching off clears it. Continuous sensing uses extra battery.</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
     <string name="high_hr_threshold">High HR Threshold</string>

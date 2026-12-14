@@ -78,7 +78,8 @@ internal fun alertPreferenceEntries(context: Context, page: String): List<Pair<S
         )
         "physiological_alerts" -> listOf(
             "exertion_alerts" to R.string.exertion_alerts,
-            "heart_rate_alerts" to R.string.heart_rate_alerts
+            "heart_rate_alerts" to R.string.heart_rate_alerts,
+            "passivity_alert" to R.string.passivity_alert
         )
         else -> error("Unsupported alert preference page: $page")
     }
@@ -137,6 +138,8 @@ internal fun AlertGroupDetailsPage(
     environmentalEnabled: Boolean,
     immersionEnabled: Boolean,
     onImmersionToggle: (Boolean) -> Unit,
+    passivityEnabled: Boolean,
+    onPassivityToggle: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val entries = alertPreferenceEntries(context, page)
@@ -154,6 +157,8 @@ internal fun AlertGroupDetailsPage(
                     EnvironmentalAlertEntry(
                         route, label, navController, environmentalEnabled, immersionEnabled, onImmersionToggle,
                     )
+                } else if (route == "passivity_alert") {
+                    PassivityAlertToggle(passivityEnabled, onPassivityToggle)
                 } else {
                     WearTAKTitleChip(route = route, title = label, navController = navController)
                 }

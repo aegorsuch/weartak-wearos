@@ -118,13 +118,6 @@ class CompanionAppService : Service() {
         }
     }
 
-    internal fun beginGraceForPreviouslyReadyCompanion() {
-        if (repo.companionEverReady.value == true) {
-            Log.i(TAG, "Previously ready Companion found; delaying direct transports until Companion is ready")
-            repo.setCompanionTransportPending()
-        }
-    }
-
     private val bhRepo by lazy { (applicationContext as WearTakApplication).bhRepo }
     private val bloodhoundSyncMutex = Mutex()
     private val bloodhoundConnectionGeneration = java.util.concurrent.atomic.AtomicLong()
@@ -150,6 +143,7 @@ class CompanionAppService : Service() {
     }
     private fun advanceCompanionGeneration() = synchronized(companionUserLock) {
         bloodhoundConnectionGeneration.incrementAndGet()
+        repo.setCompanionAppDisconnected()
         selfStatus.reset()
         repo.clearCompanionUsers()
         if (phoneRoutesReceived) {
@@ -958,10 +952,8 @@ class CompanionAppService : Service() {
         phoneManagedRestoreNotBefore =
             android.os.SystemClock.elapsedRealtime() + PhoneManagementLease.TIMEOUT_MS
 
-        // Arm the startup grace before the BLE server can delay other service startup.
         bluetoothManager = getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager
         bluetoothAdapter = bluetoothManager?.adapter
-        beginGraceForPreviouslyReadyCompanion()
 
         // 4) Initialize BLE server + GATT service
         initBle()
@@ -1797,11 +1789,18 @@ class CompanionAppService : Service() {
             Log.d(TAG, "CCCD write from ${device.address}, enable=$enableNoti disable=$disableNoti")
 
             if (enableNoti) {
-                beginCompanionSubscription()
-                notificationsEnabled = true
-                disarmHandshakeWatchdog()
+                val subscriptionGeneration = synchronized(companionUserLock) {
+                    beginCompanionSubscription()
+                    notificationsEnabled = true
+                    disarmHandshakeWatchdog()
+                    bloodhoundConnectionGeneration.get()
+                }
+                fun subscriptionIsCurrent(): Boolean =
+                    serviceJob.isActive && notificationsEnabled && isActive(device) && isBonded(device) &&
+                        bloodhoundConnectionGeneration.get() == subscriptionGeneration
 
                 serviceScope.launch {
+                    if (!subscriptionIsCurrent()) return@launch
                     try {
                         CotDispatchService.prepareForCompanionHandoffIfRunning()
                     } catch (error: kotlinx.coroutines.CancellationException) {
@@ -1809,15 +1808,20 @@ class CompanionAppService : Service() {
                     } catch (error: Exception) {
                         Log.e(TAG, "Failed to expire direct self PLI before Companion handoff", error)
                     }
-                    repo.setCompanionAppConnected()
-                    capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.SERVICES_READY)
-                    if (!helloSentForConnection) {
-                        helloSentForConnection = true
-                        val env = capRepo.buildWatchInfoEnvelope()
-                        val json = capRepo.envelopeToJson(env)
-                        sendJsonToCompanion(json)
+                    if (!subscriptionIsCurrent()) return@launch
+                    val helloJson = if (!helloSentForConnection) {
+                        capRepo.envelopeToJson(capRepo.buildWatchInfoEnvelope())
+                    } else null
+                    synchronized(companionUserLock) {
+                        if (!subscriptionIsCurrent()) return@launch
+                        repo.setCompanionAppConnected()
+                        capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.SERVICES_READY)
+                        if (helloJson != null && !helloSentForConnection) {
+                            helloSentForConnection = true
+                            sendJsonToCompanion(helloJson)
+                        }
+                        flushPendingIfReady()
                     }
-                    flushPendingIfReady()
                 }
 
                 respond(BluetoothGatt.GATT_SUCCESS)
@@ -1825,10 +1829,12 @@ class CompanionAppService : Service() {
             }
 
             if (disableNoti) {
-                notificationsEnabled = false
-                selfStatus.reset()
-                repo.setCompanionAppDisconnected()
-                capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.CONNECTED)
+                synchronized(companionUserLock) {
+                    notificationsEnabled = false
+                    selfStatus.reset()
+                    repo.setCompanionAppDisconnected()
+                    capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.CONNECTED)
+                }
                 respond(BluetoothGatt.GATT_SUCCESS)
                 return
             }

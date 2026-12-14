@@ -149,6 +149,7 @@ import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.ExperimentalWearMaterialApi
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.LocalTextStyle
 import androidx.wear.compose.material.MaterialTheme.colors
 import androidx.wear.compose.material.Picker
 import androidx.wear.compose.material.PickerState
@@ -419,6 +420,7 @@ fun WearTAKSettingsNav(
 
     val enableBatteryAlerts by settingsVm.savedEnableBatteryAlerts.collectAsState()
     val enablePhysioAlerts by settingsVm.savedEnablePhysiologicalAlerts.collectAsState()
+    val enablePassivityAlert by settingsVm.savedEnablePassivityAlert.collectAsState()
     val enableEnvironmentalAlerts by settingsVm.savedEnableEnvironmentalAlerts.collectAsState()
     val highHrThreshold by settingsVm.savedRestingHrHighAlertBpmThreshold.collectAsState()
     val highHrWarningLength by settingsVm.savedHighRestingHrWarningThresholdLength.collectAsState()
@@ -2458,6 +2460,7 @@ fun WearTAKSettingsNav(
             AlertGroupDetailsPage(
                 "physiological_alerts", navController, enableEnvironmentalAlerts,
                 enableImmersionAlerts, settingsVm::storeEnableImmersionAlerts,
+                enablePassivityAlert, settingsVm::storeEnablePassivityAlert,
             )
         }
 
@@ -3705,6 +3708,20 @@ fun WearTAKLoadingDialog(
     }
 }
 
+@Composable
+internal fun PassivityAlertToggle(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+) {
+    WearTAKToggleChip(
+        checkedLive = enabled,
+        onCheckedChange = onEnabledChange,
+        title = stringResource(R.string.passivity_alert),
+        testTag = "settings_passivity_toggle",
+        singleLineTitle = true
+    )
+}
+
 // Used for higher-level settings that direct you somewhere else, typically somewhere with multiple settings options
 @Composable
 fun WearTAKTitleChip(
@@ -3715,6 +3732,7 @@ fun WearTAKTitleChip(
     navController: NavController, //Navcontroller passed from navhost
     enabled: Boolean = true, // When false the chip is shown greyed out and cannot be opened
     fitTitle: Boolean = false,
+    singleLineLabel: Boolean = false,
 ){
     Chip(
         onClick = {
@@ -3723,7 +3741,9 @@ fun WearTAKTitleChip(
         },
         enabled = enabled,
         label = {
-            if (fitTitle) {
+            if (singleLineLabel) {
+                FittedTopMetricText(title, style = LocalTextStyle.current, minFontSize = 12.sp)
+            } else if (fitTitle) {
                 FittedOrWrappedSettingsText(title,
                     style = MaterialTheme.typography.button.copy(fontSize = 14.sp),
                     minFontSize = 8.sp)

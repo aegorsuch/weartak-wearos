@@ -224,6 +224,7 @@ fun List<DataRepository.CustomEmergencyAlert>.alertChipState(isEnabled: Boolean?
 }
 
 fun alertCategoryFromString(category: String): String = when (category) {
+    "CAT_PASSIVITY" -> "Passivity Alert"
     "CAT_COLD_FROSTBITE_OVERRIDE" -> "Cold Override: Frostbite Risk"
     "CAT_COLD_TACTILE_OVERRIDE" -> "Cold Override: Tactile Failure"
     "CAT_COLD_SKIN20_OVERRIDE" -> "Cold Override: Severe Peripheral Vasoconstriction"
