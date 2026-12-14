@@ -27,9 +27,35 @@ class AdbTestControlLauncherTest {
     @Test fun launcherAndReceiverAgreeOnAvailableCommands() {
         listOf("status", "tak-endpoint-status", "server-status", "server-remove", "pli-status",
             "pli", "chat", "alert", "cancel-alert", "server-enroll", "point-drop", "point-remove", "ca-stage", "ca-stage-clear",
-            "chat-received", "profile-set", "profile-check", "unknown").forEach { command ->
+            "chat-received", "profile-set", "profile-check", "grid-import", "grid-export", "unknown").forEach { command ->
             assertEquals(command, AdbTestControlReceiver.isSupportedCommand(command),
                 AdbTestControlLauncher.isSupportedCommand(command))
+        }
+    }
+
+    @Test fun gridInputIsBounded() {
+        val bytes = "{}".toByteArray()
+        org.junit.Assert.assertArrayEquals(bytes, AdbTestControlLauncher.readGrid(ByteArrayInputStream(bytes)))
+        assertThrows(IllegalArgumentException::class.java) {
+            AdbTestControlLauncher.readGrid(ByteArrayInputStream(ByteArray(16385)))
+        }
+    }
+
+    @Test fun exportIsValidatedBeforeItCanBeReturned() {
+        val valid = """{"version":1,"layout":"classic","slot_layout":{"slot":0},"slots":["map"]}""".toByteArray()
+        org.junit.Assert.assertArrayEquals(valid, AdbTestControlLauncher.validateGridExport(valid))
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.validateGridExport(valid.copyOf(valid.size - 1))
+        }
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.validateGridExport(ByteArray(16385))
+        }
+    }
+
+    @Test fun unavailablePluginsReportAnActionableRejection() {
+        assertThrows(AdbTestControlLauncher.GridUnresolvedException::class.java) {
+            AdbTestControlLauncher.matchingResult("id", "grid-import",
+                "request=id rejected=grid_unresolved_plugins count=1")
         }
     }
 

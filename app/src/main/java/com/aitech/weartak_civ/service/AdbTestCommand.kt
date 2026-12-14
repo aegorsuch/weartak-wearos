@@ -21,6 +21,8 @@ internal object AdbTestCommandParser {
         "server-enroll" to (setOf("name", "address", "port", "username", "password") to emptySet()),
         "profile-set" to (setOf("profile") to emptySet()),
         "profile-check" to (setOf("profile") to emptySet()),
+        "grid-import" to (setOf("grid") to emptySet()),
+        "grid-export" to (setOf("token") to emptySet()),
         "ca-stage" to (setOf("certificate") to emptySet()),
         "ca-stage-clear" to (emptySet<String>() to emptySet()),
         "pli-status" to (emptySet<String>() to emptySet()),
@@ -46,13 +48,13 @@ internal object AdbTestCommandParser {
             extras.get(key) as? String ?: return null
         }
         if (arguments.any { (key, value) ->
-                val max = if (key == "certificate") 87384 else if (key == "profile") 2732
+                val max = if (key == "certificate") 87384 else if (key == "grid") 21848 else if (key == "profile") 2732
                     else if (key == "message") 512 else if (key == "description") 256 else 128
                 value.isBlank() || value.toByteArray(Charsets.UTF_8).size > max ||
                     value.any { it.isISOControl() }
             }) return null
-        if (name == "chat-received") {
-            val id = arguments.getValue("id")
+        if (name == "chat-received" || name == "grid-export") {
+            val id = arguments.getValue(if (name == "grid-export") "token" else "id")
             try {
                 if (java.util.UUID.fromString(id).toString() != id) return null
             } catch (_: IllegalArgumentException) {
@@ -66,6 +68,14 @@ internal object AdbTestCommandParser {
                 return null
             }
             if (AdbProfile.parse(bytes) == null) return null
+        }
+        if (name == "grid-import") {
+            val bytes = try {
+                java.util.Base64.getDecoder().decode(arguments.getValue("grid"))
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+            if (com.aitech.weartak_civ.presentation.HomeGridTransfer.parse(bytes) == null) return null
         }
         val route = when (arguments["route"] ?: "all") {
             "all" -> null

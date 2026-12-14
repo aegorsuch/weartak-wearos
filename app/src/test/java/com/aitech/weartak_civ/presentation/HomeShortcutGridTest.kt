@@ -46,6 +46,23 @@ class HomeShortcutGridTest {
     }
 
     @Test
+    fun importedGridUpdatesVisibleShortcuts() {
+        compose.setContent {
+            WearTAKCIVTheme {
+                HomeShortcutGrid(emptyList(), {}, "Connected", "70", {}, false, false, false)
+            }
+        }
+        compose.onNodeWithTag("home-shortcut-icon-map", useUnmergedTree = true).assertDoesNotExist()
+        val json = """{"version":1,"layout":"quadrants","slot_layout":{"slot":0},"slots":["map"]}"""
+        compose.runOnIdle {
+            val preferences = ApplicationProvider.getApplicationContext<Context>()
+                .getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE)
+            HomeShortcutPreferences(preferences).importGrid(requireNotNull(HomeGridTransfer.parse(json.toByteArray())))
+        }
+        compose.onNodeWithTag("home-shortcut-icon-map", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun layoutToggleStartsOffAndPersistsBothChoices() {
         val preferences = ApplicationProvider.getApplicationContext<Context>()
             .getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE)
