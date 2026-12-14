@@ -62,7 +62,7 @@ keep their display configuration, accessibility choices and app data. The
 launcher never forces a font-size reset on restart or APK update.
 
 When explicitly configured for a local Windows user, the launcher binds a DNS
-resolver to loopback `127.0.0.2:53` and maps one `.local` hostname to the emulator's
+resolver to an available loopback address on port 53 and maps one `.local` hostname to the emulator's
 host gateway `10.0.2.2`. The hostname is stored in user- and machine-bound encrypted Windows
 configuration, not in the distributed EXE. Other queries go to the host's currently configured DNS
 servers, including after network changes. Other local processes can query this loopback address, but the

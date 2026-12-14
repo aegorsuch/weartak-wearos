@@ -109,7 +109,7 @@ internal static class LauncherProbe
                     break;
                 case "emulator-arguments":
                     string[] emulatorArgs = (string[])launcher.GetMethod("BuildEmulatorArguments", flags)
-                        .Invoke(null, new object[] { Int32.Parse(args[2]), args[3] == "true", args.Length < 5 || args[4] == "true" });
+                        .Invoke(null, new object[] { Int32.Parse(args[2]), args[3] == "true", args.Length < 5 ? "127.0.0.2" : args[4] == "none" ? null : args[4] });
                     Console.WriteLine(String.Join(" ", emulatorArgs));
                     break;
                 case "demo-transports":
@@ -126,6 +126,17 @@ internal static class LauncherProbe
                             ? new[] { IPAddress.Parse(args[3]) } : new IPAddress[0] }, null))
                     {
                         Console.WriteLine("ready");
+                        Console.Out.Flush();
+                        Console.ReadLine();
+                    }
+                    break;
+                case "dns-fallback-fixture":
+                    Type fallbackResolver = launcher.Assembly.GetType("SimulatorDnsResolver", true);
+                    using (IDisposable dns = (IDisposable)Activator.CreateInstance(fallbackResolver,
+                        BindingFlags.Instance | BindingFlags.NonPublic, null,
+                        new object[] { "device-lab.local", Int32.Parse(args[2]), new IPAddress[0] }, null))
+                    {
+                        Console.WriteLine(fallbackResolver.GetField("ListenAddress", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(dns));
                         Console.Out.Flush();
                         Console.ReadLine();
                     }

@@ -106,7 +106,7 @@ internal static class StandaloneLauncher
             catch (SocketException error) { Console.Error.WriteLine("Simulator DNS alias unavailable: " + error.Message); }
             catch (InvalidOperationException error) { Console.Error.WriteLine("Simulator DNS alias unavailable: " + error.Message); }
         }
-        try { LaunchAvd(apk, activity, dns != null); }
+        try { LaunchAvd(apk, activity, dns == null ? null : dns.ListenAddress); }
         finally { if (dns != null) dns.Dispose(); }
     }
 
@@ -774,7 +774,7 @@ internal static class StandaloneLauncher
         }
     }
 
-    private static void LaunchAvd(string apk, string activity, bool useLocalDns)
+    private static void LaunchAvd(string apk, string activity, string localDnsAddress)
     {
         int adbPort = Enumerable.Range(15037, 101).FirstOrDefault(PortAvailable);
         int consolePort = Enumerable.Range(0, 64).Select(i => 5680 - i * 2)
@@ -798,7 +798,7 @@ internal static class StandaloneLauncher
         try
         {
             bool headless = Environment.GetEnvironmentVariable("WEARTAK_SIM_HEADLESS") == "1";
-            process = StartProcess(emulator, BuildEmulatorArguments(consolePort, headless, useLocalDns), false, env);
+            process = StartProcess(emulator, BuildEmulatorArguments(consolePort, headless, localDnsAddress), false, env);
             string transport = null;
             bool connectFailed = false;
             DateTime deadline = DateTime.UtcNow.AddMinutes(10);
@@ -879,10 +879,10 @@ internal static class StandaloneLauncher
         return Regex.Matches(output, @"(?m)^" + serial + @"[ \t]+device[ \t]+[^\r\n]*\btransport_id:(\d+)\b");
     }
 
-    private static string[] BuildEmulatorArguments(int consolePort, bool headless, bool useLocalDns)
+    private static string[] BuildEmulatorArguments(int consolePort, bool headless, string localDnsAddress)
     {
         List<string> args = new List<string> { "-avd", AvdName, "-port", consolePort.ToString(CultureInfo.InvariantCulture), "-no-snapshot-load" };
-        if (useLocalDns) { args.Add("-dns-server"); args.Add(SimulatorDnsResolver.ListenAddress); }
+        if (localDnsAddress != null) { args.Add("-dns-server"); args.Add(localDnsAddress); }
         if (headless) args.Add("-no-window");
         return args.ToArray();
     }

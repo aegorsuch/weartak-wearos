@@ -8,7 +8,7 @@ using System.Threading;
 
 internal sealed class SimulatorDnsResolver : IDisposable
 {
-    internal const string ListenAddress = "127.0.0.2";
+    internal readonly string ListenAddress;
     private readonly Socket udp;
     private readonly Socket tcp;
     private readonly string alias;
@@ -26,24 +26,39 @@ internal sealed class SimulatorDnsResolver : IDisposable
     {
         alias = localAlias;
         upstreamProvider = dnsServers;
-        udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        tcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        try
+        for (int lastOctet = 2; lastOctet <= 16; lastOctet++)
         {
-            udp.ExclusiveAddressUse = true;
-            tcp.ExclusiveAddressUse = true;
-            udp.Bind(new IPEndPoint(IPAddress.Parse(ListenAddress), port));
-            tcp.Bind(new IPEndPoint(IPAddress.Parse(ListenAddress), port));
-            tcp.Listen(32);
-            new Thread(UdpLoop) { IsBackground = true }.Start();
-            new Thread(TcpLoop) { IsBackground = true }.Start();
+            string address = "127.0.0." + lastOctet;
+            Socket candidateUdp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            Socket candidateTcp = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                candidateUdp.ExclusiveAddressUse = true;
+                candidateTcp.ExclusiveAddressUse = true;
+                candidateUdp.Bind(new IPEndPoint(IPAddress.Parse(address), port));
+                candidateTcp.Bind(new IPEndPoint(IPAddress.Parse(address), port));
+                candidateTcp.Listen(32);
+                udp = candidateUdp;
+                tcp = candidateTcp;
+                ListenAddress = address;
+                new Thread(UdpLoop) { IsBackground = true }.Start();
+                new Thread(TcpLoop) { IsBackground = true }.Start();
+                return;
+            }
+            catch (SocketException error)
+            {
+                candidateUdp.Dispose();
+                candidateTcp.Dispose();
+                if (error.SocketErrorCode != SocketError.AddressAlreadyInUse) throw;
+            }
+            catch
+            {
+                candidateUdp.Dispose();
+                candidateTcp.Dispose();
+                throw;
+            }
         }
-        catch
-        {
-            udp.Dispose();
-            tcp.Dispose();
-            throw;
-        }
+        throw new InvalidOperationException("No local DNS address is available for the simulator.");
     }
 
     public void Dispose()
@@ -119,13 +134,16 @@ internal sealed class SimulatorDnsResolver : IDisposable
             ReportDnsUnavailable();
             return FailureAnswer(query);
         }
-        if (upstreams.Length == 0)
+        List<IPAddress> usable = new List<IPAddress>();
+        foreach (IPAddress server in upstreams)
+            if (!server.Equals(IPAddress.Parse(ListenAddress))) usable.Add(server);
+        if (usable.Count == 0)
         {
             ReportDnsUnavailable();
             return FailureAnswer(query);
         }
         Interlocked.Exchange(ref dnsFailureReported, 0);
-        foreach (IPAddress server in upstreams)
+        foreach (IPAddress server in usable)
         {
             try
             {
@@ -266,7 +284,7 @@ internal sealed class SimulatorDnsResolver : IDisposable
             for (int i = 0; i < 64; i++)
             {
                 IPAddress address;
-                if (IPAddress.TryParse(entry.Address, out address) && !address.Equals(IPAddress.Parse(ListenAddress)) &&
+                if (IPAddress.TryParse(entry.Address, out address) &&
                     !address.Equals(IPAddress.Any) && !result.Contains(address)) result.Add(address);
                 if (entry.Next == IntPtr.Zero) break;
                 entry = (IpAddressString)Marshal.PtrToStructure(entry.Next, typeof(IpAddressString));

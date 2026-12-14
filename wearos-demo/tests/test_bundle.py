@@ -312,16 +312,44 @@ class StandaloneTest(unittest.TestCase):
         finally:
             process.communicate("\n", timeout=10)
 
+    def test_dns_selects_available_loopback_when_default_port_is_occupied(self):
+        for kind in (socket.SOCK_DGRAM, socket.SOCK_STREAM):
+            with self.subTest(kind=kind), socket.socket(socket.AF_INET, kind) as occupied:
+                occupied.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                occupied.bind(("127.0.0.2", 0))
+                port = occupied.getsockname()[1]
+                if kind == socket.SOCK_STREAM:
+                    occupied.listen(1)
+                process = subprocess.Popen(
+                    [str(self.probe), str(self.launcher), "dns-fallback-fixture", str(port)],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+                try:
+                    address = process.stdout.readline().strip()
+                    self.assertTrue(address.startswith("127.0.0."), address)
+                    self.assertNotEqual(address, "127.0.0.2")
+                    query = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x0adevice-lab\x05local\x00\x00\x01\x00\x01"
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                        client.settimeout(3)
+                        client.sendto(query, (address, port))
+                        self.assertEqual(client.recv(512)[-4:], bytes([10, 0, 2, 2]))
+                    result = self.probe_run("emulator-arguments", 5680, "false", address)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.split()[-2:], ["-dns-server", address])
+                finally:
+                    process.communicate("\n", timeout=10)
+
     def test_dns_forwards_other_names_to_configured_upstream(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as upstream:
             upstream.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            upstream.bind(("127.0.0.3", 53))
+            upstream.bind(("127.0.0.30", 53))
             upstream.settimeout(4)
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as available:
                 available.bind(("127.0.0.2", 0))
                 port = available.getsockname()[1]
             process = subprocess.Popen(
-                [str(self.probe), str(self.launcher), "dns-fixture", str(port), "127.0.0.3"],
+                [str(self.probe), str(self.launcher), "dns-fixture", str(port), "127.0.0.30"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, creationflags=subprocess.CREATE_NO_WINDOW,
             )
@@ -354,7 +382,7 @@ class StandaloneTest(unittest.TestCase):
     def test_dns_uses_changed_upstream_without_restart(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as first, \
              socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
-            for server, address in ((first, "127.0.0.3"), (second, "127.0.0.4")):
+            for server, address in ((first, "127.0.0.30"), (second, "127.0.0.31")):
                 server.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
                 server.bind((address, 53))
                 server.settimeout(4)
@@ -362,7 +390,7 @@ class StandaloneTest(unittest.TestCase):
                 available.bind(("127.0.0.2", 0))
                 port = available.getsockname()[1]
             process = subprocess.Popen(
-                [str(self.probe), str(self.launcher), "dns-changing-fixture", str(port), "127.0.0.3"],
+                [str(self.probe), str(self.launcher), "dns-changing-fixture", str(port), "127.0.0.30"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, creationflags=subprocess.CREATE_NO_WINDOW,
             )
@@ -374,7 +402,7 @@ class StandaloneTest(unittest.TestCase):
                     client.settimeout(4)
                     for index, upstream in enumerate((first, second)):
                         if index:
-                            process.stdin.write("127.0.0.4\n")
+                            process.stdin.write("127.0.0.31\n")
                             process.stdin.flush()
                             self.assertEqual(process.stdout.readline().strip(), "ready")
                         client.sendto(query, ("127.0.0.2", port))
@@ -398,14 +426,14 @@ class StandaloneTest(unittest.TestCase):
     def test_dns_forwards_tcp_queries(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as upstream:
             upstream.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            upstream.bind(("127.0.0.3", 53))
+            upstream.bind(("127.0.0.30", 53))
             upstream.listen(1)
             upstream.settimeout(4)
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as available:
                 available.bind(("127.0.0.2", 0))
                 port = available.getsockname()[1]
             process = subprocess.Popen(
-                [str(self.probe), str(self.launcher), "dns-fixture", str(port), "127.0.0.3"],
+                [str(self.probe), str(self.launcher), "dns-fixture", str(port), "127.0.0.30"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, creationflags=subprocess.CREATE_NO_WINDOW,
             )
@@ -589,7 +617,7 @@ class StandaloneTest(unittest.TestCase):
                 result = self.probe_run("emulator-arguments", 5680, str(headless).lower())
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.split(), expected + (["-no-window"] if headless else []))
-        result = self.probe_run("emulator-arguments", 5680, "false", "false")
+        result = self.probe_run("emulator-arguments", 5680, "false", "none")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.split(), expected[:-2])
 
