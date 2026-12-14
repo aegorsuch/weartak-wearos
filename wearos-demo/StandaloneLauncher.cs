@@ -23,7 +23,7 @@ internal static class StandaloneLauncher
     private const string AvdName = "WearTAK_Demo";
     private const string ImageId = "system-images;android-35-ext15;android-wear;x86_64";
     private const string ReleaseApi = "https://api.github.com/repos/aegorsuch/weartak-wearos/releases/tags/WearTAK-Dev";
-    private const string UpdateManifestUrl = "https://raw.githubusercontent.com/aegorsuch/weartak-wearos/aegorsuch-weartak-demo-emulator-bundle/wearos-demo/update-manifest.json";
+    private const string UpdateManifestUrl = "https://raw.githubusercontent.com/aegorsuch/weartak-wearos/weartak-sim-dev-update/wearos-demo/update-manifest.json";
     private const string JavaApi = "https://api.adoptium.net/v3/assets/latest/17/hotspot?architecture=x64&image_type=jre&os=windows&vendor=eclipse";
     private const string ToolsUrl = "https://dl.google.com/android/repository/commandlinetools-win-13114758_latest.zip";
     private const string ToolsSha1 = "54a582f3bf73e04253602f2d1c80bd5868aac115";

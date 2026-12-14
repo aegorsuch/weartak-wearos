@@ -29,7 +29,7 @@ to suppress the emulator window while keeping its isolated emulator and app
 running.
 
 The EXE is not Authenticode-signed; Windows SmartScreen may warn about it.
-The [signed update manifest](https://raw.githubusercontent.com/aegorsuch/weartak-wearos/aegorsuch-weartak-demo-emulator-bundle/wearos-demo/update-manifest.json)
+The [signed update manifest](https://raw.githubusercontent.com/aegorsuch/weartak-wearos/weartak-sim-dev-update/wearos-demo/update-manifest.json)
 authenticates future launcher downloads but does not remove that Windows warning.
 Older launchers that used release-sidecar manifests must be updated manually
 once after those sidecars are removed. The launcher checks for a newer verified launcher
@@ -95,7 +95,7 @@ Authenticode signing.
 
 Only publish after testing the standalone first-run, rerun and update flow.
 Sign the new EXE's update manifest as `update-manifest.json` and commit it with
-the corresponding launcher source on the `aegorsuch-weartak-demo-emulator-bundle`
+the corresponding launcher source on the `weartak-sim-dev-update`
 branch. Upload the uniquely named EXE to the WearTAK-Dev prerelease, then
 independently download it and compare its SHA-256 and signature. Verify the raw
 manifest and corresponding source are public before removing superseded
