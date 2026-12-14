@@ -19,10 +19,40 @@ Run WearTAK Dev in a dedicated Wear OS emulator without a watch or ATAK.
    The launcher then accepts individual SDK license prompts automatically.
 4. If Windows has no ADB key, approve creation of a new key under
    `%USERPROFILE%\.android` when prompted. Existing keys are never replaced.
-5. Wait for the emulator and WearTAK Dev to launch. Close the emulator when
+5. The launcher checks actual CPU acceleration before downloading the APK or
+   starting the emulator. If needed, approve enabling **Windows Hypervisor
+   Platform** in the console, then approve Windows' administrator prompt.
+   Setup uses `/NoRestart`; the launcher never requests or forces a restart.
+6. Wait for the emulator and WearTAK Dev to launch. Close the emulator when
    finished. Launch the same EXE again to check for the latest Dev APK.
 
 Yes/no prompts accept `y` or `n` in either case.
+
+### CPU acceleration setup
+
+When acceleration already works, no administrator approval or Windows change
+is needed. Otherwise the launcher offers Microsoft's Windows Hypervisor
+Platform, enables only that feature and its required dependencies with DISM,
+and rechecks actual emulator acceleration. Declining setup or cancelling UAC
+stops startup without attempting the feature change. Existing working
+hypervisors remain usable.
+
+**Enabling the platform does not guarantee immediate use.** Windows may require
+a restart to activate its hypervisor. If acceleration works after setup, the
+launcher continues immediately; otherwise it stops with copyable diagnostics
+instead of repeatedly launching a failing emulator. If Windows reports a
+restart is required, setup remains saved until a normal, user-scheduled
+restart. There is no supported restart-free workaround on a PC whose
+hypervisor is not yet active. If restarts are prohibited, use an already
+configured PC or ask the administrator to arrange setup.
+
+If firmware virtualization is disabled, enable Intel VT-x or AMD SVM using
+the PC manufacturer's BIOS/UEFI instructions. The launcher does not change
+firmware, boot configuration or security settings, install the retiring
+Android Emulator Hypervisor Driver, or restart Windows. If the Windows
+feature is already enabled but acceleration is unavailable, the launcher
+reports that condition instead of reinstalling it.
+See [Google's Windows Hypervisor Platform setup instructions](https://developer.android.com/studio/run/emulator-acceleration#vm-windows-whpx).
 
 If startup fails, copy the console text before pressing Enter to close it.
 The console includes the simulator build, Windows/CPU details, emulator arguments,

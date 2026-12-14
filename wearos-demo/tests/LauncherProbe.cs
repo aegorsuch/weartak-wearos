@@ -19,6 +19,55 @@ internal static class LauncherProbe
             BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
             switch (args[1])
             {
+                case "acceleration-result":
+                    Console.WriteLine(launcher.GetMethod("AccelerationAvailable", flags).Invoke(null,
+                        new object[] { Int32.Parse(args[2]), File.ReadAllText(args[3]) }));
+                    break;
+                case "acceleration-flow":
+                    int checks = 0, firmwareReads = 0, featureReads = 0, enables = 0;
+                    Func<bool> check = delegate { return Boolean.Parse(args[checks++ == 0 ? 2 : 3]); };
+                    Func<bool?> firmware = delegate
+                    {
+                        firmwareReads++;
+                        return args[4] == "unknown" ? (bool?)null : Boolean.Parse(args[4]);
+                    };
+                    Func<int?> feature = delegate
+                    {
+                        featureReads++;
+                        return args[5] == "unknown" ? (int?)null : Int32.Parse(args[5]);
+                    };
+                    Func<int> enable = delegate
+                    {
+                        enables++;
+                        if (args[6] == "cancel") throw new System.ComponentModel.Win32Exception(1223);
+                        return Int32.Parse(args[6]);
+                    };
+                    try
+                    {
+                        launcher.GetMethod("EnsureEmulatorAccelerationWith", flags).Invoke(null,
+                            new object[] { check, firmware, feature, enable });
+                    }
+                    finally
+                    {
+                        Console.WriteLine("checks=" + checks + ";firmware=" + firmwareReads +
+                            ";feature=" + featureReads + ";enables=" + enables);
+                    }
+                    break;
+                case "acceleration-check":
+                    object acceleration = launcher.GetMethod("RunAccelerationCheck", flags).Invoke(null,
+                        new object[] { args[2], new[] { args[3] }, args[3] == "acceleration-timeout" ? 100 : 10000 });
+                    Console.WriteLine("usable=" + launcher.GetMethod("AccelerationAvailable", flags).Invoke(null,
+                        new[] { acceleration.GetType().GetField("ExitCode").GetValue(acceleration),
+                            acceleration.GetType().GetField("Output").GetValue(acceleration) }));
+                    break;
+                case "platform-setup-info":
+                    var setupInfo = (System.Diagnostics.ProcessStartInfo)launcher.GetMethod("HypervisorPlatformSetupInfo", flags)
+                        .Invoke(null, null);
+                    Console.WriteLine(new JavaScriptSerializer().Serialize(new {
+                        setupInfo.FileName, setupInfo.Arguments, setupInfo.WorkingDirectory,
+                        setupInfo.UseShellExecute, setupInfo.Verb
+                    }));
+                    break;
                 case "confirm-sdk":
                     launcher.GetMethod("ConfirmSdkTerms", flags).Invoke(null, null);
                     Console.WriteLine("approved");

@@ -68,11 +68,98 @@ class StandaloneTest(unittest.TestCase):
             capture_output=True, text=True, env=env, timeout=120, creationflags=subprocess.CREATE_NO_WINDOW,
         )
 
-    def probe_run(self, *args):
+    def probe_run(self, *args, input=None):
         return subprocess.run(
             [str(self.probe), str(self.launcher), *map(str, args)],
-            capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
+            input=input, capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW,
         )
+
+    def test_acceleration_requires_successful_process_and_structured_status(self):
+        fixture = self.output / "acceleration.txt"
+        for exit_code, output, usable in [
+            (0, "accel:\r\n0\r\nWHPX is installed and usable.\r\naccel\r\n", True),
+            (0, "accel:\n0\nAEHD is installed and usable.\naccel\n", True),
+            (1, "accel:\n0\nWHPX\naccel\n", False),
+            (0, "accel:\n12\nHypervisor unavailable\naccel\n", False),
+            (12, "accel:\n12\nHypervisor unavailable\naccel\n", False),
+        ]:
+            with self.subTest(exit_code=exit_code, output=output):
+                fixture.write_bytes(output.encode("ascii"))
+                result = self.probe_run("acceleration-result", exit_code, fixture)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), str(usable))
+        fixture.write_text("unrecognized failure")
+        result = self.probe_run("acceleration-result", 0, fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unrecognized result", result.stderr)
+
+    def test_acceleration_ready_needs_no_setup_or_capability_queries(self):
+        result = self.probe_run("acceleration-flow", "true", "true", "unknown", "unknown", "0", input="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("checks=1;firmware=0;feature=0;enables=0", result.stdout)
+        self.assertNotIn("[y/n]", result.stdout)
+
+    def test_acceleration_setup_decline_and_eof_never_elevate(self):
+        for answer in ["n\n", ""]:
+            with self.subTest(answer=answer):
+                result = self.probe_run("acceleration-flow", "false", "true", "true", "2", "0", input=answer)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("enables=0", result.stdout)
+                self.assertIn("No Windows feature was changed", result.stderr)
+
+    def test_acceleration_disabled_firmware_and_enabled_platform_do_not_reinstall(self):
+        for firmware, state, message in [("false", "2", "BIOS/UEFI"), ("true", "1", "already enabled")]:
+            with self.subTest(firmware=firmware, state=state):
+                result = self.probe_run("acceleration-flow", "false", "false", firmware, state, "0", input="y\n")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertIn("enables=0", result.stdout)
+                self.assertNotIn("[y/n]", result.stdout)
+
+    def test_acceleration_setup_only_continues_after_successful_recheck(self):
+        for platform in ["2", "3", "unknown"]:
+            for exit_code in ["0", "3010"]:
+                with self.subTest(platform=platform, exit_code=exit_code):
+                    result = self.probe_run("acceleration-flow", "false", "true", "unknown", platform, exit_code, input="y\n")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("enables=1", result.stdout)
+                    self.assertIn("checks=2", result.stdout)
+                    self.assertIn("continuing without restarting Windows", result.stdout)
+
+    def test_acceleration_setup_cancellation_failure_and_pending_restart_stop(self):
+        for code, message, checks in [
+            ("cancel", "administrator approval was cancelled", 1),
+            ("5", "Windows feature setup failed", 1),
+            ("-2146498548", "Windows feature setup failed", 1),
+            ("3010", "Windows requires a restart", 2),
+            ("0", "acceleration is still unavailable", 2),
+        ]:
+            with self.subTest(code=code):
+                result = self.probe_run("acceleration-flow", "false", "false", "true", "2", code, input="y\n")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertIn("enables=1", result.stdout)
+                self.assertIn("checks=" + str(checks), result.stdout)
+
+    def test_platform_setup_uses_only_trusted_dism_no_restart_and_uac(self):
+        result = self.probe_run("platform-setup-info")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        info = json.loads(result.stdout)
+        self.assertEqual(Path(info["FileName"]), Path(os.environ["WINDIR"]) / "System32" / "dism.exe")
+        self.assertEqual(info["WorkingDirectory"], str(Path(info["FileName"]).parent))
+        self.assertEqual(info["Arguments"], "/Online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart /English")
+        self.assertTrue(info["UseShellExecute"])
+        self.assertEqual(info["Verb"], "runas")
+
+    def test_acceleration_check_captures_diagnostics_and_bounds_wait(self):
+        result = self.probe_run("acceleration-check", self.child, "acceleration-check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[emulator acceleration] WHPX is installed and usable.", result.stdout)
+        self.assertIn("[emulator acceleration stderr] fixture profile=%USERPROFILE%", result.stdout)
+        self.assertIn("usable=True", result.stdout)
+        result = self.probe_run("acceleration-check", self.child, "acceleration-timeout")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("acceleration check timed out", result.stderr)
 
     def test_build_is_single_exe_and_rejects_arguments(self):
         self.assertEqual(self.launcher.read_bytes()[:2], b"MZ")

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -95,6 +96,7 @@ internal static class StandaloneLauncher
         EnsureAdbKey();
 
         if (CheckAndLaunchLauncherUpdate()) return;
+        EnsureEmulatorAcceleration();
         string activity;
         string apk = ResolveDevApk(out activity);
         EnsureAvd();
@@ -141,6 +143,168 @@ internal static class StandaloneLauncher
         EnsureJava();
         if (needTools) InstallSdkTools();
         if (needPackages) EnsureSdkPackages(sdkManager);
+    }
+
+    private const string AccelerationHelp = "https://developer.android.com/studio/run/emulator-acceleration#vm-windows-whpx";
+
+    private static void EnsureEmulatorAcceleration()
+    {
+        EnsureEmulatorAccelerationWith(
+            delegate
+            {
+                CommandResult result = RunAccelerationCheck(Path.Combine(Sdk, @"emulator\emulator.exe"),
+                    new[] { "-accel-check" }, 60000);
+                return AccelerationAvailable(result.ExitCode, result.Output);
+            },
+            ReadFirmwareVirtualization, ReadHypervisorPlatformState, EnableHypervisorPlatform);
+    }
+
+    private static void EnsureEmulatorAccelerationWith(Func<bool> check, Func<bool?> firmware,
+        Func<int?> platformState, Func<int> enable)
+    {
+        Console.WriteLine("Checking emulator CPU acceleration.");
+        if (check()) return;
+        if (firmware() == false)
+            throw new InvalidOperationException("CPU virtualization is disabled in BIOS/UEFI. Enable Intel VT-x or AMD SVM " +
+                "using the PC manufacturer's instructions; the launcher cannot change firmware settings. " + AccelerationHelp);
+
+        int? state = platformState();
+        Console.WriteLine("Windows Hypervisor Platform state: " +
+            (state == 1 ? "enabled" : state == 2 ? "disabled" : state == 3 ? "not installed" : "unknown") + ".");
+        if (state == 1)
+            throw new InvalidOperationException("Windows Hypervisor Platform is already enabled, but emulator acceleration is unavailable. " +
+                "A pending Windows restart or firmware/administrator configuration may be blocking it. " +
+                "No restart or configuration change was requested. Ask your administrator if this PC cannot be restarted. " + AccelerationHelp);
+
+        Console.WriteLine("WearTAK needs usable hardware acceleration; there is no supported no-acceleration fallback.");
+        Console.WriteLine("Setup can enable Windows Hypervisor Platform with administrator approval. " +
+            "Windows may still require a restart before it works. The launcher will never request or force a restart, " +
+            "change BIOS/boot settings, or disable Windows security features.");
+        Console.WriteLine("Setup help: " + AccelerationHelp);
+        if (ReadYesNo("Enable Windows Hypervisor Platform now (administrator approval required)?") != true)
+            throw new InvalidOperationException("Windows Hypervisor Platform setup was not approved. No Windows feature was changed; emulator not started.");
+
+        int code;
+        try { code = enable(); }
+        catch (Win32Exception error)
+        {
+            if (error.NativeErrorCode != 1223) throw;
+            throw new InvalidOperationException("Windows administrator approval was cancelled. Setup was not started; emulator not started.", error);
+        }
+        Console.WriteLine("Windows Hypervisor Platform setup exit code: " + code.ToString(CultureInfo.InvariantCulture) +
+            " (0x" + unchecked((uint)code).ToString("X8", CultureInfo.InvariantCulture) + ").");
+        if (code != 0 && code != 3010)
+            throw new InvalidOperationException("Windows feature setup failed. Copy this console text to your administrator. " +
+                "Windows servicing details: " + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), @"Logs\DISM\dism.log") +
+                ". No restart was requested by the launcher. " + AccelerationHelp);
+
+        Console.WriteLine(code == 3010
+            ? "Windows reports a restart is required to finish enabling the platform. No restart was requested."
+            : "Windows feature setup completed. Rechecking actual emulator acceleration.");
+        if (check())
+        {
+            Console.WriteLine("Emulator acceleration is usable; continuing without restarting Windows.");
+            return;
+        }
+        throw new InvalidOperationException(code == 3010
+            ? "Windows requires a restart before this emulator can run. Setup is saved; nothing will restart automatically. " +
+              "Run WearTAK again after a normal, user-scheduled restart. If restarts are prohibited, this PC cannot run the emulator yet."
+            : "Setup completed, but emulator acceleration is still unavailable. Windows may require a restart or administrator assistance. " +
+              "Nothing will restart automatically. " + AccelerationHelp);
+    }
+
+    private static bool AccelerationAvailable(int exitCode, string output)
+    {
+        Match status = Regex.Match(output ?? "", @"(?m)^accel:[ \t]*\r?\n(?<code>\d+)[ \t]*\r?$");
+        if (!status.Success)
+            throw new InvalidOperationException("Emulator acceleration check returned an unrecognized result (exit code " +
+                exitCode.ToString(CultureInfo.InvariantCulture) + "). Copy the [emulator acceleration] lines above. " +
+                "No Windows feature change was requested.");
+        return exitCode == 0 && status.Groups["code"].Value == "0";
+    }
+
+    private static CommandResult RunAccelerationCheck(string path, string[] args, int timeoutMilliseconds)
+    {
+        using (Process process = StartProcess(path, args, true, null, false, false, true))
+        {
+            StringBuilder output = new StringBuilder();
+            process.OutputDataReceived += (sender, eventArgs) =>
+            {
+                if (eventArgs.Data == null) return;
+                output.AppendLine(eventArgs.Data);
+                WriteEmulatorOutput("acceleration", eventArgs.Data);
+            };
+            process.ErrorDataReceived += (sender, eventArgs) =>
+            {
+                if (eventArgs.Data != null) WriteEmulatorOutput("acceleration stderr", eventArgs.Data);
+            };
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            if (!process.WaitForExit(timeoutMilliseconds))
+            {
+                try { process.Kill(); }
+                catch (InvalidOperationException) { if (!process.HasExited) throw; }
+                process.WaitForExit();
+                throw new InvalidOperationException("Emulator acceleration check timed out. No Windows feature change was requested.");
+            }
+            process.WaitForExit();
+            return new CommandResult { ExitCode = process.ExitCode, Output = output.ToString() };
+        }
+    }
+
+    private static object ReadWmiValue(string query, string property)
+    {
+        try
+        {
+            using (ManagementObjectSearcher search = new ManagementObjectSearcher(query))
+            {
+                search.Options.Timeout = TimeSpan.FromSeconds(15);
+                using (ManagementObjectCollection results = search.Get())
+                    foreach (ManagementObject row in results)
+                        using (row) return row[property];
+            }
+        }
+        catch (ManagementException error) { Console.WriteLine("Windows capability query unavailable: " + error.Message); }
+        catch (UnauthorizedAccessException error) { Console.WriteLine("Windows capability query denied: " + error.Message); }
+        catch (COMException error) { Console.WriteLine("Windows capability query unavailable: " + error.Message); }
+        return null;
+    }
+
+    private static bool? ReadFirmwareVirtualization()
+    {
+        // An active hypervisor can hide processor capabilities from WMI.
+        if (Object.Equals(ReadWmiValue("SELECT HypervisorPresent FROM Win32_ComputerSystem", "HypervisorPresent"), true))
+            return true;
+        return ReadWmiValue("SELECT VirtualizationFirmwareEnabled FROM Win32_Processor", "VirtualizationFirmwareEnabled") as bool?;
+    }
+
+    private static int? ReadHypervisorPlatformState()
+    {
+        object value = ReadWmiValue("SELECT InstallState FROM Win32_OptionalFeature WHERE Name='HypervisorPlatform'", "InstallState");
+        return value == null ? (int?)null : Convert.ToInt32(value, CultureInfo.InvariantCulture);
+    }
+
+    private static ProcessStartInfo HypervisorPlatformSetupInfo()
+    {
+        return new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "dism.exe"),
+            WorkingDirectory = Environment.SystemDirectory,
+            Arguments = "/Online /Enable-Feature /FeatureName:HypervisorPlatform /All /NoRestart /English",
+            UseShellExecute = true,
+            Verb = "runas"
+        };
+    }
+
+    private static int EnableHypervisorPlatform()
+    {
+        Console.WriteLine("Requesting Windows administrator approval for HypervisorPlatform only, with /NoRestart.");
+        using (Process setup = Process.Start(HypervisorPlatformSetupInfo()))
+        {
+            if (setup == null) throw new InvalidOperationException("Windows feature setup could not be started.");
+            setup.WaitForExit();
+            return setup.ExitCode;
+        }
     }
 
     private static string ReadLocalDnsAlias()

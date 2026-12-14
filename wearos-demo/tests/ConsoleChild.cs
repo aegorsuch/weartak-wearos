@@ -9,6 +9,17 @@ internal static class ConsoleChild
     private static void Main(string[] args)
     {
         Console.WriteLine("console-window=" + (GetConsoleWindow() != IntPtr.Zero));
+        if (args.Length != 0 && args[0] == "acceleration-timeout")
+        {
+            System.Threading.Thread.Sleep(10000);
+            return;
+        }
+        if (args.Length != 0 && args[0] == "acceleration-check")
+        {
+            Console.WriteLine("accel:\n0\nWHPX is installed and usable.\naccel");
+            Console.Error.WriteLine("fixture profile=" + Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            return;
+        }
         if (args.Length != 0 && args[0] == "emulator-failure")
         {
             for (int i = 0; i < 2048; i++)
