@@ -15,11 +15,14 @@ Run WearTAK Dev in a dedicated Wear OS emulator without a watch or ATAK.
    [WearTAK-Dev release](https://github.com/aegorsuch/weartak-wearos/releases/tag/WearTAK-Dev).
 2. Double-click the EXE and keep its console open.
 3. On first run, read the [Android SDK terms](https://developer.android.com/studio/terms).
-   Type `YES` only if you accept them, then review and answer SDK license prompts.
+   Answer `y` only if you accept all Android SDK tool and package licenses.
+   The launcher then accepts individual SDK license prompts automatically.
 4. If Windows has no ADB key, approve creation of a new key under
    `%USERPROFILE%\.android` when prompted. Existing keys are never replaced.
 5. Wait for the emulator and WearTAK Dev to launch. Close the emulator when
    finished. Launch the same EXE again to check for the latest Dev APK.
+
+Yes/no prompts accept `y` or `n` in either case.
 
 For automated or background runs, set `WEARTAK_SIM_HEADLESS=1` before launching
 to suppress the emulator window while keeping its isolated emulator and app

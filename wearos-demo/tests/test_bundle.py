@@ -593,20 +593,152 @@ class StandaloneTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.split(), expected[:-2])
 
+    def test_launcher_confirmations_accept_case_insensitive_yes_no(self):
+        for prompt in ("confirm-sdk", "confirm-adb"):
+            for answer, approved in (("y", True), (" Y ", True), ("yes", True),
+                                     (" YES ", True), ("n", False), (" N ", False),
+                                     ("no", False), (" NO ", False)):
+                with self.subTest(prompt=prompt, answer=answer):
+                    result = subprocess.run(
+                        [str(self.probe), str(self.launcher), prompt],
+                        input=answer + "\n", capture_output=True, text=True, timeout=30,
+                        creationflags=subprocess.CREATE_NO_WINDOW,
+                    )
+                    self.assertEqual(result.returncode == 0, approved, result.stderr)
+                    self.assertIn(" [y/n]: ", result.stdout)
+                    self.assertEqual("approved\n" in result.stdout, approved)
+            for answer, approved in (("invalid\nY\n", True), ("invalid\nN\n", False),
+                                     ("invalid\n", False), ("", False)):
+                with self.subTest(prompt=prompt, answer=answer):
+                    result = subprocess.run(
+                        [str(self.probe), str(self.launcher), prompt],
+                        input=answer, capture_output=True, text=True, timeout=30,
+                        creationflags=subprocess.CREATE_NO_WINDOW,
+                    )
+                    self.assertEqual(result.returncode == 0, approved, result.stderr)
+                    self.assertEqual("approved\n" in result.stdout, approved)
+                    if answer.startswith("invalid"):
+                        self.assertIn("Please enter y or n.", result.stdout)
+                        self.assertEqual(result.stdout.count(" [y/n]: "), 2)
+
+    def test_one_sdk_approval_covers_multiple_license_prompts(self):
+        sdk = self.output / "fake-sdk"
+        sdk.mkdir()
+        java = self.output / "fake-java"
+        (java / "bin").mkdir(parents=True)
+        (java / "bin" / "java.exe").write_bytes(b"fixture")
+        installed = self.output / "fake-sdk-installed"
+        sdk_manager = self.output / "fake-sdkmanager.cmd"
+        sdk_manager.write_text(
+            '@echo off\n'
+            'if "%~2"=="--licenses" (\n'
+            f'  "{self.child}" licenses\n'
+            ') else (\n'
+            f'  echo installed > "{installed}"\n'
+            ')\n',
+            encoding="ascii",
+        )
+        command = [str(self.probe), str(self.launcher), "sdk-setup",
+                   str(sdk), str(java), str(sdk_manager)]
+        for answer in ("n\n", " N \n", "", "invalid\n"):
+            with self.subTest(answer=answer):
+                result = subprocess.run(
+                    command, input=answer, capture_output=True, text=True, timeout=30,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("no SDK tools downloaded or licenses accepted", result.stderr)
+                self.assertNotIn("License (y/N)", result.stdout)
+                self.assertFalse(installed.exists())
+        for answer in ("y\n", " Y \n"):
+            with self.subTest(answer=answer):
+                result = subprocess.run(
+                    command, input=answer, capture_output=True, text=True, timeout=30,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.count(" [y/n]: "), 1)
+                self.assertIn("all Android SDK tool and package licenses", result.stdout)
+                self.assertEqual(result.stdout.count("response=y"), 3)
+                self.assertTrue(installed.exists())
+                installed.unlink()
+
+        missing_manager = self.output / "missing-sdkmanager.cmd"
+        incomplete_java = self.output / "incomplete-java"
+        incomplete_java.mkdir()
+        for answer in ("n\n", ""):
+            with self.subTest(missing_manager=True, answer=answer):
+                result = subprocess.run(
+                    [str(self.probe), str(self.launcher), "sdk-setup",
+                     str(sdk), str(incomplete_java), str(missing_manager)],
+                    input=answer, capture_output=True, text=True, timeout=30,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("no SDK tools downloaded or licenses accepted", result.stderr)
+                self.assertFalse(missing_manager.exists())
+                self.assertFalse(installed.exists())
+
+        sdk_manager.write_text(
+            '@echo off\n'
+            'if "%~2"=="--licenses" (exit /b 17)\n'
+            f'echo installed > "{installed}"\n',
+            encoding="ascii",
+        )
+        result = subprocess.run(
+            command, input="y\n", capture_output=True, text=True, timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SDK license review failed", result.stderr)
+        self.assertFalse(installed.exists())
+
+        for path in (Path("platform-tools") / "adb.exe", Path("emulator") / "emulator.exe",
+                     Path("build-tools") / "35.0.0" / "aapt.exe",
+                     Path("build-tools") / "35.0.0" / "apksigner.bat",
+                     Path("system-images") / "android-35-ext15" / "android-wear" / "x86_64" / "system.img"):
+            required = sdk / path
+            required.parent.mkdir(parents=True, exist_ok=True)
+            required.write_bytes(b"fixture")
+        result = subprocess.run(
+            command, input="", capture_output=True, text=True, timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(" [y/n]: ", result.stdout)
+        self.assertFalse(installed.exists())
+
     def test_child_processes_do_not_open_windows_and_keep_prompt_io(self):
         result = self.probe_run("child", self.child)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("console-window=False", result.stdout)
         batch = self.output / "interactive test.cmd"
         batch.write_text('@echo off\n"%~1" %~2\n', encoding="ascii")
-        result = subprocess.run(
-            [str(self.probe), str(self.launcher), "interactive", str(batch), str(self.child)],
-            input="y\n", capture_output=True, text=True, timeout=30,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("console-window=False", result.stdout)
-        self.assertIn("Accept? (y/N): response=y", result.stdout)
+        for marker in ("interactive", "no-default", "bracket"):
+            for answer, normalized in (("y", "y"), (" Y ", "y"), ("yes", "y"),
+                                       ("n", "n"), (" N ", "n"), ("NO", "n"),
+                                       ("invalid\nY", "y"), ("invalid\nN", "n")):
+                with self.subTest(marker=marker, answer=answer):
+                    result = subprocess.run(
+                        [str(self.probe), str(self.launcher), "interactive", str(batch), str(self.child), marker],
+                        input=answer + "\n", capture_output=True, text=True, timeout=30,
+                        creationflags=subprocess.CREATE_NO_WINDOW,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("console-window=False", result.stdout)
+                    self.assertIn(" [y/n]: ", result.stdout)
+                    self.assertIn("response=" + normalized, result.stdout)
+                    if "\n" in answer:
+                        self.assertIn("Please enter y or n.", result.stdout)
+            for answer in ("", "invalid\n"):
+                with self.subTest(marker=marker, answer=answer):
+                    result = subprocess.run(
+                        [str(self.probe), str(self.launcher), "interactive", str(batch), str(self.child), marker],
+                        input=answer, capture_output=True, text=True, timeout=30,
+                        creationflags=subprocess.CREATE_NO_WINDOW,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Interactive SDK input ended", result.stderr)
 
     def test_invalid_output_and_missing_compiler_fail_without_writes(self):
         result = self.run_builder(".")

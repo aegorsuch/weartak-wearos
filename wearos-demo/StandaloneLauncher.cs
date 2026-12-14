@@ -91,18 +91,7 @@ internal static class StandaloneLauncher
         Directory.CreateDirectory(Sdk);
         Directory.CreateDirectory(AvdHome);
         string sdkManager = Path.Combine(Sdk, @"cmdline-tools\latest\bin\sdkmanager.bat");
-        if (!File.Exists(sdkManager))
-        {
-            Console.WriteLine("Google Android SDK terms: https://developer.android.com/studio/terms");
-            Console.Write("Type YES to accept the Android SDK terms and download its tools: ");
-            if (Console.ReadLine() != "YES")
-                throw new InvalidOperationException("Android SDK terms were not accepted; no SDK tools downloaded.");
-        }
-        EnsureJava();
-        if (!File.Exists(sdkManager)) InstallSdkTools();
-
-        Console.WriteLine("Review and accept any required Google SDK licenses below.");
-        EnsureSdkPackages(sdkManager);
+        EnsureSdkSetup(sdkManager);
         EnsureAdbKey();
 
         if (CheckAndLaunchLauncherUpdate()) return;
@@ -119,6 +108,39 @@ internal static class StandaloneLauncher
         }
         try { LaunchAvd(apk, activity, dns != null); }
         finally { if (dns != null) dns.Dispose(); }
+    }
+
+    private static bool? ReadYesNo(string prompt)
+    {
+        while (true)
+        {
+            Console.Write(prompt + " [y/n]: ");
+            string answer = Console.ReadLine();
+            if (answer == null) return null;
+            answer = answer.Trim();
+            if (String.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(answer, "yes", StringComparison.OrdinalIgnoreCase)) return true;
+            if (String.Equals(answer, "n", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(answer, "no", StringComparison.OrdinalIgnoreCase)) return false;
+            Console.WriteLine("Please enter y or n.");
+        }
+    }
+
+    private static void ConfirmSdkTerms()
+    {
+        Console.WriteLine("Google Android SDK terms: https://developer.android.com/studio/terms");
+        if (ReadYesNo("Accept all Android SDK tool and package licenses automatically and download the required tools?") != true)
+            throw new InvalidOperationException("Android SDK terms were not accepted; no SDK tools downloaded or licenses accepted.");
+    }
+
+    private static void EnsureSdkSetup(string sdkManager)
+    {
+        bool needTools = !File.Exists(sdkManager);
+        bool needPackages = !SdkPackagesInstalled();
+        if (needTools || needPackages) ConfirmSdkTerms();
+        EnsureJava();
+        if (needTools) InstallSdkTools();
+        if (needPackages) EnsureSdkPackages(sdkManager);
     }
 
     private static string ReadLocalDnsAlias()
@@ -164,7 +186,7 @@ internal static class StandaloneLauncher
         return alias;
     }
 
-    private static void EnsureSdkPackages(string sdkManager)
+    private static bool SdkPackagesInstalled()
     {
         string image = Path.Combine(Sdk, @"system-images\android-35-ext15\android-wear\x86_64\system.img");
         string[] required = {
@@ -174,8 +196,13 @@ internal static class StandaloneLauncher
             Path.Combine(Sdk, @"build-tools\35.0.0\apksigner.bat"),
             image
         };
-        if (required.All(File.Exists)) return;
-        RequireSuccess(RunBatch(sdkManager, new[] { "--sdk_root=" + Sdk, "--licenses" }, null), "SDK license review");
+        return required.All(File.Exists);
+    }
+
+    private static void EnsureSdkPackages(string sdkManager)
+    {
+        Console.WriteLine("Accepting Android SDK licenses as approved.");
+        RequireSuccess(RunBatch(sdkManager, new[] { "--sdk_root=" + Sdk, "--licenses" }, null, false, true), "SDK license review");
         RequireSuccess(RunBatch(sdkManager, new[] { "--sdk_root=" + Sdk, "platform-tools", "emulator", "build-tools;35.0.0", ImageId }, null), "SDK package installation");
     }
 
@@ -243,10 +270,7 @@ internal static class StandaloneLauncher
         if (File.Exists(key)) return;
         if (File.Exists(key + ".pub"))
             throw new InvalidOperationException("An ADB public key already exists without its private key; inspect it before setup: " + key + ".pub");
-        Console.WriteLine("Windows ADB requires a profile authentication key at " + key + ".");
-        Console.Write("Type YES to create a new key and public key there without replacing existing files: ");
-        if (Console.ReadLine() != "YES")
-            throw new InvalidOperationException("ADB key creation was not approved.");
+        ConfirmAdbKeyCreation(key);
         string temporary = NewOwnedDirectory();
         try
         {
@@ -258,6 +282,13 @@ internal static class StandaloneLauncher
             PublishAdbKeyPair(generated, key);
         }
         finally { Directory.Delete(temporary, true); }
+    }
+
+    private static void ConfirmAdbKeyCreation(string key)
+    {
+        Console.WriteLine("Windows ADB requires a profile authentication key at " + key + ".");
+        if (ReadYesNo("Create a new key and public key there without replacing existing files?") != true)
+            throw new InvalidOperationException("ADB key creation was not approved.");
     }
 
     private sealed class LauncherUpdate
@@ -967,17 +998,17 @@ internal static class StandaloneLauncher
         public string Output;
     }
 
-    private static CommandResult RunBatch(string path, string[] args, Dictionary<string, string> env, bool capture = false)
+    private static CommandResult RunBatch(string path, string[] args, Dictionary<string, string> env, bool capture = false, bool acceptLicenses = false)
     {
         if (new[] { path }.Concat(args).Any(value => value.IndexOfAny(new[] { '%', '!', '^', '&', '|', '<', '>', '(', ')' }) >= 0))
             throw new InvalidOperationException("Batch command paths or arguments contain unsupported shell metacharacters.");
         string command = "\"" + Quote(path) + " " + String.Join(" ", args.Select(Quote).ToArray()) + "\"";
         string cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
         string[] cmdArgs = { "/d", "/v:off", "/s", "/c", command };
-        return capture ? RunProcess(cmd, cmdArgs, true, env, true) : RunInteractiveProcess(cmd, cmdArgs, env);
+        return capture ? RunProcess(cmd, cmdArgs, true, env, true) : RunInteractiveProcess(cmd, cmdArgs, env, acceptLicenses);
     }
 
-    private static CommandResult RunInteractiveProcess(string path, string[] args, Dictionary<string, string> env)
+    private static CommandResult RunInteractiveProcess(string path, string[] args, Dictionary<string, string> env, bool acceptLicenses)
     {
         using (Process process = StartProcess(path, args, false, env, true, true))
         {
@@ -995,17 +1026,18 @@ internal static class StandaloneLauncher
                 Console.Write(value);
                 tail.Append(value);
                 if (tail.Length > 256) tail.Remove(0, tail.Length - 256);
-                if (!inputClosed && Regex.IsMatch(tail.ToString(), @"(?i)(\([yn]/[yn]\)|\[no\])\z"))
+                if (!inputClosed && Regex.IsMatch(tail.ToString(), @"(?i)(\([yn]/[yn]\)|\[[yn]/[yn]\]|\[no\])\z"))
                 {
-                    string answer = Console.ReadLine();
-                    if (answer == null)
+                    bool? answer = acceptLicenses ? true : ReadYesNo("\nAnswer");
+                    if (acceptLicenses) Console.WriteLine(" y");
+                    if (!answer.HasValue)
                     {
                         process.StandardInput.Close();
                         inputClosed = true;
                     }
                     else
                     {
-                        process.StandardInput.WriteLine(answer);
+                        process.StandardInput.WriteLine(answer.Value ? "y" : "n");
                         process.StandardInput.Flush();
                     }
                     tail.Length = 0;

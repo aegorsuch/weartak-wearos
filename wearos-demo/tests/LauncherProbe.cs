@@ -19,6 +19,19 @@ internal static class LauncherProbe
             BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
             switch (args[1])
             {
+                case "confirm-sdk":
+                    launcher.GetMethod("ConfirmSdkTerms", flags).Invoke(null, null);
+                    Console.WriteLine("approved");
+                    break;
+                case "confirm-adb":
+                    launcher.GetMethod("ConfirmAdbKeyCreation", flags).Invoke(null, new object[] { "test-adbkey" });
+                    Console.WriteLine("approved");
+                    break;
+                case "sdk-setup":
+                    launcher.GetField("Sdk", flags).SetValue(null, args[2]);
+                    launcher.GetField("JavaHome", flags).SetValue(null, args[3]);
+                    launcher.GetMethod("EnsureSdkSetup", flags).Invoke(null, new object[] { args[4] });
+                    break;
                 case "select":
                     object json = new JavaScriptSerializer().DeserializeObject(System.IO.File.ReadAllText(args[2]));
                     object selected = launcher.GetMethod("SelectDevAsset", flags).Invoke(null, new[] { json });
@@ -87,7 +100,7 @@ internal static class LauncherProbe
                     break;
                 case "batch":
                     object result = launcher.GetMethod("RunBatch", flags).Invoke(null,
-                        new object[] { args[2], new[] { args[3] }, null, true });
+                        new object[] { args[2], new[] { args[3] }, null, true, false });
                     Console.Write(((string)result.GetType().GetField("Output").GetValue(result)));
                     return (int)result.GetType().GetField("ExitCode").GetValue(result);
                 case "ports":
@@ -230,7 +243,7 @@ internal static class LauncherProbe
                     return (int)child.GetType().GetField("ExitCode").GetValue(child);
                 case "interactive":
                     object interactive = launcher.GetMethod("RunBatch", flags).Invoke(null,
-                        new object[] { args[2], new[] { args[3], "interactive" }, null, false });
+                        new object[] { args[2], new[] { args[3], args.Length > 4 ? args[4] : "interactive" }, null, false, false });
                     return (int)interactive.GetType().GetField("ExitCode").GetValue(interactive);
                 default:
                     throw new InvalidOperationException("Unknown test operation.");
