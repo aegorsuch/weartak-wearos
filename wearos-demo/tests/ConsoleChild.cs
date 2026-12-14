@@ -9,6 +9,22 @@ internal static class ConsoleChild
     private static void Main(string[] args)
     {
         Console.WriteLine("console-window=" + (GetConsoleWindow() != IntPtr.Zero));
+        if (args.Length != 0 && args[0] == "emulator-failure")
+        {
+            for (int i = 0; i < 2048; i++)
+            {
+                Console.WriteLine("startup progress " + i);
+                Console.Error.WriteLine("graphics diagnostic " + i);
+            }
+            Console.Error.WriteLine("fixture profile=" + Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            Console.Error.WriteLine("ERROR: x86_64 emulation requires hardware acceleration.");
+            Environment.Exit(1);
+        }
+        if (args.Length != 0 && args[0] == "emulator-success")
+        {
+            Console.WriteLine("emulator fixture completed");
+            return;
+        }
         if (args.Length != 0 && args[0] == "licenses")
         {
             foreach (string prompt in new[] { "(y/N)", "[no]", "[y/N]" })

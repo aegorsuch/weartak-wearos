@@ -86,6 +86,21 @@ class StandaloneTest(unittest.TestCase):
         )
         self.assertNotEqual(worker.returncode, 0)
 
+    def test_emulator_failure_prints_both_streams_before_exit_summary(self):
+        result = self.probe_run("emulator-output", self.child, "emulator-failure")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("[emulator stdout] startup progress 2047", result.stdout)
+        self.assertIn("[emulator stderr] graphics diagnostic 2047", result.stdout)
+        self.assertIn("[emulator stderr] ERROR: x86_64 emulation requires hardware acceleration.", result.stdout)
+        self.assertIn("fixture profile=%USERPROFILE%", result.stdout)
+        self.assertIn("Emulator exited before boot, code 1.", result.stderr)
+        self.assertIn("Copy the console text", result.stderr)
+        self.assertIn("https://developer.android.com/studio/run/emulator-acceleration", result.stderr)
+        result = self.probe_run("emulator-output", self.child, "emulator-success")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[emulator stdout] emulator fixture completed", result.stdout)
+        self.assertNotIn("Emulator exited before boot", result.stderr)
+
     def test_exe_embeds_weartak_dev_icon(self):
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.LoadLibraryExW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_uint]

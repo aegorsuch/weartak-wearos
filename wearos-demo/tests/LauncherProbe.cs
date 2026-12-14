@@ -252,6 +252,15 @@ internal static class LauncherProbe
                         new object[] { args[2], new string[0], true, null, false });
                     Console.Write(child.GetType().GetField("Output").GetValue(child));
                     return (int)child.GetType().GetField("ExitCode").GetValue(child);
+                case "emulator-output":
+                    using (var emulator = (System.Diagnostics.Process)launcher.GetMethod("StartEmulatorProcess", flags)
+                        .Invoke(null, new object[] { args[2], new[] { args[3] }, null }))
+                    {
+                        emulator.WaitForExit();
+                        if (args[3] == "emulator-failure")
+                            launcher.GetMethod("RequireEmulatorRunning", flags).Invoke(null, new object[] { emulator });
+                        return emulator.ExitCode;
+                    }
                 case "interactive":
                     object interactive = launcher.GetMethod("RunBatch", flags).Invoke(null,
                         new object[] { args[2], new[] { args[3], args.Length > 4 ? args[4] : "interactive" }, null, false, false });

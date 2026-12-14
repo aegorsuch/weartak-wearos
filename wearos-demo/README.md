@@ -24,6 +24,14 @@ Run WearTAK Dev in a dedicated Wear OS emulator without a watch or ATAK.
 
 Yes/no prompts accept `y` or `n` in either case.
 
+If startup fails, copy the console text before pressing Enter to close it.
+The console includes the simulator build, Windows/CPU details, emulator arguments,
+and live `[emulator stdout]` / `[emulator stderr]` messages, including the actual
+emulator error before an exit-code summary. Windows profile paths in emulator
+output are replaced with `%USERPROFILE%`. Review the text before sharing: other
+local paths and emulator system details may remain. No app logcat, credentials,
+or certificate contents are collected, and no diagnostic file is created.
+
 For automated or background runs, set `WEARTAK_SIM_HEADLESS=1` before launching
 to suppress the emulator window while keeping its isolated emulator and app
 running.

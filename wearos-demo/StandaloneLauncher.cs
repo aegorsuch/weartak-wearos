@@ -793,19 +793,21 @@ internal static class StandaloneLauncher
             throw new InvalidOperationException("ADB port belongs to an existing server.");
         int serverId = server.Id;
         Console.WriteLine("Dedicated ADB server port: " + adbPort + "; emulator console port: " + consolePort + ".");
+        Console.WriteLine("Simulator build: " + BuildInfo.Id + "; Windows: " + Environment.OSVersion +
+            "; 64-bit OS/process: " + Environment.Is64BitOperatingSystem + "/" + Environment.Is64BitProcess +
+            "; logical processors: " + Environment.ProcessorCount + ".");
         Console.WriteLine("Starting the dedicated Wear OS emulator; first boot can take several minutes.");
         Process process = null;
         try
         {
             bool headless = Environment.GetEnvironmentVariable("WEARTAK_SIM_HEADLESS") == "1";
-            process = StartProcess(emulator, BuildEmulatorArguments(consolePort, headless, localDnsAddress), false, env);
+            process = StartEmulatorProcess(emulator, BuildEmulatorArguments(consolePort, headless, localDnsAddress), env);
             string transport = null;
             bool connectFailed = false;
             DateTime deadline = DateTime.UtcNow.AddMinutes(10);
             while (DateTime.UtcNow < deadline)
             {
-                process.Refresh();
-                if (process.HasExited) throw new InvalidOperationException("Emulator exited before boot, code " + process.ExitCode + ".");
+                RequireEmulatorRunning(process);
                 CheckServer(adbPort, serverId);
                 if (OwnsEmulatorPorts(consolePort, process.Id))
                 {
@@ -857,6 +859,8 @@ internal static class StandaloneLauncher
             RequireSuccess(Adb(adb, adbPort, transport, env, "shell", "am", "start", "-n", PackageName + "/" + activity), "WearTAK Dev launch");
             Console.WriteLine("WearTAK Dev is running. Close the emulator to exit.");
             process.WaitForExit();
+            RequireSuccess(new CommandResult { ExitCode = process.ExitCode },
+                "Emulator (see emulator output above)");
         }
         finally
         {
@@ -870,6 +874,40 @@ internal static class StandaloneLauncher
             if (process != null) process.Dispose();
             server.Dispose();
         }
+    }
+
+    private static Process StartEmulatorProcess(string path, string[] args, Dictionary<string, string> env)
+    {
+        Console.WriteLine("Emulator arguments: " + String.Join(" ", args));
+        Process process = StartProcess(path, args, true, env, false, false, true);
+        process.OutputDataReceived += (sender, eventArgs) =>
+        {
+            if (eventArgs.Data != null) WriteEmulatorOutput("stdout", eventArgs.Data);
+        };
+        process.ErrorDataReceived += (sender, eventArgs) =>
+        {
+            if (eventArgs.Data != null) WriteEmulatorOutput("stderr", eventArgs.Data);
+        };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return process;
+    }
+
+    private static void WriteEmulatorOutput(string stream, string line)
+    {
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!String.IsNullOrEmpty(profile)) line = line.Replace(profile, "%USERPROFILE%");
+        Console.WriteLine("[emulator " + stream + "] " + line);
+    }
+
+    private static void RequireEmulatorRunning(Process process)
+    {
+        process.Refresh();
+        if (!process.HasExited) return;
+        process.WaitForExit();
+        throw new InvalidOperationException("Emulator exited before boot, code " + process.ExitCode +
+            ". Copy the console text, including [emulator stdout/stderr] lines above. " +
+            "For acceleration errors, see https://developer.android.com/studio/run/emulator-acceleration");
     }
 
     private static MatchCollection DemoTransports(string output, int consolePort)
@@ -1059,7 +1097,7 @@ internal static class StandaloneLauncher
         }
     }
 
-    private static Process StartProcess(string path, string[] args, bool capture, Dictionary<string, string> env, bool rawLast = false, bool interactive = false)
+    private static Process StartProcess(string path, string[] args, bool capture, Dictionary<string, string> env, bool rawLast = false, bool interactive = false, bool captureError = false)
     {
         ProcessStartInfo info = new ProcessStartInfo();
         info.FileName = path;
@@ -1068,7 +1106,7 @@ internal static class StandaloneLauncher
         info.CreateNoWindow = true;
         info.RedirectStandardOutput = capture || interactive;
         info.RedirectStandardInput = interactive;
-        info.RedirectStandardError = interactive;
+        info.RedirectStandardError = interactive || captureError;
         info.EnvironmentVariables["JAVA_HOME"] = JavaHome;
         info.EnvironmentVariables["PATH"] = Path.Combine(JavaHome, "bin") + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
         info.EnvironmentVariables["ANDROID_HOME"] = Sdk;
