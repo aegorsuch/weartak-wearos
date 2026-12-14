@@ -1,4 +1,5 @@
 import hashlib
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -84,6 +85,54 @@ class StandaloneTest(unittest.TestCase):
             capture_output=True, text=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW,
         )
         self.assertNotEqual(worker.returncode, 0)
+
+    def test_exe_embeds_weartak_dev_icon(self):
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.LoadLibraryExW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_uint]
+        kernel.LoadLibraryExW.restype = ctypes.c_void_p
+        kernel.FreeLibrary.argtypes = [ctypes.c_void_p]
+        callback_type = ctypes.WINFUNCTYPE(
+            ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t)
+        kernel.EnumResourceNamesW.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, callback_type, ctypes.c_ssize_t]
+        kernel.FindResourceW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+        kernel.FindResourceW.restype = ctypes.c_void_p
+        kernel.LoadResource.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        kernel.LoadResource.restype = ctypes.c_void_p
+        kernel.SizeofResource.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        kernel.LockResource.argtypes = [ctypes.c_void_p]
+        kernel.LockResource.restype = ctypes.c_void_p
+        module = kernel.LoadLibraryExW(str(self.launcher), None, 2)
+        self.assertTrue(module, ctypes.get_last_error())
+        try:
+            groups = []
+            @callback_type
+            def collect(module, kind, name, parameter):
+                groups.append(name)
+                return True
+            self.assertTrue(kernel.EnumResourceNamesW(module, 14, collect, 0))
+            self.assertEqual(len(groups), 1)
+
+            def resource(name, kind):
+                entry = kernel.FindResourceW(module, name, kind)
+                self.assertTrue(entry)
+                size = kernel.SizeofResource(module, entry)
+                pointer = kernel.LockResource(kernel.LoadResource(module, entry))
+                self.assertTrue(pointer)
+                return ctypes.string_at(pointer, size)
+
+            group = resource(groups[0], 14)
+            icon = (ROOT / "WearTAK-Dev.ico").read_bytes()
+            self.assertEqual(group[:6], icon[:6])
+            count = struct.unpack_from("<H", group, 4)[0]
+            for index in range(count):
+                image = struct.unpack_from("<BBBBHHIH", group, 6 + index * 14)
+                original = struct.unpack_from("<BBBBHHII", icon, 6 + index * 16)
+                self.assertEqual(image[:-1], original[:-1])
+                self.assertEqual(resource(image[-1], 3),
+                                 icon[original[-1]:original[-1] + original[-2]])
+        finally:
+            kernel.FreeLibrary(module)
 
     def test_update_worker_accepts_parent_that_exited_before_it_started(self):
         result = self.probe_run("wait-missing-parent")

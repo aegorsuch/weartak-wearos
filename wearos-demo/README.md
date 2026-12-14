@@ -77,7 +77,8 @@ Run `.\Build-WEARTAK-SIM-DEV.ps1 -OutputDirectory <absolute-existing-directory>`
 from the `wearos-demo` folder on Windows with the .NET Framework C# compiler
 installed. This produces a
 uniquely named single EXE and prints its SHA-256; it does not build the APK or
-publish anything.
+publish anything. The EXE embeds `WearTAK-Dev.ico`, converted from the published
+WearTAK Dev app icon at its original resolution and smaller Windows icon sizes.
 
 Run `python -m unittest discover -s tests -v` from that folder for focused
 offline checks. To test the published EXE instead of a rebuilt binary, set

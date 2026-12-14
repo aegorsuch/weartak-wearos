@@ -21,6 +21,10 @@ if (Test-Path -LiteralPath $destination) { throw "Output already exists: $destin
 if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'UpdatePublicKey.xml') -PathType Leaf)) {
     throw 'Pinned launcher update public key not found.'
 }
+$icon = Join-Path $PSScriptRoot 'WearTAK-Dev.ico'
+if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) {
+    throw 'WearTAK Dev launcher icon not found.'
+}
 $buildInfo = Join-Path $output ('.WEARTAK-SIM-DEV-' + [Guid]::NewGuid().ToString('N') + '.cs')
 try {
     $literal = $buildId.Replace('\', '\\').Replace('"', '\"')
@@ -28,6 +32,7 @@ try {
         "internal static class BuildInfo { internal const string Id = `"$literal`"; }",
         [Text.Encoding]::ASCII)
     & $compiler /nologo /target:exe /platform:x64 `
+        "/win32icon:$icon" `
         /reference:System.Web.Extensions.dll /reference:System.Management.dll /reference:System.Security.dll `
         /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `
         "/resource:$(Join-Path $PSScriptRoot 'UpdatePublicKey.xml'),WEARTAK_SIM_DEV.UpdatePublicKey.xml" `
