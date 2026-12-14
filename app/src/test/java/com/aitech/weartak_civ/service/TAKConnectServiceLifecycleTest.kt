@@ -77,7 +77,6 @@ class TAKConnectServiceLifecycleTest {
     private var previousStopping = false
     private var previousRunning = false
     private val companionConnected = MutableStateFlow(false)
-    private val companionGraceActive = MutableStateFlow(false)
     private val takEnabled = MutableStateFlow(true)
     private val wifiNetwork = MutableStateFlow<Network?>(null)
     private val wifiLinkProperties = MutableStateFlow<LinkProperties?>(null)
@@ -114,12 +113,9 @@ class TAKConnectServiceLifecycleTest {
         every { repository.multicastAddress } returns MutableStateFlow(null)
         every { repository.multicastPort } returns MutableStateFlow(null)
         every { repository.isCompanionConnected } returns companionConnected
-        every { repository.companionDisconnectGraceActive } returns companionGraceActive
-        every { repository.watchTransportSuppressed } returns combine(
-            companionConnected, companionGraceActive
-        ) { connected, graceActive -> connected || graceActive }
+        every { repository.watchTransportSuppressed } returns companionConnected
         every { repository.shouldSuppressWatchTransportNow() } answers {
-            companionConnected.value || companionGraceActive.value
+            companionConnected.value
         }
         every { repository.takChannels } returns MutableStateFlow(emptyList())
         every { repository.networkSettingsLocked } returns flowOf(false)
@@ -320,12 +316,10 @@ class TAKConnectServiceLifecycleTest {
         TAKConnectService.takEndpointEnabled = true
         TAKConnectService.getClientCertificateAndConnect(detail)
         assertNull(detail.runtime.currentAttempt)
-        companionGraceActive.value = true
+        detail.runtime.terminated = true
         companionConnected.value = false
         TAKConnectService.getClientCertificateAndConnect(detail)
         assertNull(detail.runtime.currentAttempt)
-        detail.runtime.terminated = true
-        companionGraceActive.value = false
         TAKConnectService.getClientCertificateAndConnect(detail)
         assertNull(detail.runtime.currentAttempt)
         controller.destroy()

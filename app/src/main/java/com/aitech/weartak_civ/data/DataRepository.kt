@@ -117,7 +117,6 @@ import com.aitech.weartak_civ.DEFAULT_WHILE_ALERTING_REPORTING_INTERVAL
 import com.aitech.weartak_civ.service.ChatService
 import com.aitech.weartak_civ.service.ReactiveServiceManager
 import com.aitech.weartak_civ.service.BatteryPowerObserver.DockType
-import com.aitech.weartak_civ.service.CompanionTransportDebounce
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
@@ -2219,6 +2218,18 @@ class DataRepository(
     private val _physioAndAutoGenAlertList = MutableStateFlow<List<CustomEmergencyAlert>>(emptyList())
     val physioAndAutoGenAlertList: StateFlow<List<CustomEmergencyAlert>> = _physioAndAutoGenAlertList
 
+    enum class PassivityStatus {
+        OFF, OFF_BODY, MONITORING_PAUSED, WAITING_SENSOR, MONITORING,
+        WARNING, ALERT, SENSOR_UNAVAILABLE, WAITING_DISPATCH
+    }
+
+    private val _passivityStatus = MutableStateFlow(PassivityStatus.OFF)
+    val passivityStatus: StateFlow<PassivityStatus> = _passivityStatus
+
+    internal fun setPassivityStatus(status: PassivityStatus) {
+        _passivityStatus.value = status
+    }
+
     // Backend-only use
     suspend fun appendPhysioAndAutoGenAlert(item: CustomEmergencyAlert) {
         _physioAndAutoGenAlertList.emit(_physioAndAutoGenAlertList.value + item)
@@ -2261,6 +2272,10 @@ class DataRepository(
 
     private val _clearPhysioAndAutoGenAlert = MutableSharedFlow<ClearRequest>(extraBufferCapacity = 64)
     val clearPhysioAndAutoGenAlert: SharedFlow<ClearRequest> = _clearPhysioAndAutoGenAlert
+
+    internal val isPhysioAlertDispatchReady: Boolean
+        get() = _addPhysioAndAutoGenAlert.subscriptionCount.value > 0 &&
+            _clearPhysioAndAutoGenAlert.subscriptionCount.value > 0
 
     suspend fun addPhysioAndAutoGenAlertRequest(uid: String, category: String, description: String, priority: Int, sendSms: Boolean, timeMillis: Long) {
         Log.i(
@@ -4693,7 +4708,6 @@ class DataRepository(
                 Log.e(TAG, "Could not persist Companion readiness history", error)
             }
         }
-        companionTransportDebounce.connected()
         setEndpointConnected(Endpoint.COMPANION_APP)
     }
 
@@ -4703,13 +4717,8 @@ class DataRepository(
     }
 
     fun setCompanionAppDisconnected() {
-        companionTransportDebounce.disconnected(_companionAppConnected.value)
         _companionAppConnected.value = false
         setEndpointDisconnected(Endpoint.COMPANION_APP)
-    }
-
-    fun setCompanionTransportPending() {
-        companionTransportDebounce.awaitingInitialConnection()
     }
 
     private val _companionAppConnected = MutableStateFlow<Boolean>(false)
@@ -4762,17 +4771,10 @@ class DataRepository(
         companionHistoryLoaded.await()
     }
 
-    private val companionTransportDebounce = CompanionTransportDebounce(repoScope)
-    val companionDisconnectGraceActive: StateFlow<Boolean> = companionTransportDebounce.graceActive
-    val watchTransportSuppressed: Flow<Boolean> = combine(
-        isCompanionConnected, companionDisconnectGraceActive
-    ) { connected, graceActive -> connected || graceActive }.distinctUntilChanged()
+    val watchTransportSuppressed: Flow<Boolean> = isCompanionConnected
 
     fun shouldSuppressWatchTransportNow(): Boolean =
-        isCompanionConnected.value || companionDisconnectGraceActive.value
-
-    fun resumeWatchTransportsImmediately(): Boolean =
-        companionTransportDebounce.resumeImmediately()
+        isCompanionConnected.value
 
     enum class SitxServerStatus {
         CONNECTED,
@@ -6338,6 +6340,14 @@ class DataRepository(
             .filterNot { it.alert == alertStr }
     }
 
+    val getEnablePassivityAlert: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[ENABLE_PASSIVITY_ALERT] ?: false
+    }
+
+    suspend fun storeEnablePassivityAlert(enabled: Boolean) {
+        context.dataStore.edit { it[ENABLE_PASSIVITY_ALERT] = enabled }
+    }
+
     val getEnablePhysiologicalAlerts: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[ENABLE_PHYSIOLOGICAL_ALERTS] ?: DEFAULT_ENABLE_PHYSIOLOGICAL_ALERTS
     }
@@ -7101,6 +7111,7 @@ class DataRepository(
         private val ENABLE_USER_WARNING = booleanPreferencesKey("enable_user_warning")
         private val SELECTED_PHYSIO_METRIC = stringPreferencesKey("selected_physio_metric")
         private val ENABLE_PHYSIOLOGICAL_ALERTS = booleanPreferencesKey("enable_physiological_alerts")
+        private val ENABLE_PASSIVITY_ALERT = booleanPreferencesKey("enable_passivity_alert")
         private val ENABLE_COMPANION_APP_SERVICE = booleanPreferencesKey("enable_companion_app_service")
         private val ENABLE_CHAT_COMMANDS = booleanPreferencesKey("enable_chat_commands")
         private val ENABLE_SENSOR_MANAGER = booleanPreferencesKey("enable_sensor_manager")

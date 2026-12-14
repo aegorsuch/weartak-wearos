@@ -867,7 +867,6 @@ class CotDispatchService : Service() {
                     it.alert.activationId == manualAlertWithState.alert.activationId &&
                     it.alert.alertState == manualAlertWithState.alert.alertState
             }) return
-        resumeWatchTransportsForPendingOutbound()
         val pendingManualAlert = manualAlertWithState.alert.copy(enqueuedToBeSent = true)
         val pendingManualAlertWithState = CustomEmergencyAlertWithAddedState(smsSent = manualAlertWithState.smsSent, alert = pendingManualAlert)
         Log.i(TAG, "===> adding to pendingManualAlertQueue=$pendingManualAlert...")
@@ -1054,7 +1053,6 @@ class CotDispatchService : Service() {
                     it.alert.activationId == alertWithState.alert.activationId &&
                     it.alert.alertState == alertWithState.alert.alertState
             }) return
-        resumeWatchTransportsForPendingOutbound()
         val pendingAlert = alertWithState.alert.copy(enqueuedToBeSent = true)
         val pendingAlertWithState = CustomEmergencyAlertWithAddedState(smsSent = alertWithState.smsSent, alert = pendingAlert)
         Log.i(TAG, "===> adding to pendingPhysioAndAutoGenAlertQueue=$pendingAlert...")
@@ -1144,7 +1142,6 @@ class CotDispatchService : Service() {
                 if (hasConnectedEndpoint()) {
                     sendAllChatMessages(req)
                 } else {
-                    resumeWatchTransportsForPendingOutbound()
                     pendingChatMsgQueue.addLast(req)
                     Log.i(TAG, "pendingChatMsgQueue=${pendingChatMsgQueue.size}")
                 }
@@ -1731,7 +1728,6 @@ class CotDispatchService : Service() {
             Log.i(TAG, "Skipping PLI built before a LACE status change")
             return false
         }
-        // Routine self PLI waits out the grace window; only active traffic forces direct transports back.
         resumeWatchTransportsForDispatch(message.kind, emergencyNotice = message.emergencyDelivery != null,
             selectedTestRoute = test != null)
         val started = android.os.SystemClock.elapsedRealtime()
@@ -1747,11 +1743,6 @@ class CotDispatchService : Service() {
             }
             val trackedMessage = (if (message.kind == CotMessageKind.PLI) trackedPositionMessage(message) else message)
                 .let { if (test != null) it.copy(testDispatch = test) else it }
-            if (shouldDeferPliForTransportGrace(message.kind)) {
-                Log.i(TAG, "Deferring self PLI while direct transports are in Companion grace")
-                accepted = false
-                return false
-            }
             val alert = message.emergencyDelivery
                 ?: (message.companionPayload as? CotCompanionPayload.Emergency)?.snapshot
             val trackedAlert = test == null && alert != null && message.alertActivationId != null &&
@@ -1911,16 +1902,8 @@ class CotDispatchService : Service() {
         }
     }
 
-    private fun resumeWatchTransportsForPendingOutbound() {
-        if (!dataRepository.isCompanionConnected.value &&
-            dataRepository.resumeWatchTransportsImmediately()) {
-            Log.i(TAG, "Resuming direct transports immediately for pending outbound CoT")
-        }
-    }
-
     internal fun resumeWatchTransportsForDispatch(kind: CotMessageKind, emergencyNotice: Boolean = false,
         selectedTestRoute: Boolean = false) {
-        if (kind != CotMessageKind.PLI) resumeWatchTransportsForPendingOutbound()
         if (!selectedTestRoute && (kind == CotMessageKind.EMERGENCY || emergencyNotice) &&
             com.aitech.weartak_civ.integration.plugin.PluginOnlyDittoHost.enabled()) {
             (applicationContext as WearTakApplication).pluginManager.connectionFor(
@@ -1928,11 +1911,6 @@ class CotDispatchService : Service() {
             )?.resumeDittoForAlert()
         }
     }
-
-    internal fun shouldDeferPliForTransportGrace(kind: CotMessageKind): Boolean =
-        kind == CotMessageKind.PLI &&
-            !dataRepository.isCompanionConnected.value &&
-            dataRepository.shouldSuppressWatchTransportNow()
 
     private suspend fun handleClearMarkerUid(uid: String) = markerDispatchMutex.withLock {
         handleClearMarkerUidLocked(uid)
@@ -2301,7 +2279,6 @@ class CotDispatchService : Service() {
     }
 
     private suspend fun enqueueMarkerDrop(marker: DataRepository.DroppedMarker) {
-        resumeWatchTransportsForPendingOutbound()
         markerDispatchMutex.withLock {
             Log.i(TAG, "===> Adding to marker cot list: Marker Drop for uid=${marker.uid}")
             pendingMarkerCotList.add(marker.copy(cotType = DataRepository.MarkerCotType.DROP))
@@ -2309,7 +2286,6 @@ class CotDispatchService : Service() {
     }
 
     private suspend fun enqueueMarkerEdit(req: DataRepository.DroppedMarker) {
-        resumeWatchTransportsForPendingOutbound()
         markerDispatchMutex.withLock {
             Log.i(TAG, "===> Adding to marker cot list: Marker Edit for uid=${req.uid}")
             pendingMarkerCotList.removeAll { it.uid == req.uid }

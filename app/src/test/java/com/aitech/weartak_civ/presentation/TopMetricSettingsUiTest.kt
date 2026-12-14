@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
 import com.aitech.weartak_civ.data.TopDisplayMetric
 import com.aitech.weartak_civ.Utils
@@ -33,6 +35,45 @@ import org.robolectric.annotation.GraphicsMode
 class TopMetricSettingsUiTest {
     val compose = createComposeRule()
     @get:Rule val composeRules = org.junit.rules.RuleChain.outerRule(registerComposeTestActivity()).around(compose)
+
+    @Test fun passivityAlertIsAnInlineToggleWithoutHelperTextOrNavigation() =
+        verifyPassivityToggle()
+
+    @Test
+    @Config(qualifiers = "w227dp-h227dp-round")
+    fun passivityAlertFitsOneLineOnLargeRoundWatch() = verifyPassivityToggle()
+
+    private fun verifyPassivityToggle() {
+        val label = RuntimeEnvironment.getApplication().getString(R.string.passivity_alert)
+        val enabled = mutableStateOf(false)
+        lateinit var navigation: androidx.navigation.NavHostController
+        compose.setContent {
+            val navController = rememberNavController()
+            navigation = navController
+            WearTAKCIVTheme {
+                NavHost(navController, startDestination = "physiological_alerts") {
+                    composable("physiological_alerts") {
+                        Box(Modifier.width(150.dp)) {
+                            PassivityAlertToggle(enabled.value, { enabled.value = it })
+                        }
+                    }
+                }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().didOverflowWidth)
+        assertFalse(layouts.single().isLineEllipsized(0))
+        compose.onNodeWithTag("settings_passivity_toggle").assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithText(label).performClick()
+        compose.onNodeWithTag("settings_passivity_toggle").assertIsOff()
+        compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithTag("settings_open_passivity_alert").assertDoesNotExist()
+        compose.onNodeWithTag("settings_passivity_alert").assertDoesNotExist()
+        compose.runOnIdle { assertEquals("physiological_alerts", navigation.currentDestination?.route) }
+    }
 
     @Test fun adminLocksUseCompactSwitchesAndKeepIndependentStates() {
         val network = mutableStateOf(false)
@@ -136,7 +177,7 @@ class TopMetricSettingsUiTest {
         val app = RuntimeEnvironment.getApplication()
         compose.setContent {
             WearTAKCIVTheme {
-                AlertGroupDetailsPage(page.value, rememberNavController(), true, false, {})
+                AlertGroupDetailsPage(page.value, rememberNavController(), true, false, {}, false, {})
             }
         }
         compose.onNodeWithTag("settings_environmental_alerts").assertDoesNotExist()
@@ -265,7 +306,8 @@ class TopMetricSettingsUiTest {
                 "immersion_alerts" to R.string.immersion_short),
             "physiological_alerts" to listOf(
                 "exertion_alerts" to R.string.exertion_alerts,
-                "heart_rate_alerts" to R.string.heart_rate_alerts)
+                "heart_rate_alerts" to R.string.heart_rate_alerts,
+                "passivity_alert" to R.string.passivity_alert)
         )
         for (locale in listOf(java.util.Locale.US, java.util.Locale.GERMAN, java.util.Locale.FRENCH)) {
             val config = android.content.res.Configuration(app.resources.configuration).apply { setLocale(locale) }
@@ -283,7 +325,7 @@ class TopMetricSettingsUiTest {
         }
         assertEquals(listOf("incoming_alert_vibration", "manual_alert_profiles", "sms_alerts", "battery_alerts", "environmental_alerts", "physiological_alerts"),
             alertPreferenceEntries(app, "alerting_preferences").map { it.first })
-        assertEquals(listOf("exertion_alerts", "heart_rate_alerts"),
+        assertEquals(listOf("exertion_alerts", "heart_rate_alerts", "passivity_alert"),
             alertPreferenceEntries(app, "physiological_alerts").map { it.first })
     }
 

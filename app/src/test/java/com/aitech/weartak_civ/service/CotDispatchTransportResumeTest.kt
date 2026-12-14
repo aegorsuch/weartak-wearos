@@ -70,15 +70,9 @@ class CotDispatchTransportResumeTest {
     }
 
     @Test
-    fun routinePliKeepsGraceButChatAlertAndMarkerResumeDirectTransports() {
+    fun routineTrafficDoesNotResumeDittoButEmergencyStillDoes() {
         val repository = mockk<DataRepository>(relaxed = true)
-        var graceActive = true
         every { repository.isCompanionConnected } returns kotlinx.coroutines.flow.MutableStateFlow(false)
-        every { repository.resumeWatchTransportsImmediately() } answers {
-            if (!graceActive) return@answers false
-            graceActive = false
-            true
-        }
         val app = mockk<WearTakApplication>(relaxed = true)
         every { app.pluginManager.connectionFor(TrustedCommunityPlugin.PACKAGE) } returns null
         val service = spyk(CotDispatchService())
@@ -89,24 +83,12 @@ class CotDispatchTransportResumeTest {
         }
 
         service.resumeWatchTransportsForDispatch(CotMessageKind.PLI)
-        assertTrue(graceActive)
-        verify(exactly = 0) { repository.resumeWatchTransportsImmediately() }
         verify(exactly = 0) { app.pluginManager.connectionFor(any()) }
-        every { repository.shouldSuppressWatchTransportNow() } returns true
-        assertTrue(service.shouldDeferPliForTransportGrace(CotMessageKind.PLI))
 
         service.resumeWatchTransportsForDispatch(CotMessageKind.CHAT)
-        assertFalse(graceActive)
-        every { repository.shouldSuppressWatchTransportNow() } returns false
-        assertFalse(service.shouldDeferPliForTransportGrace(CotMessageKind.CHAT))
-        graceActive = true
         service.resumeWatchTransportsForDispatch(CotMessageKind.EMERGENCY)
-        assertFalse(graceActive)
         verify(exactly = 1) { app.pluginManager.connectionFor(TrustedCommunityPlugin.PACKAGE) }
-        graceActive = true
         service.resumeWatchTransportsForDispatch(CotMessageKind.MARKER)
-        assertFalse(graceActive)
-        verify(exactly = 3) { repository.resumeWatchTransportsImmediately() }
     }
 
 }
