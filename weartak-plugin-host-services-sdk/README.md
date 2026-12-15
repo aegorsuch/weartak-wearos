@@ -31,6 +31,29 @@ Linux CI: `./gradlew -p weartak-plugin-host-services-sdk assembleRelease`.
 Use JDK 17, Android SDK 35 and the checked-in Gradle wrapper/catalog from that
 same pinned source commit. The resulting Kotlin metadata targets 2.0.
 
+## Native map overlay v1
+
+A connected plugin with `hostedMainUi` can advertise a first `STATUS` card with
+ID `host.map.overlay.v1`. The host opens its existing shared map instead of the
+hosted card page and reads `com.weartak.plugin.mapoverlay.v1` from `getMainUiState()`
+as an `IPluginMapOverlay` binder.
+
+`getLayout()` returns only a `controls` Bundle array list (one to five entries).
+Each entry contains `id` (unique lowercase identifier), `x` and `y` (finite floats
+in 0..1 relative to the centered map diameter), and `sizeDp` (integer 24..64).
+Each control is a separate transparent native surface, leaving other map gestures
+available. `createSurface()` receives the control ID, host window token, display,
+pixel dimensions and authenticated `IPluginMapOverlayHost` callback; it returns
+a Bundle containing a `SurfaceControlViewHost.SurfacePackage` under `surface`.
+The SurfaceView owns an attached package; the plugin still owns its view host.
+
+`requestPointSelection()` enables one map-tap selection and `pointSelected()`
+delivers latitude/longitude to the plugin. These APIs do not issue aircraft
+commands. Existing UID, permission and signing-certificate trust gates remain
+unchanged. Callbacks require the bound plugin UID and active foreground visit.
+The host releases surfaces and closes the visit on navigation, backgrounding,
+connection change or binder death; plugins must issue a fresh binder after close.
+
 ## Ditto runtime handoff
 
 Ditto ownership and runtime contracts come from the public `weartak-plugin-sdk`;

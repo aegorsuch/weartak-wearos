@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">Cargando vista previa</string>
+    <string name="plugin_map_preview_unavailable">Vista previa no disponible</string>
+    <string name="plugin_map_preview_tap">Solo vista previa - toca el mapa</string>
+    <string name="plugin_map_preview_destination">Vista previa del destino %1$s; no se ha enviado ningún comando</string>
+    <string name="plugin_map_preview_disabled">%1$s no disponible</string>
+</resources>
