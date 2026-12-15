@@ -151,12 +151,15 @@ class CompanionAppService : Service() {
             bhRepo.disconnectPhoneRoute()
         }
     }
-    internal fun beginCompanionSubscription() {
-        // Samsung can reopen a GATT client without disconnecting the shared physical link.
+    private fun invalidateCompanionSubscription() {
         advanceCompanionGeneration()
         rxBuf.clear()
         capRepo.gateway.reset()
         helloSentForConnection = false
+    }
+    internal fun beginCompanionSubscription() {
+        // Samsung can reopen a GATT client without disconnecting the shared physical link.
+        invalidateCompanionSubscription()
         Log.i(TAG, "New companion subscription generation=${bloodhoundConnectionGeneration.get()}")
     }
     private val phoneManagementSettingsMutex = Mutex()
@@ -2027,6 +2030,8 @@ class CompanionAppService : Service() {
             Log.d(TAG, "Dropping diagnostics notification while operational traffic is active")
             return
         }
+        val streamGeneration = bloodhoundConnectionGeneration.get()
+        var offset = 0
         try {
             if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) {
                 selfStatus.invalidateSentSnapshot()
@@ -2040,7 +2045,6 @@ class CompanionAppService : Service() {
             val gatewayToken = if (type.startsWith("gateway_")) message.optString("session") else null
             if (capRepo.gateway.session != null &&
                 !gatewayAllowsControl(message, expectedGeneration ?: bloodhoundConnectionGeneration.get())) return
-            var offset = 0
             while (offset < bytes.size) {
                 if (!gatewayTestActive(testDispatch)) return
                 if (gatewayToken != null && gatewayToken != capRepo.gateway.session) return
@@ -2079,7 +2083,26 @@ class CompanionAppService : Service() {
                 if (offset < bytes.size) delay(NOTIFY_CHUNK_DELAY_MS)
             }
         } finally {
-            notifyMutex.unlock()
+            try {
+                if (testDispatch != null && offset > 0 && offset < bytes.size) {
+                    // A delimiter could execute already-complete JSON after authorization was revoked.
+                    synchronized(companionUserLock) {
+                        if (gattServer === server && connectedDevice == device &&
+                            bloodhoundConnectionGeneration.get() == streamGeneration) {
+                            Log.w(TAG, "Incomplete Gateway test frame request=${testDispatch.requestId}; disconnecting peer")
+                            notificationsEnabled = false
+                            invalidateCompanionSubscription()
+                            try {
+                                server.cancelConnection(device)
+                            } catch (error: RuntimeException) {
+                                Log.e(TAG, "Could not disconnect peer after incomplete Gateway test frame", error)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                notifyMutex.unlock()
+            }
         }
 
         Log.d(TAG, "sendChunkedNotify: sent ${bytes.size} bytes in chunks (maxPayload=$maxPayload)")
