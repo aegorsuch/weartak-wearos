@@ -179,6 +179,8 @@ class HomeShortcutGridTest {
         compose.onNodeWithTag("home-shortcut-option-time-local").assertIsEnabled().performClick()
         compose.onNodeWithTag("home-shortcut-icon-time-local", useUnmergedTree = true).assertDoesNotExist()
         assertClockTime("home-shortcut-time-local")
+        compose.onNodeWithText("Local", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("home-shortcut-0").assertContentDescriptionEquals("Time (Local)")
 
         compose.onNodeWithTag("home-shortcut-0").performTouchInput { longClick() }
         compose.onNodeWithText("Add Button").performClick()
@@ -189,6 +191,34 @@ class HomeShortcutGridTest {
         compose.onNodeWithTag("home-shortcut-option-time-utc").assertIsEnabled().performClick()
         compose.onNodeWithTag("home-shortcut-icon-time-utc", useUnmergedTree = true).assertDoesNotExist()
         assertClockTime("home-shortcut-time-utc")
+        compose.onNodeWithText("UTC", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("home-shortcut-1").assertContentDescriptionEquals("Time (UTC)")
+    }
+
+    @Test
+    fun devGridTimeShortcutsKeepAccessibleNamesWithoutVisibleLabels() {
+        val store = HomeShortcutPreferences(
+            ApplicationProvider.getApplicationContext<Context>()
+                .getSharedPreferences("home_shortcuts", Context.MODE_PRIVATE),
+        )
+        store.save(0, HomeShortcut.TIME_LOCAL)
+        store.addSlot(0, SlotDirection.BELOW, true)
+        store.save(1, HomeShortcut.TIME_UTC)
+        compose.setContent {
+            WearTAKCIVTheme {
+                HomeShortcutGrid(
+                    emptyList(), {}, "Connected", "70", {}, false, false, false,
+                    devStatusBar = { Text("Status") },
+                )
+            }
+        }
+
+        assertClockTime("home-shortcut-time-local")
+        assertClockTime("home-shortcut-time-utc")
+        compose.onNodeWithText("Local", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("UTC", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("home-shortcut-0").assertContentDescriptionEquals("Time (Local)")
+        compose.onNodeWithTag("home-shortcut-1").assertContentDescriptionEquals("Time (UTC)")
     }
 
     @Test

@@ -681,7 +681,9 @@ internal fun HomeShortcutGrid(
                                     Box(
                                         modifier = Modifier.fillMaxSize()
                                             .testTag("home-shortcut-$index")
-                                            .then(if (devStatusBar != null || shortcut == HomeShortcut.STATUS) Modifier.semantics {
+                                            .then(if (devStatusBar != null || shortcut == HomeShortcut.STATUS ||
+                                                shortcut == HomeShortcut.TIME_LOCAL || shortcut == HomeShortcut.TIME_UTC
+                                            ) Modifier.semantics {
                                                 contentDescription = if (shortcut == HomeShortcut.STATUS)
                                                     "$metricTitle: $metricValue" else label
                                             } else Modifier)
@@ -787,30 +789,18 @@ internal fun HomeShortcutGrid(
                                             )
                                             HomeShortcut.TIME_LOCAL, HomeShortcut.TIME_UTC -> {
                                                 val isUtc = shortcut == HomeShortcut.TIME_UTC
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    Text(
-                                                        text = formatHomeShortcutTime(
-                                                            currentInstant,
-                                                            if (isUtc) ZoneOffset.UTC else ZoneId.systemDefault(),
-                                                        ),
-                                                        modifier = Modifier.testTag(
-                                                            "home-shortcut-${if (isUtc) "time-utc" else "time-local"}",
-                                                        ),
-                                                        fontSize = if (compactCells) 12.sp else 16.sp,
-                                                        textAlign = TextAlign.Center,
-                                                        maxLines = 1,
-                                                    )
-                                                    Text(
-                                                        text = stringResource(
-                                                            if (isUtc) R.string.home_shortcut_time_utc_short
-                                                            else R.string.home_shortcut_time_local_short,
-                                                        ),
-                                                        fontSize = if (compactCells) 8.sp else labelSize,
-                                                        textAlign = TextAlign.Center,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
+                                                Text(
+                                                    text = formatHomeShortcutTime(
+                                                        currentInstant,
+                                                        if (isUtc) ZoneOffset.UTC else ZoneId.systemDefault(),
+                                                    ),
+                                                    modifier = Modifier.testTag(
+                                                        "home-shortcut-${if (isUtc) "time-utc" else "time-local"}",
+                                                    ),
+                                                    fontSize = if (compactCells) 12.sp else 16.sp,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1,
+                                                )
                                             }
                                             HomeShortcut.BLOODHOUND -> if (devStatusBar != null) {
                                                 BloodhoundButton(
