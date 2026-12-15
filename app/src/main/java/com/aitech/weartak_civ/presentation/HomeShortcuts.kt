@@ -5,6 +5,8 @@
  */
 package com.aitech.weartak_civ.presentation
 
+import android.icu.text.TimeZoneNames
+import android.icu.util.ULocale
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -535,10 +537,25 @@ internal fun homeShortcutIconResource(shortcut: HomeShortcut, hasUnreadMessages:
         }
     }
 
-private val HOME_SHORTCUT_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+private val HOME_SHORTCUT_TIME_FORMAT = DateTimeFormatter.ofPattern("HHmm", Locale.ROOT)
+private val HOME_SHORTCUT_ZONE_FORMAT = DateTimeFormatter.ofPattern("z", Locale.US)
 
-internal fun formatHomeShortcutTime(instant: Instant, zoneId: ZoneId): String =
-    HOME_SHORTCUT_TIME_FORMAT.withZone(zoneId).format(instant)
+internal fun formatHomeShortcutTime(instant: Instant, zoneId: ZoneId): String {
+    val suffix = if (zoneId.normalized() == ZoneOffset.UTC) {
+        "Z"
+    } else {
+        val canonicalZoneId = android.icu.util.TimeZone.getCanonicalID(zoneId.id) ?: zoneId.id
+        TimeZoneNames.getInstance(ULocale.US).getDisplayName(
+            canonicalZoneId, TimeZoneNames.NameType.SHORT_GENERIC, instant.toEpochMilli(),
+        ) ?: HOME_SHORTCUT_ZONE_FORMAT.withZone(zoneId).format(instant).let { name ->
+            if (name.startsWith("GMT+") || name.startsWith("GMT-") ||
+                name.startsWith("UTC+") || name.startsWith("UTC-") ||
+                name.startsWith("+") || name.startsWith("-")
+            ) instant.atZone(zoneId).offset.id.replace(":", "") else name
+        }
+    }
+    return HOME_SHORTCUT_TIME_FORMAT.withZone(zoneId).format(instant) + suffix
+}
 
 @Composable
 private fun rememberHomeShortcutInstant(enabled: Boolean): Instant {

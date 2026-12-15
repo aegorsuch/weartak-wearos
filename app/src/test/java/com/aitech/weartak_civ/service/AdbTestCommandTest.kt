@@ -83,6 +83,23 @@ class AdbTestCommandTest {
         assertNull(AdbTestCommandParser.parse(command("pli", "route" to "plugin")))
     }
 
+    @Test fun companionRouteAcceptsEveryGatewayWorkflowButStillRequiresExplicitSelection() {
+        val commands = listOf(
+            "pli" to emptyArray(),
+            "chat" to arrayOf("destination" to "UID", "title" to "Test", "message" to "TEST"),
+            "alert" to arrayOf("description" to "TEST"),
+            "cancel-alert" to arrayOf("uid" to "alert-id"),
+            "point-drop" to arrayOf("type" to "friendly", "title" to "TEST"),
+            "point-remove" to arrayOf("uid" to "point-id"),
+        )
+        for ((name, fields) in commands) {
+            assertEquals(name, CotRoute.COMPANION,
+                AdbTestCommandParser.parse(command(name, *fields, "route" to "companion"))?.route)
+            assertNull(name, AdbTestCommandParser.parse(command(name, *fields)))
+            assertNull(name, AdbTestCommandParser.parse(command(name, *fields, "route" to "all")))
+        }
+    }
+
     @Test fun rejectsUnknownMissingExtraAndOversizedInput() {
         assertNull(AdbTestCommandParser.parse(command("unknown")))
         assertNull(AdbTestCommandParser.parse(command("chat", "destination" to "UID")))

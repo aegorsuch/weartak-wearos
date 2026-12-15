@@ -104,10 +104,20 @@ class CompanionAppRepository(private val context: Context) {
     val gateway = com.aitech.weartak_civ.cot.CompanionGatewaySession()
     data class GatewayCot(
         val token: String, val xml: String, val laceGeneration: Long?, val reportingGeneration: Long?,
+        val testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     )
     val gatewayCotEvents = kotlinx.coroutines.channels.Channel<GatewayCot>(64)
 
-    fun offerGatewayCot(xml: String, laceGeneration: Long? = null, reportingGeneration: Long? = null): Boolean {
+    fun offerGatewayCot(
+        xml: String, laceGeneration: Long? = null, reportingGeneration: Long? = null,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
+    ): Boolean {
+        if (testDispatch != null &&
+            (testDispatch.route != com.aitech.weartak_civ.cot.CotRoute.COMPANION || !gateway.ready ||
+                !com.aitech.weartak_civ.service.AdbTestControls.isActive(context, testDispatch))) {
+            Log.w("WearTAK-AdbTest", "request=${testDispatch.requestId} rejected=gateway_unavailable_or_inactive")
+            return false
+        }
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.containsSensitiveXml(xml)) {
             Log.w(TAG, "Sensitive enrollment command excluded from gateway queue")
             return false
@@ -121,7 +131,7 @@ class CompanionAppRepository(private val context: Context) {
                 !kotlinx.coroutines.runBlocking { repo.selfPliReportingState.first().permits(reportingGeneration) }))
             return false
         return gatewayCotEvents.trySend(GatewayCot(token, xml, laceGeneration,
-            reportingGeneration.takeIf { isSelfPli })).isSuccess
+            reportingGeneration.takeIf { isSelfPli }, testDispatch)).isSuccess
     }
 
     data class Envelope<T>(

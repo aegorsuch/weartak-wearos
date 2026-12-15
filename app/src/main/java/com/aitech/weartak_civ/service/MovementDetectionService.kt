@@ -155,8 +155,6 @@ class MovementDetectionService : Service(), SensorEventListener {
                 screen && ids.isNotEmpty()
             }.distinctUntilChanged().collect { wanted ->
                 complicationProjection?.cancel()
-                passivityMonitor?.close()
-                passivityMonitor = null
                 complicationProjection = if (wanted) scope.launch {
                     repo.azimuthTrueDegSmoothed.collect { }
                 } else null
@@ -306,6 +304,8 @@ class MovementDetectionService : Service(), SensorEventListener {
         if (receiverRegistered) unregisterReceiver(screenReceiver)
         receiverRegistered = false
         complicationProjection?.cancel()
+        passivityMonitor?.close()
+        passivityMonitor = null
         if (rotationRegistered) setRotationDemand(false) else sensorManager.unregisterListener(this)
         repo.updateMagAzimuthTrue(null)
         scope.coroutineContext.cancel()

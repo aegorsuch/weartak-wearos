@@ -13,27 +13,41 @@ internal class PassivityDetector {
     private var stillSinceMs: Long? = null
     private var gravity: DoubleArray? = null
     private var motionSamples = 0
+    private var acceptedSamples = 0L
+    private var rejectedSamples = 0L
+    private var inputResets = 0L
+    private var motionResets = 0L
+    private var lastResetReason = "none"
+    private var lastRejection = "none"
 
     fun setTracking(enabled: Boolean, worn: Boolean?) {
         tracking = enabled && worn == true
         if (!tracking) {
             level = Level.NONE
             lastSampleMs = null
-            resetInput()
+            resetInput("tracking_disabled")
         }
     }
 
     fun sample(timestampMs: Long, nowMs: Long, x: Float, y: Float, z: Float) {
         if (!tracking) return
         val previous = lastSampleMs
-        if (!x.isFinite() || !y.isFinite() || !z.isFinite() ||
-            timestampMs < 0 || timestampMs > nowMs || nowMs - timestampMs > MAX_SAMPLE_GAP_MS ||
-            (previous != null && timestampMs <= previous)
-        ) {
-            resetInput()
+        val rejection = when {
+            !x.isFinite() || !y.isFinite() || !z.isFinite() -> "non_finite_sample"
+            timestampMs < 0 -> "negative_timestamp"
+            timestampMs > nowMs -> "future_timestamp"
+            nowMs - timestampMs > MAX_SAMPLE_GAP_MS -> "stale_sample"
+            previous != null && timestampMs <= previous -> "out_of_order_sample"
+            else -> null
+        }
+        if (rejection != null) {
+            rejectedSamples++
+            lastRejection = rejection
+            resetInput(rejection)
             return
         }
-        if (previous != null && timestampMs - previous > MAX_SAMPLE_GAP_MS) resetInput()
+        if (previous != null && timestampMs - previous > MAX_SAMPLE_GAP_MS) resetInput("sample_gap")
+        acceptedSamples++
         lastSampleMs = timestampMs
         val baseline = gravity
         if (baseline == null) {
@@ -51,6 +65,7 @@ internal class PassivityDetector {
         }
         motionSamples = if (sqrt(energy) >= MOTION_THRESHOLD_MPS2) motionSamples + 1 else 0
         if (motionSamples >= 3) {
+            motionResets++
             stillSinceMs = timestampMs
             level = Level.NONE
             motionSamples = 0
@@ -66,13 +81,24 @@ internal class PassivityDetector {
     }
 
     fun expire(nowMs: Long) {
-        if (!hasFreshSamples(nowMs)) resetInput()
+        if (!hasFreshSamples(nowMs)) resetInput("sample_timeout")
     }
 
     fun hasFreshSamples(nowMs: Long): Boolean =
         tracking && gravity != null && lastSampleMs?.let { nowMs - it in 0..MAX_SAMPLE_GAP_MS } == true
 
-    fun resetInput() {
+    fun diagnosticState(nowMs: Long): String {
+        val ageMs = lastSampleMs?.let { nowMs - it }
+        val stillMs = stillSinceMs?.let { since -> lastSampleMs?.let { it - since } }
+        return "tracking=$tracking accepted=$acceptedSamples rejected=$rejectedSamples " +
+            "input_resets=$inputResets motion_resets=$motionResets " +
+            "sample_age_ms=$ageMs still_ms=$stillMs last_reset=$lastResetReason " +
+            "last_rejection=$lastRejection"
+    }
+
+    fun resetInput(reason: String = "input_reset") {
+        inputResets++
+        lastResetReason = reason
         gravity = null
         stillSinceMs = null
         motionSamples = 0

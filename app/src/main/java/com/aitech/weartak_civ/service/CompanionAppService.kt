@@ -151,12 +151,15 @@ class CompanionAppService : Service() {
             bhRepo.disconnectPhoneRoute()
         }
     }
-    internal fun beginCompanionSubscription() {
-        // Samsung can reopen a GATT client without disconnecting the shared physical link.
+    private fun invalidateCompanionSubscription() {
         advanceCompanionGeneration()
         rxBuf.clear()
         capRepo.gateway.reset()
         helloSentForConnection = false
+    }
+    internal fun beginCompanionSubscription() {
+        // Samsung can reopen a GATT client without disconnecting the shared physical link.
+        invalidateCompanionSubscription()
         Log.i(TAG, "New companion subscription generation=${bloodhoundConnectionGeneration.get()}")
     }
     private val phoneManagementSettingsMutex = Mutex()
@@ -239,6 +242,7 @@ class CompanionAppService : Service() {
         val moppGeneration: Long? = null,
         val laceGeneration: Long? = null,
         val reportingGeneration: Long? = null,
+        val testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     )
     private val bloodhoundFrames = kotlinx.coroutines.channels.Channel<BloodhoundFrame>(64)
     private val locationDiagnosticFrames =
@@ -391,7 +395,8 @@ class CompanionAppService : Service() {
                 sendChunkedNotify(
                     frame.bytes, frame.chunkSize, expectedAddress = frame.address,
                     expectedGeneration = frame.generation, diagnostics = frame.diagnostic,
-                    laceGeneration = frame.laceGeneration, reportingGeneration = frame.reportingGeneration
+                    laceGeneration = frame.laceGeneration, reportingGeneration = frame.reportingGeneration,
+                    testDispatch = frame.testDispatch,
                 )
             }
         }
@@ -590,7 +595,9 @@ class CompanionAppService : Service() {
     @SuppressLint("MissingPermission")
     private fun sendBloodhoundControl(
         json: String, moppGeneration: Long?, laceGeneration: Long? = null, reportingGeneration: Long? = null,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     ): Boolean {
+        if (!gatewayTestActive(testDispatch)) return false
         if (!com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.isCurrent(moppGeneration)) return false
         if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) return false
         if (capRepo.gateway.session != null) {
@@ -604,7 +611,7 @@ class CompanionAppService : Service() {
         val maxPayload = maxNotifyPayloadBytes()
         return bloodhoundFrames.trySend(BloodhoundFrame(bytes, address, generation, maxPayload,
             moppGeneration = moppGeneration, laceGeneration = laceGeneration,
-            reportingGeneration = reportingGeneration)).isSuccess
+            reportingGeneration = reportingGeneration, testDispatch = testDispatch)).isSuccess
     }
 
     @SuppressLint("MissingPermission")
@@ -1014,7 +1021,8 @@ class CompanionAppService : Service() {
             }
         }
         serviceScope.launch {
-            for ((token, xml, laceGeneration, reportingGeneration) in capRepo.gatewayCotEvents) {
+            for ((token, xml, laceGeneration, reportingGeneration, testDispatch) in capRepo.gatewayCotEvents) {
+                if (!gatewayTestActive(testDispatch)) continue
                 if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) continue
                 if (reportingGeneration != null &&
                     !repo.selfPliReportingState.first().permits(reportingGeneration)) continue
@@ -1030,7 +1038,8 @@ class CompanionAppService : Service() {
                     continue
                 }
                 try {
-                    if (!sendBloodhoundControl(capRepo.gateway.envelope(xml), null, laceGeneration, reportingGeneration)) {
+                    if (!sendBloodhoundControl(capRepo.gateway.envelope(xml), null, laceGeneration,
+                            reportingGeneration, testDispatch)) {
                         Log.w(TAG, "Gateway notification queue full; CoT dropped")
                     }
                 } catch (error: RuntimeException) {
@@ -1992,7 +2001,9 @@ class CompanionAppService : Service() {
         diagnostics: Boolean = false,
         laceGeneration: Long? = null,
         reportingGeneration: Long? = null,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     ) {
+        if (!gatewayTestActive(testDispatch)) return
         if (capRepo.gateway.session != null) {
             val message = org.json.JSONObject(bytes.toString(Charsets.UTF_8))
             if (!gatewayAllowsControl(message, expectedGeneration ?: bloodhoundConnectionGeneration.get())) return
@@ -2019,6 +2030,8 @@ class CompanionAppService : Service() {
             Log.d(TAG, "Dropping diagnostics notification while operational traffic is active")
             return
         }
+        val streamGeneration = bloodhoundConnectionGeneration.get()
+        var offset = 0
         try {
             if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) {
                 selfStatus.invalidateSentSnapshot()
@@ -2032,8 +2045,8 @@ class CompanionAppService : Service() {
             val gatewayToken = if (type.startsWith("gateway_")) message.optString("session") else null
             if (capRepo.gateway.session != null &&
                 !gatewayAllowsControl(message, expectedGeneration ?: bloodhoundConnectionGeneration.get())) return
-            var offset = 0
             while (offset < bytes.size) {
+                if (!gatewayTestActive(testDispatch)) return
                 if (gatewayToken != null && gatewayToken != capRepo.gateway.session) return
                 if (expectedAddress != null &&
                     (device.address != expectedAddress || connectedDevice != device || !bloodhoundLinkReady() ||
@@ -2048,7 +2061,10 @@ class CompanionAppService : Service() {
                 tx.value = chunk
 
                 val ok = try {
-                    server.notifyCharacteristicChanged(device, tx, false)
+                    if (testDispatch == null) server.notifyCharacteristicChanged(device, tx, false)
+                    else AdbTestControls.whileActive(applicationContext, testDispatch) {
+                        server.notifyCharacteristicChanged(device, tx, false)
+                    } ?: false
                 } catch (t: Throwable) {
                     Log.w(TAG, "notifyCharacteristicChanged threw", t)
                     false
@@ -2067,10 +2083,35 @@ class CompanionAppService : Service() {
                 if (offset < bytes.size) delay(NOTIFY_CHUNK_DELAY_MS)
             }
         } finally {
-            notifyMutex.unlock()
+            try {
+                if (testDispatch != null && offset > 0 && offset < bytes.size) {
+                    // A delimiter could execute already-complete JSON after authorization was revoked.
+                    synchronized(companionUserLock) {
+                        if (gattServer === server && connectedDevice == device &&
+                            bloodhoundConnectionGeneration.get() == streamGeneration) {
+                            Log.w(TAG, "Incomplete Gateway test frame request=${testDispatch.requestId}; disconnecting peer")
+                            notificationsEnabled = false
+                            invalidateCompanionSubscription()
+                            try {
+                                server.cancelConnection(device)
+                            } catch (error: RuntimeException) {
+                                Log.e(TAG, "Could not disconnect peer after incomplete Gateway test frame", error)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                notifyMutex.unlock()
+            }
         }
 
         Log.d(TAG, "sendChunkedNotify: sent ${bytes.size} bytes in chunks (maxPayload=$maxPayload)")
+    }
+
+    private fun gatewayTestActive(test: com.aitech.weartak_civ.cot.CotTestDispatch?): Boolean {
+        if (test == null || AdbTestControls.isActive(applicationContext, test)) return true
+        Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+        return false
     }
     private val rxBuf = com.aitech.weartak_civ.cot.CompanionJsonFramer()
 

@@ -14,6 +14,13 @@ import java.io.ByteArrayInputStream
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AdbTestControlLauncherTest {
+    @Test fun launcherAcceptsCompanionButNotUnrestrictedOrImplicitRoutes() {
+        assertTrue(AdbTestControlLauncher.isSupportedRoute("companion"))
+        org.junit.Assert.assertFalse(AdbTestControlLauncher.isSupportedRoute("all"))
+        org.junit.Assert.assertFalse(AdbTestControlLauncher.isSupportedRoute("plugin"))
+        org.junit.Assert.assertFalse(AdbTestControlLauncher.isSupportedRoute(""))
+    }
+
     @Test fun mutationCommandsAreAvailable() {
         assertTrue(AdbTestControlLauncher.isSupportedCommand("chat"))
         assertTrue(AdbTestControlLauncher.isSupportedCommand("alert"))

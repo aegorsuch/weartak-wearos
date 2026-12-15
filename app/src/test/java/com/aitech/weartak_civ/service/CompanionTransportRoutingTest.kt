@@ -30,6 +30,107 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class CompanionTransportRoutingTest {
+    @Test fun gatewayNotificationsRecheckOptInAndExpiryAfterQueueingAndBetweenChunks() = kotlinx.coroutines.runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val service = Robolectric.buildService(CompanionAppService::class.java).get()
+        val gateway = com.aitech.weartak_civ.cot.CompanionGatewaySession()
+        gateway.negotiate(org.json.JSONObject("""{"version":1,"session":"test-session"}"""))
+        gateway.confirm("test-session")
+        val cap = mockk<CompanionAppRepository>()
+        every { cap.gateway } returns gateway
+        val repo = mockk<DataRepository>(relaxed = true)
+        every { repo.androidDeviceUid } returns "watch"
+        val server = mockk<BluetoothGattServer>()
+        val peer = mockk<BluetoothDevice>()
+        val tx = mockk<BluetoothGattCharacteristic>(relaxed = true)
+        var writes = 0
+        var revokeAfterWrite = false
+        var afterWrite: (() -> Unit)? = null
+        every { server.notifyCharacteristicChanged(peer, tx, false) } answers {
+            writes++
+            afterWrite?.invoke()
+            if (revokeAfterWrite) kotlinx.coroutines.runBlocking { AdbTestControls.setEnabled(app, false) }
+            true
+        }
+        every { server.cancelConnection(peer) } returns Unit
+        fun inject(name: String, value: Any) {
+            CompanionAppService::class.java.getDeclaredField(name).apply {
+                isAccessible = true
+                set(service, value)
+            }
+        }
+        inject("repo\$delegate", lazyOf(repo))
+        inject("capRepo\$delegate", lazyOf(cap))
+        inject("connectedDevice", peer)
+        inject("gattServer", server)
+        inject("txCharacteristic", tx)
+        inject("notificationsEnabled", true)
+        val generation = CompanionAppService::class.java.getDeclaredField("bloodhoundConnectionGeneration")
+            .apply { isAccessible = true }.get(service) as java.util.concurrent.atomic.AtomicLong
+        val initialGeneration = generation.get()
+        val bytes = ("""{"msgType":"gateway_cot","session":"test-session","cot":"<event uid='point' type='b-m-p-s-p-i'/>"}""" + "\n")
+            .toByteArray()
+        suspend fun notify(test: com.aitech.weartak_civ.cot.CotTestDispatch?, chunkSize: Int = 4096) {
+            kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Unit> { continuation ->
+                CompanionAppService::class.java.declaredMethods.single { it.name == "sendChunkedNotify" }
+                    .apply { isAccessible = true }
+                    .invoke(service, bytes, chunkSize, null, null, false, null, null, test, continuation)
+            }
+        }
+        try {
+            AdbTestControls.setEnabled(app, true)
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch("gateway-test",
+                com.aitech.weartak_civ.cot.CotRoute.COMPANION,
+                requireNotNull(AdbTestControls.consumeRequest(app)),
+                android.os.SystemClock.elapsedRealtime() + 8_000)
+            notify(test)
+            assertEquals(1, writes)
+            AdbTestControls.setEnabled(app, false)
+            notify(test)
+            AdbTestControls.setEnabled(app, true)
+            notify(test)
+            val current = test.copy(generation = requireNotNull(AdbTestControls.consumeRequest(app)))
+            notify(current.copy(deadlineElapsedMillis = android.os.SystemClock.elapsedRealtime()))
+            assertEquals("Revoked and expired queued frames must not write", 1, writes)
+            revokeAfterWrite = true
+            notify(current)
+            assertEquals(2, writes)
+            verify(exactly = 0) { server.cancelConnection(peer) }
+            assertTrue("A completed frame must not interrupt normal Gateway traffic", gateway.ready)
+            AdbTestControls.setEnabled(app, true)
+            val renewed = current.copy(generation = requireNotNull(AdbTestControls.consumeRequest(app)),
+                deadlineElapsedMillis = android.os.SystemClock.elapsedRealtime() + 8_000)
+            afterWrite = { generation.incrementAndGet() }
+            notify(renewed, chunkSize = 20)
+            assertEquals(3, writes)
+            verify(exactly = 0) { server.cancelConnection(peer) }
+            assertTrue("An old partial frame must not disconnect a newer BLE stream", gateway.ready)
+            afterWrite = null
+            AdbTestControls.setEnabled(app, true)
+            val latest = renewed.copy(generation = requireNotNull(AdbTestControls.consumeRequest(app)),
+                deadlineElapsedMillis = android.os.SystemClock.elapsedRealtime() + 8_000)
+            notify(latest, chunkSize = 20)
+            assertEquals("Revocation must stop remaining queued chunks", 4, writes)
+            verify(exactly = 1) { server.cancelConnection(peer) }
+            verify(exactly = 1) { repo.setCompanionAppDisconnected() }
+            assertFalse(gateway.ready)
+            assertNull(gateway.session)
+            assertTrue("Partial frames must fence the old BLE stream", generation.get() > initialGeneration)
+            notify(null)
+            assertEquals("Old normal traffic must not append to a truncated test frame", 4, writes)
+            gateway.negotiate(org.json.JSONObject("""{"version":1,"session":"test-session"}"""))
+            gateway.confirm("test-session")
+            inject("notificationsEnabled", true)
+            AdbTestControls.setEnabled(app, true)
+            val finalNewline = latest.copy(generation = requireNotNull(AdbTestControls.consumeRequest(app)),
+                deadlineElapsedMillis = android.os.SystemClock.elapsedRealtime() + 8_000)
+            notify(finalNewline, chunkSize = bytes.size - 1)
+            assertEquals("A revoked trailing newline must not be sent", 5, writes)
+            verify(exactly = 2) { server.cancelConnection(peer) }
+            assertFalse("Complete JSON without its delimiter still requires disconnect", gateway.ready)
+        } finally { AdbTestControls.setEnabled(app, false) }
+    }
+
     @Test fun selfPliClassificationDoesNotSuppressMarkersOrOtherUsers() {
         val parser = org.json.JSONObject()
         assertTrue(isCompanionSelfPli(parser.put("msgType", "pli"), "watch"))
