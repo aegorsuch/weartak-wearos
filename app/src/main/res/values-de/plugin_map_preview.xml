@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">Vorschau wird geladen</string>
+    <string name="plugin_map_preview_unavailable">Vorschau nicht verfügbar</string>
+    <string name="plugin_map_preview_tap">Nur Vorschau - Karte antippen</string>
+    <string name="plugin_map_preview_destination">Vorschau des Ziels %1$s; kein Befehl gesendet</string>
+    <string name="plugin_map_preview_disabled">%1$s nicht verfügbar</string>
+</resources>

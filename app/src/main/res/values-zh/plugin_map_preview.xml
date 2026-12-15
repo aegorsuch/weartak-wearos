@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">正在加载预览</string>
+    <string name="plugin_map_preview_unavailable">预览不可用</string>
+    <string name="plugin_map_preview_tap">仅预览 - 点击地图</string>
+    <string name="plugin_map_preview_destination">预览 %1$s 目的地；未发送命令</string>
+    <string name="plugin_map_preview_disabled">%1$s 不可用</string>
+</resources>
