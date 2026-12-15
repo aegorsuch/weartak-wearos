@@ -199,6 +199,7 @@ android_host_regression:
       --tests '*OffBodyTakPolicyTest' --tests '*OffBodyTakSchedulerTest'
       --tests '*TAKConnectServiceLifecycleTest' --tests '*StayConnectedOffWristSettingTest'
       --tests '*PassivityDetectorTest' --tests '*PassivityMonitorTest' --tests '*CompanionTransportStartupTest'
+      --tests '*HeadingSensorDemandTest'
       --tests '*TakConnectionStatusTest' --tests '*MulticastServiceLifecycleTest'
       --tests '*ServerPackageFlowTest' --tests '*HostServerPackageControlTest'
       --tests '*HostPkcs12ImportControlTest' --tests '*ReviewedCertificateApplyTest'
