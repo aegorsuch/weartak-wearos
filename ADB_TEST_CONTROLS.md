@@ -58,6 +58,12 @@ Use the same commands above with `route=companion`; receiving-watch
 rejects the request rather than retaining it for reconnect. The normal test
 authorization and expiry checks also apply to queued Gateway frames and GATT writes.
 TAK/multicast test routes remain blocked during Gateway handoff.
+Watch `WearTAK-CompanionAppService` rejection logs distinguish
+`phase=gateway_hello_transport` (fixed reasons: `no_peer`, `gatt_unavailable`,
+`cccd_disabled`, `app_not_ready`, `peer_not_bonded`, or `transport_not_ready`)
+from `phase=gateway_hello_protocol reason=protocol_validation_failed`.
+These diagnostics include byte count and exception class, never message content,
+session identifiers, parser exception messages, or stack traces.
 TAK uses configured server connections, not direct peer unicast. A route
 selects the test message's normal dispatch path; it does not suppress
 independent background traffic. Existing connection, license, companion handoff,

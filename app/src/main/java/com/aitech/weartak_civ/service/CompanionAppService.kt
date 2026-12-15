@@ -2251,9 +2251,13 @@ class CompanionAppService : Service() {
     @SuppressLint("MissingPermission")
     private fun handleCompanionLine(json: String) {
         Log.d(TAG, "RX from companion bytes=${json.toByteArray().size}")
+        var receivePhase = "envelope"
+        var receiveReason = "invalid_envelope"
 
         try {
             val base = gson.fromJson(json, CompanionAppRepository.EnvelopeBase::class.java)
+            receivePhase = "command"
+            receiveReason = "command_failed"
             if (base.type == "self_status_capability") {
                 synchronized(companionUserLock) {
                     require(bloodhoundLinkReady()) { "Self status capability requires bonded ready transport" }
@@ -2263,7 +2267,21 @@ class CompanionAppService : Service() {
                 return
             }
             if (base.type == "gateway_hello") {
-                require(bloodhoundLinkReady()) { "Gateway requires bonded ready transport" }
+                receivePhase = "gateway_hello_transport"
+                receiveReason = "transport_not_ready"
+                require(bloodhoundLinkReady()) {
+                    receiveReason = when {
+                        connectedDevice == null -> "no_peer"
+                        gattServer == null || txCharacteristic == null -> "gatt_unavailable"
+                        !notificationsEnabled -> "cccd_disabled"
+                        !capRepo.companionAppReady.value -> "app_not_ready"
+                        connectedDevice?.bondState != BluetoothDevice.BOND_BONDED -> "peer_not_bonded"
+                        else -> "transport_not_ready"
+                    }
+                    "Gateway requires bonded ready transport"
+                }
+                receivePhase = "gateway_hello_protocol"
+                receiveReason = "protocol_validation_failed"
                 val ack = capRepo.gateway.negotiate(org.json.JSONObject(json))
                 serviceScope.launch {
                     bloodhoundSyncMutex.withLock { refreshBloodhoundConnection() }
@@ -2686,7 +2704,8 @@ class CompanionAppService : Service() {
 
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
-            Log.w(TAG, "Failed to parse RX JSON bytes=${json.toByteArray().size}")
+            Log.w(TAG, "Failed to parse RX JSON bytes=${json.toByteArray().size} " +
+                "phase=$receivePhase reason=$receiveReason exception=${t.javaClass.simpleName}")
             gatewayError(capRepo.gateway.session, "Gateway receive error")
         }
     }
