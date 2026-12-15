@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,6 +72,10 @@ import androidx.wear.compose.material.MaterialTheme.colors
 import androidx.wear.compose.material.Text
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.WearTakApplication
+import com.aitech.weartak_civ.integration.plugin.NativeMapOverlay
+import com.aitech.weartak_civ.integration.plugin.NativeMapOverlayLoad
+import com.aitech.weartak_civ.integration.plugin.nativeMapOverlaySessionMutex
+import kotlinx.coroutines.sync.withLock
 import com.aitech.weartak_civ.cot.CotAffiliation
 import com.aitech.weartak_civ.cot.CotMessageParser
 import com.aitech.weartak_civ.ipc.AtosMapMarkerResult
@@ -263,6 +268,7 @@ open class MapActivity : ComponentActivity() {
         const val EXTRA_FOCUS_LON = "bloodhound_focus_lon"
         const val EXTRA_FOCUS_ROUTE_SERVER = "bloodhound_focus_route_server"
         const val EXTRA_FOCUS_ROUTE_UID = "bloodhound_focus_route_uid"
+        const val EXTRA_PLUGIN_MAP_PREVIEW = "plugin_map_preview"
         val TAG = "WearTAK-" + MapActivity::class.java.simpleName
         lateinit var mapActivity: MapActivity
         val orange = Color(0xFFFF7700)
@@ -275,6 +281,7 @@ open class MapActivity : ComponentActivity() {
     }
 
     private val requestedFocus = mutableStateOf<BloodhoundMapFocus?>(null)
+    private val previewPlugin = mutableStateOf<String?>(null)
 
     private fun readFocus(intent: Intent): BloodhoundMapFocus? {
         val server = intent.getStringExtra(EXTRA_FOCUS_ROUTE_SERVER)
@@ -292,6 +299,7 @@ open class MapActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         requestedFocus.value = readFocus(intent)
+        previewPlugin.value = intent.getStringExtra(EXTRA_PLUGIN_MAP_PREVIEW)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -317,6 +325,7 @@ open class MapActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedFocus.value = readFocus(intent)
+        previewPlugin.value = intent.getStringExtra(EXTRA_PLUGIN_MAP_PREVIEW)
         mapActivity = this
         Log.i(TAG, "MapActivity onCreate called")
         observePassiveSaDemand(lifecycle, (application as WearTakApplication).repo.passiveSaDemand)
@@ -328,7 +337,40 @@ open class MapActivity : ComponentActivity() {
                 val mapVm: MapViewModel = viewModel ()
 
                 val selectingChatContact = intent.getBooleanExtra(ChatContactContract.EXTRA_SELECT_CHAT_CONTACT, false)
-                MapCivApp({ if (selectingChatContact) finish() else finishAndRemoveTask() }, context, mapVm, selectingChatContact, requestedFocus.value) { contact ->
+                val pluginId = previewPlugin.value.takeUnless { selectingChatContact }
+                val coordinator = (application as WearTakApplication).pluginManager.settingsCoordinator
+                val connections by coordinator.pluginConnections.collectAsStateWithLifecycle()
+                val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+                val connection = pluginId?.let { connections[it] }
+                val resumed = lifecycleState == Lifecycle.State.RESUMED
+                val preview by produceState<NativeMapOverlayLoad>(
+                    NativeMapOverlayLoad.Loading, pluginId, connection, resumed,
+                ) {
+                    value = NativeMapOverlayLoad.Loading
+                    // Finish revoking the previous visit before asking the plugin for another binder.
+                    nativeMapOverlaySessionMutex.withLock {
+                        var acquired: NativeMapOverlay? = null
+                        try {
+                            if (pluginId != null && connection != null && resumed) {
+                                withContext(Dispatchers.IO) { acquired = coordinator.getNativeMapOverlay(pluginId) }
+                            }
+                            value = acquired?.let { NativeMapOverlayLoad.Ready(it) } ?: NativeMapOverlayLoad.Unavailable
+                            kotlinx.coroutines.awaitCancellation()
+                        } finally {
+                            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { acquired?.close() }
+                        }
+                    }
+                }
+                val visiblePreview = when {
+                    !resumed || connection == null -> NativeMapOverlayLoad.Unavailable
+                    (preview as? NativeMapOverlayLoad.Ready)?.overlay?.let {
+                        it.pluginId != pluginId || it.connection !== connection || it.isClosed
+                    } == true -> NativeMapOverlayLoad.Loading
+                    else -> preview
+                }
+                MapCivApp({ if (selectingChatContact) finish() else finishAndRemoveTask() }, context, mapVm,
+                    selectingChatContact, requestedFocus.value,
+                    pluginId?.let { it to visiblePreview }) { contact ->
                     setResult(Activity.RESULT_OK, ChatContactContract.result(contact))
                     finish()
                 }
@@ -339,12 +381,13 @@ open class MapActivity : ComponentActivity() {
 
 @SuppressLint("StateFlowValueCalledInComposition")
 @Composable
-fun MapCivApp(
+internal fun MapCivApp(
     exitActivity: () -> Unit,
     context: Context,
     mapVm: MapViewModel,
     selectingChatContact: Boolean = false,
     mapFocus: BloodhoundMapFocus? = null,
+    mapPreview: Pair<String, NativeMapOverlayLoad>? = null,
     onChatContactSelected: (DirectChatContact) -> Unit = {}
 ) {
     val app = context.applicationContext as WearTakApplication
@@ -372,7 +415,8 @@ fun MapCivApp(
         }
     ) { onUserClick ->
         MapApp(exitActivity, mapVm, selectingChatContact, activeFocus, onUserClick,
-            onFocusApplied = { applied -> if (activeFocus == applied) activeFocus = null })
+            onFocusApplied = { applied -> if (activeFocus == applied) activeFocus = null },
+            mapPreview = mapPreview)
     }
 }
 
@@ -1893,12 +1937,15 @@ fun LayerChannelsPopup(
 // MAIN MAP SCREEN
 // Connects repository data, map layers, popups, and controls
 @Composable
-fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
+internal fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
            selectingChatContact: Boolean = false, mapFocus: BloodhoundMapFocus? = null,
            onUserClick: (String) -> Unit,
-           onFocusApplied: (BloodhoundMapFocus) -> Unit = {}) {
+           onFocusApplied: (BloodhoundMapFocus) -> Unit = {},
+           mapPreview: Pair<String, NativeMapOverlayLoad>? = null) {
     // Access the application repository used by the map
     val context = LocalContext.current
+    var previewSelecting by remember(mapPreview) { mutableStateOf(false) }
+    var previewPosition by remember(mapPreview) { mutableStateOf<Position?>(null) }
 
     val takChannels by mapVm.takChannels.collectAsStateWithLifecycle()
     val networkSettingsLocked by mapVm.networkSettingsLocked.collectAsStateWithLifecycle()
@@ -2893,7 +2940,44 @@ fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
             // Keeps zoom within the supported range
             zoomRange = 0f..mapSource.maxCameraZoom.toFloat(),
 
-            onMapClick = { _, offset ->
+            onMapClick = { position, offset ->
+                if (previewSelecting) {
+                    previewSelecting = false
+                    val overlay = (mapPreview?.second as? NativeMapOverlayLoad.Ready)?.overlay
+                    scope.launch {
+                        val coordinator = (context.applicationContext as WearTakApplication)
+                            .pluginManager.settingsCoordinator
+                        val delivered = withContext(Dispatchers.IO) {
+                            try {
+                                check(overlay != null && !overlay.isClosed &&
+                                    coordinator.connectionToken(overlay.pluginId) === overlay.connection) {
+                                    "Plugin overlay connection closed"
+                                }
+                                overlay.overlay.pointSelected(position.latitude, position.longitude)
+                                true
+                            } catch (e: android.os.RemoteException) {
+                                Log.w(TAG, "Plugin map point delivery failed", e)
+                                false
+                            } catch (e: SecurityException) {
+                                Log.w(TAG, "Plugin map point delivery denied", e)
+                                false
+                            } catch (e: IllegalStateException) {
+                                Log.w(TAG, "Plugin map overlay is no longer active", e)
+                                false
+                            } catch (e: IllegalArgumentException) {
+                                Log.w(TAG, "Plugin map point rejected", e)
+                                false
+                            }
+                        }
+                        if ((mapPreview?.second as? NativeMapOverlayLoad.Ready)?.overlay === overlay &&
+                            overlay?.isClosed == false) {
+                            previewPosition = if (delivered) position else null
+                            if (!delivered) Toast.makeText(context, R.string.plugin_map_preview_unavailable,
+                                Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    ClickResult.Consume
+                } else {
                 val mapProjection = cameraState.projection
                 val shapeHit = mapProjection?.let { map ->
                     visibleReceived.asReversed().firstOrNull { marker ->
@@ -2934,6 +3018,7 @@ fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
                         hit.pointIndex?.let { selectRoutePoint(hit.serverId, hit.routeUid, it) }
                         ClickResult.Consume
                     }
+                }
                 }
             },
 
@@ -3187,8 +3272,18 @@ fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
             )
         }
 
+        previewPosition?.let { point ->
+            cameraState.projection?.screenLocationFromPosition(point)?.let { screen ->
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val center = Offset(screen.x.toPx(), screen.y.toPx())
+                    drawCircle(Color.Black, radius = 8.dp.toPx(), center = center)
+                    drawCircle(Color.White, radius = 5.dp.toPx(), center = center)
+                }
+            }
+        }
+
         // Displays the controls around the map
-        MapControlsOverlay(
+        if (mapPreview == null) MapControlsOverlay(
             cameraState = cameraState,
 
             // Enables snap-to-self when a location is available
@@ -3235,6 +3330,18 @@ fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
                 exitActivity()
             }
         )
+        else {
+            MapBackButton(true, exitActivity, Modifier.align(Alignment.CenterEnd))
+            NativePluginMapOverlay(
+                overlay = (mapPreview.second as? NativeMapOverlayLoad.Ready)?.overlay,
+                loading = mapPreview.second == NativeMapOverlayLoad.Loading,
+                selecting = previewSelecting,
+                onSelectDestination = {
+                    previewSelecting = true
+                    previewPosition = null
+                },
+            )
+        }
 
         // Displays Overlay Manager
         if (showOverlayManager) {

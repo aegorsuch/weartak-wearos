@@ -3,6 +3,8 @@ package com.aitech.weartak_civ.integration.plugin
 import android.os.Bundle
 import android.os.RemoteException
 import android.util.Log
+import android.content.pm.PackageManager
+import com.weartak.plugin.sdk.mapoverlay.v1.IPluginMapOverlay
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.cot.TakServerCotEnvelope
 import com.aitech.weartak_civ.data.DataRepository
@@ -43,6 +45,8 @@ class PluginSettingsCoordinator(
     private val crmSettingsState = MutableStateFlow<CrmPluginSettings?>(null)
     internal val crmSettings = crmSettingsState.asStateFlow()
     private val pluginRefs = ConcurrentHashMap<String, IWearTakPlugin>()
+    private val pluginConnectionsState = MutableStateFlow<Map<String, IWearTakPlugin>>(emptyMap())
+    internal val pluginConnections = pluginConnectionsState.asStateFlow()
     private val transportHosts = ConcurrentHashMap<String, PluginTransportHostV1Impl>()
     private val syncMutex = Mutex()
     private var hostWatcherStarted = false
@@ -100,12 +104,14 @@ class PluginSettingsCoordinator(
     fun registerPlugin(pluginId: String, plugin: IWearTakPlugin) = synchronized(pluginRefs) {
         if (pluginId == TrustedCommunityPlugin.PACKAGE) ++dittoForwardingRevision
         pluginRefs[pluginId] = plugin
+        pluginConnectionsState.update { it + (pluginId to plugin) }
         updateOutboundCotAvailability()
     }
 
     fun unregisterPlugin(pluginId: String) = synchronized(pluginRefs) {
         if (pluginId == TrustedCommunityPlugin.PACKAGE) ++dittoForwardingRevision
         pluginRefs.remove(pluginId)
+        pluginConnectionsState.update { it - pluginId }
         transportHosts.remove(pluginId)
         cache.remove(pluginId)
         if (pluginId == CRM_PLUGIN_PACKAGE) crmSettingsState.value = null
@@ -128,6 +134,48 @@ class PluginSettingsCoordinator(
     }
 
     internal fun connectionToken(pluginId: String): IWearTakPlugin? = pluginRefs[pluginId]
+
+    internal fun getNativeMapOverlay(pluginId: String): NativeMapOverlay? {
+        val plugin = pluginRefs[pluginId] ?: return null
+        var acquired: NativeMapOverlay? = null
+        return try {
+            if (!advertisesNativeMapOverlay(getHostedMainUi(pluginId))) return null
+            val uid = app.packageManager.getApplicationInfo(pluginId, 0).uid
+            val binder = requireNotNull(plugin.mainUiState).getBinder(NATIVE_MAP_OVERLAY_KEY)
+                ?: throw IllegalArgumentException("Plugin did not provide an overlay binder")
+            val overlay = IPluginMapOverlay.Stub.asInterface(binder)
+            acquired = NativeMapOverlay(pluginId, uid, plugin, overlay, emptyList())
+            val controls = parseNativeMapControls(requireNotNull(overlay.layout))
+            if (pluginRefs[pluginId] !== plugin) {
+                acquired.close()
+                null
+            } else acquired.copy(controls = controls)
+        } catch (e: RemoteException) {
+            Log.w(TAG, "Native map overlay query failed for $pluginId", e)
+            acquired?.close()
+            null
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "Native map overlay contract rejected for $pluginId", e)
+            acquired?.close()
+            null
+        } catch (e: PackageManager.NameNotFoundException) {
+            Log.w(TAG, "Native map overlay package unavailable for $pluginId", e)
+            acquired?.close()
+            null
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Native map overlay access denied for $pluginId", e)
+            acquired?.close()
+            null
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Native map overlay is no longer active for $pluginId", e)
+            acquired?.close()
+            null
+        } catch (e: android.os.BadParcelableException) {
+            Log.w(TAG, "Native map overlay returned malformed data for $pluginId", e)
+            acquired?.close()
+            null
+        }
+    }
 
     internal fun supportsHostedMainUi(pluginId: String): Boolean {
         val plugin = pluginRefs[pluginId] ?: return false
