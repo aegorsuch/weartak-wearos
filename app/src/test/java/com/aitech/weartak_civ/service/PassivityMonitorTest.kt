@@ -27,6 +27,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPowerManager
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowSensorManager
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -113,6 +114,35 @@ class PassivityMonitorTest {
             monitor.close()
             test.runCurrent()
         }
+    }
+
+    @Test fun statusDiagnosticsAreRateLimitedAndExplainRejectedSamplesWithoutRawValues() = runTest {
+        ShadowLog.clear()
+        val f = Fixture(this)
+        try {
+            f.arm()
+            repeat(100) {
+                advanceTimeBy(100)
+                f.sample(123.456f)
+                val future = ShadowSensorManager.createSensorEvent(3, Sensor.TYPE_ACCELEROMETER).apply {
+                    timestamp = (testScheduler.currentTime + 1) * 1_000_000L
+                    values[0] = 123.456f
+                    values[2] = 9.81f
+                }
+                f.listener.captured.onSensorChanged(future)
+                runCurrent()
+            }
+            fun diagnostics() = ShadowLog.getLogsForTag("WearTAK-Passivity")
+                .filter { it.msg.startsWith("Passivity state=") }
+            assertEquals(1, diagnostics().size)
+            advanceTimeBy(20_000)
+            runCurrent()
+            assertEquals(2, diagnostics().size)
+            val latest = diagnostics().last().msg
+            assertTrue(latest.contains("rejected=100"))
+            assertTrue(latest.contains("last_rejection=future_timestamp"))
+            assertFalse(diagnostics().any { it.msg.contains("123.456") || it.msg.contains("9.81") })
+        } finally { f.close() }
     }
 
     @Test fun offByDefaultAndOffWristUnknownOrDisabledParentsNeverRegister() = runTest {

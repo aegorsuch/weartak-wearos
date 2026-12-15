@@ -53,6 +53,8 @@ internal class PassivityMonitor(
     private var emergencyQueued = false
     private var appliedLevel = PassivityDetector.Level.NONE
     private var waitingForDispatcher = false
+    private var preRegistrationSamples = 0L
+    private var lastStatusLogAt: Long? = null
 
     private fun wanted() = !closed && gates.enabled && gates.physio && gates.alerts &&
         repo.latestDeviceWornObservation.value == true
@@ -65,7 +67,10 @@ internal class PassivityMonitor(
                 return
             }
             val timestamp = event.timestamp / 1_000_000L
-            if (timestamp < registrationMs) return
+            if (timestamp < registrationMs) {
+                preRegistrationSamples++
+                return
+            }
             val before = detector.level
             if (event.values.size < 3) {
                 detector.resetInput()
@@ -163,6 +168,15 @@ internal class PassivityMonitor(
             else -> PassivityStatus.MONITORING
         }
         repo.setPassivityStatus(status)
+        val nowMs = now()
+        val previousLog = lastStatusLogAt
+        if (previousLog == null ||
+            (gates.enabled && nowMs - previousLog >= 30_000L)
+        ) {
+            Log.i(TAG, "Passivity state=$status pre_registration=$preRegistrationSamples " +
+                detector.diagnosticState(nowMs))
+            lastStatusLogAt = nowMs
+        }
     }
 
     private fun reconcile() {
