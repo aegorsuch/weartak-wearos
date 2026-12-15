@@ -32,12 +32,14 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34], qualifiers = "w300dp-h300dp-round-340dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeShortcutGridTest {
-    @get:Rule val compose = createComposeRule()
+    val compose = createComposeRule()
+    @get:Rule val composeRules = org.junit.rules.RuleChain.outerRule(registerComposeTestActivity()).around(compose)
 
     @Before
     fun clear() {
@@ -235,15 +237,112 @@ class HomeShortcutGridTest {
     fun timeFormatterUsesRequestedTimeZone() {
         val instant = Instant.parse("2026-01-02T03:04:00Z")
 
-        assertEquals("19:04", formatHomeShortcutTime(instant, ZoneId.of("America/Los_Angeles")))
-        assertEquals("03:04", formatHomeShortcutTime(instant, ZoneOffset.UTC))
+        assertEquals("1904PT", formatHomeShortcutTime(instant, ZoneId.of("America/Los_Angeles")))
+        assertEquals("0304Z", formatHomeShortcutTime(instant, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun zuluTimeHasFourDigitsAndZSuffixIncludingMidnight() {
+        assertEquals("1700Z", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T17:00:00Z"), ZoneOffset.UTC,
+        ))
+        assertEquals("0000Z", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T00:00:00Z"), ZoneId.of("Etc/UTC"),
+        ))
+    }
+
+    @Test
+    fun centralLocalTimeUsesCtInBothStandardAndDaylightTime() {
+        val chicago = ZoneId.of("America/Chicago")
+        assertEquals("1700CT", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T23:00:00Z"), chicago,
+        ))
+        assertEquals("1700CT", formatHomeShortcutTime(
+            Instant.parse("2026-07-02T22:00:00Z"), chicago,
+        ))
+        assertEquals("1700CT", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T23:00:00Z"), ZoneId.of("US/Central"),
+        ))
+    }
+
+    @Test
+    fun localZoneWithoutGenericShortNameRetainsItsRealZoneSuffix() {
+        assertEquals("0304GMT", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T03:04:00Z"), ZoneId.of("Europe/London"),
+        ))
+        assertEquals("0404BST", formatHomeShortcutTime(
+            Instant.parse("2026-07-02T03:04:00Z"), ZoneId.of("Europe/London"),
+        ))
+    }
+
+    @Test
+    fun easternLocalTimeUsesEtInBothStandardAndDaylightTime() {
+        val eastern = ZoneId.of("America/New_York")
+        assertEquals("1700ET", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T22:00:00Z"), eastern,
+        ))
+        assertEquals("1700ET", formatHomeShortcutTime(
+            Instant.parse("2026-07-02T21:00:00Z"), eastern,
+        ))
+    }
+
+    @Test
+    fun pacificAndMountainLocalTimesUseGenericShortNamesAcrossDaylightSaving() {
+        val pacific = ZoneId.of("America/Los_Angeles")
+        assertEquals("1700PT", formatHomeShortcutTime(
+            Instant.parse("2026-01-03T01:00:00Z"), pacific,
+        ))
+        assertEquals("1700PT", formatHomeShortcutTime(
+            Instant.parse("2026-07-03T00:00:00Z"), pacific,
+        ))
+        val mountain = ZoneId.of("America/Denver")
+        assertEquals("1700MT", formatHomeShortcutTime(
+            Instant.parse("2026-01-03T00:00:00Z"), mountain,
+        ))
+        assertEquals("1700MT", formatHomeShortcutTime(
+            Instant.parse("2026-07-02T23:00:00Z"), mountain,
+        ))
+        assertEquals("1700MT", formatHomeShortcutTime(
+            Instant.parse("2026-07-03T00:00:00Z"), ZoneId.of("America/Phoenix"),
+        ))
+    }
+
+    @Test
+    fun internationalAndFractionalOffsetLocalZonesRemainTimezoneAccurate() {
+        assertEquals("1700JST", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T08:00:00Z"), ZoneId.of("Asia/Tokyo"),
+        ))
+        assertEquals("1700IST", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T11:30:00Z"), ZoneId.of("Asia/Kolkata"),
+        ))
+        assertEquals("1700+0545", formatHomeShortcutTime(
+            Instant.parse("2026-01-02T11:15:00Z"), ZoneOffset.of("+05:45"),
+        ))
     }
 
     private fun assertClockTime(testTag: String) {
         val text = compose.onNodeWithTag(testTag, useUnmergedTree = true)
             .fetchSemanticsNode().config[SemanticsProperties.Text]
             .joinToString("") { it.text }
-        assertTrue(text.matches(Regex("\\d{2}:\\d{2}")))
+        assertTrue(text.matches(Regex("[0-9]{4}\\S+")))
+    }
+
+    @Test
+    fun everyAvailableLocalTimezoneHasCompactTimeAndANonemptySuffix() {
+        val instants = listOf(
+            Instant.parse("2026-01-02T17:00:00Z"),
+            Instant.parse("2026-07-02T17:00:00Z"),
+        )
+        for (id in ZoneId.getAvailableZoneIds()) {
+            val zone = ZoneId.of(id)
+            for (instant in instants) {
+                val local = instant.atZone(zone)
+                val expectedTime = String.format(Locale.ROOT, "%02d%02d", local.hour, local.minute)
+                val formatted = formatHomeShortcutTime(instant, zone)
+                assertTrue("$id at $instant: $formatted", formatted.startsWith(expectedTime))
+                assertTrue("$id at $instant: $formatted", formatted.matches(Regex("[0-9]{4}\\S+")))
+            }
+        }
     }
 
     @Test
