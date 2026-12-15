@@ -99,6 +99,14 @@ do not spoof CI context or copy a Linux hash. A Linux runtime must
 already contain a complete Linux Android/JDK/Git toolchain and authorized
 dependencies; merely having Docker or Windows SDK files is insufficient.
 
+For WEARTAK-438, the separate manual Linux MR qualification and protected-main
+Windows `--candidate-438-hash` job target SDK commit
+`9d4f53a25306af88d5a91193e8aa1d3533b43bd9` and its pinned tree. Both produce
+review-only candidates, not approved runtime hashes. The Windows job requires
+the reviewed bootstrap to reach protected Core main first. Review both reports,
+including Core and overlay provenance, before separately approving any pin
+update; normal builds must continue to enforce the existing platform hashes.
+
 `--sdk-aar` can reuse a matching platform-pinned AAR. Notices must still exist in
 the source-pinned `.gradle\sdk\<commit>-<overlay>` directory; a bare AAR copy is
 not enough. Neither the host SDK nor private dependencies are removed.

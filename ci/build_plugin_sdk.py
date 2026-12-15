@@ -22,6 +22,8 @@ TAK_GOV_SDK_REPOSITORY = (
 )
 WEARTAK_373_SDK_COMMIT = "e9db0e6d88f2bcb23af90fa74e4b01fcc49c4dbd"
 WEARTAK_373_SDK_TREE = "fdc25c49c98a84e97b91a4fef1992386bf6223b9"
+WEARTAK_438_SDK_COMMIT = "9d4f53a25306af88d5a91193e8aa1d3533b43bd9"
+WEARTAK_438_SDK_TREE = "6c68cd240213980af9d2a9caf2352440c11b3114"
 GIT_ENVIRONMENT_KEYS = (
     "PATH", "LANG", "LC_ALL", "TMPDIR", "TMP", "TEMP", "SystemRoot",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH",
@@ -235,6 +237,13 @@ def verify_checkout_clean(checkout):
         raise RuntimeError("Plugin SDK checkout contains tracked changes")
 
 
+def verify_candidate_core_checkout(root, expected_commit):
+    if not expected_commit or run("git", "rev-parse", "HEAD", cwd=root) != expected_commit:
+        raise RuntimeError("Candidate Core checkout does not match CI commit")
+    if run("git", "status", "--porcelain", "--untracked-files=normal", cwd=root):
+        raise RuntimeError("Candidate Core checkout is not clean")
+
+
 def restore_git_blob_bytes(checkout, tracked):
     requests = "".join(f"HEAD:{name}\n" for name in sorted(tracked)).encode("utf-8")
     response = subprocess.run(
@@ -288,10 +297,20 @@ def apply_overlay(checkout, overlay, root=ROOT):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    candidates = parser.add_mutually_exclusive_group()
+    candidates.add_argument(
         "--candidate-hash",
-        action="store_true",
+        dest="candidate",
+        action="store_const",
+        const="373",
         help="Emit a non-publishing WEARTAK-373 Windows candidate checksum from protected CI",
+    )
+    candidates.add_argument(
+        "--candidate-438-hash",
+        dest="candidate",
+        action="store_const",
+        const="438",
+        help="Emit a non-publishing WEARTAK-438 Windows candidate checksum from protected CI",
     )
     parser.add_argument(
         "--local-source", type=Path,
@@ -302,22 +321,27 @@ def main():
         raise RuntimeError("--local-source is only supported outside CI")
     pin = json.loads((ROOT / "ci" / "plugin-sdk.json").read_text(encoding="utf-8"))
     platform = "windows" if os.name == "nt" else sys.platform
-    if args.candidate_hash:
+    if args.candidate:
         validate_candidate_context(platform, os.environ)
         if args.local_source is not None:
             raise RuntimeError("Windows candidate checksum mode does not accept local sources")
-        pin["commit"] = WEARTAK_373_SDK_COMMIT
-        pin["tree"] = WEARTAK_373_SDK_TREE
+        if args.candidate == "438":
+            verify_candidate_core_checkout(ROOT, os.environ.get("CI_COMMIT_SHA"))
+            pin["commit"] = WEARTAK_438_SDK_COMMIT
+            pin["tree"] = WEARTAK_438_SDK_TREE
+        else:
+            pin["commit"] = WEARTAK_373_SDK_COMMIT
+            pin["tree"] = WEARTAK_373_SDK_TREE
         expected = None
     else:
         expected = pin["release_sha256"].get(platform)
-    if not args.candidate_hash and not expected:
+    if not args.candidate and not expected:
         raise RuntimeError(f"No verified combined plugin SDK artifact hash for {platform}")
     overlay = pin["overlay"]
     identity = f"{pin['commit'][:12]}-{overlay['source_sha256'][:12]}"
     candidate_checkout = (
-        tempfile.TemporaryDirectory(prefix="weartak-373-sdk-candidate-")
-        if args.candidate_hash else None
+        tempfile.TemporaryDirectory(prefix=f"weartak-{args.candidate}-sdk-candidate-")
+        if args.candidate else None
     )
     checkout = (
         Path(candidate_checkout.name) / identity
@@ -325,7 +349,7 @@ def main():
         else ROOT / ".gradle" / "sdk" / identity
     )
     aar = checkout / "build" / "outputs" / "aar" / "weartak-plugin-sdk-release.aar"
-    if not args.candidate_hash and expected and aar.exists():
+    if not args.candidate and expected and aar.exists():
         actual = hashlib.sha256(aar.read_bytes()).hexdigest()
         if actual == expected:
             print(f"Verified plugin SDK (cached) {pin['commit']} + overlay {overlay['source_sha256']} ({platform}): {expected}")
@@ -366,7 +390,7 @@ def main():
     if os.name != "nt":
         wrapper.chmod(wrapper.stat().st_mode | 0o100)
     subprocess.run(
-        build_arguments(wrapper, candidate=args.candidate_hash, offline=args.local_source is not None),
+        build_arguments(wrapper, candidate=bool(args.candidate), offline=args.local_source is not None),
         cwd=checkout,
         env=credential_free_environment(),
         check=True,
@@ -376,7 +400,7 @@ def main():
         subprocess.run(["java", str(ROOT / "ci" / "NormalizeSdkAarModes.java"), str(aar)],
                        cwd=checkout, env=credential_free_environment(), check=True)
     actual = hashlib.sha256(aar.read_bytes()).hexdigest()
-    if args.candidate_hash:
+    if args.candidate:
         inventory_entries = [
             line.split("  ", 1) for line in
             (ROOT / overlay["inventory"]).read_text(encoding="ascii").splitlines()
@@ -419,7 +443,12 @@ def main():
             ],
             "aar_sha256": actual,
         }
-        report_path = ROOT / "plugin-sdk-windows-candidate.json"
+        if args.candidate == "438":
+            report["review_required"] = True
+        report_path = ROOT / (
+            "plugin-sdk-438-windows-candidate.json" if args.candidate == "438"
+            else "plugin-sdk-windows-candidate.json"
+        )
         if report_path.is_symlink():
             raise RuntimeError("Windows candidate report cannot be a symbolic link")
         report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")

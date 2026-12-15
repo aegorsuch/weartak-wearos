@@ -1,4 +1,8 @@
 import unittest
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from ci import build_plugin_sdk as builder
 
@@ -56,3 +60,53 @@ class WindowsCandidateChecksumContextTests(unittest.TestCase):
                 environment.pop(key)
                 with self.assertRaises(RuntimeError):
                     builder.validate_candidate_context("windows", environment)
+
+    def test_438_candidate_cannot_run_outside_protected_ci(self):
+        with patch.object(builder.sys, "argv", ["build_plugin_sdk.py", "--candidate-438-hash"]), \
+             patch.dict(builder.os.environ, {}, clear=True):
+            with self.assertRaises(RuntimeError):
+                builder.main()
+
+    def test_candidate_flags_are_mutually_exclusive(self):
+        with patch.object(builder.sys, "argv",
+                          ["build_plugin_sdk.py", "--candidate-hash", "--candidate-438-hash"]):
+            with self.assertRaises(SystemExit):
+                builder.main()
+
+    def test_438_mode_fetches_only_the_hard_coded_revision(self):
+        environment = dict(self.environment, CI_COMMIT_SHA="a" * 40)
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(builder.sys, "argv", ["build_plugin_sdk.py", "--candidate-438-hash"]), \
+                 patch.object(builder.sys, "platform", "windows"), \
+                 patch.dict(builder.os.environ, environment, clear=True), \
+                 patch.object(builder.tempfile, "TemporaryDirectory", return_value=SimpleNamespace(name=directory)), \
+                 patch.object(builder, "run", return_value=builder.TAK_GOV_SDK_REPOSITORY), \
+                 patch.object(builder, "verify_checkout_clean"), \
+                 patch.object(builder, "verify_candidate_core_checkout") as core_check, \
+                 patch.object(builder, "fetch_source", side_effect=RuntimeError("stop before fetch")) as fetch:
+                with self.assertRaisesRegex(RuntimeError, "stop before fetch"):
+                    builder.main()
+                core_check.assert_called_once_with(builder.ROOT, environment["CI_COMMIT_SHA"])
+                self.assertEqual(fetch.call_args.args[2], builder.WEARTAK_438_SDK_COMMIT)
+                self.assertEqual(builder.WEARTAK_438_SDK_TREE, "6c68cd240213980af9d2a9caf2352440c11b3114")
+
+    def test_438_core_checkout_must_match_ci_commit_and_be_clean(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            builder.run("git", "init", "--quiet", cwd=root)
+            (root / "tracked").write_text("original", encoding="utf-8")
+            builder.run("git", "add", "tracked", cwd=root)
+            builder.run("git", "-c", "user.name=SDK Fixture", "-c",
+                        "user.email=fixture@example.invalid", "commit", "--quiet",
+                        "-m", "Fixture", cwd=root)
+            commit = builder.run("git", "rev-parse", "HEAD", cwd=root)
+            builder.verify_candidate_core_checkout(root, commit)
+            with self.assertRaisesRegex(RuntimeError, "does not match"):
+                builder.verify_candidate_core_checkout(root, "0" * 40)
+            (root / "untracked").write_text("unexpected", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "not clean"):
+                builder.verify_candidate_core_checkout(root, commit)
+            (root / "untracked").unlink()
+            (root / "tracked").write_text("modified", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "not clean"):
+                builder.verify_candidate_core_checkout(root, commit)

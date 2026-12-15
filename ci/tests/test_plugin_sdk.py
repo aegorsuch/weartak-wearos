@@ -181,6 +181,36 @@ class PluginSdkTests(unittest.TestCase):
         self.assertIn('CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "aegorsuch-weartak-377-receipts"', job)
         self.assertNotIn("release_sha256", job)
 
+    def test_438_candidates_are_manual_scoped_and_non_publishing(self):
+        ci = (ROOT / ".gitlab-ci.yml").read_text()
+        linux = ci.split("\nqualify_weartak_438_plugin_sdk_linux_candidate:", 1)[1].split(
+            "\nqualify_weartak_438_plugin_sdk_windows_candidate:", 1
+        )[0]
+        windows = ci.split("\nqualify_weartak_438_plugin_sdk_windows_candidate:", 1)[1].split(
+            "\nvalidate_tak_sdk_host_pair:", 1
+        )[0]
+        self.assertIn(f"SDK_COMMIT={SDK.WEARTAK_438_SDK_COMMIT}", linux)
+        self.assertIn(f"SDK_TREE={SDK.WEARTAK_438_SDK_TREE}", linux)
+        self.assertIn("sh ci/build_plugin_sdk.sh --checksum-only", linux)
+        self.assertIn("trap 'cp \"$PIN_BACKUP\" ci/plugin-sdk.json", linux)
+        self.assertIn("candidate_only:true, review_required:true, publishing:false", linux)
+        self.assertIn("sha256sum -c SHA256SUMS", linux)
+        self.assertIn('CI_MERGE_REQUEST_SOURCE_PROJECT_ID == "6739"', linux)
+        self.assertIn('CI_MERGE_REQUEST_PROJECT_ID == "6739"', linux)
+        self.assertIn('CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "aegorsuch-weartak-438-tak-gpt-host"', linux)
+        self.assertIn("python ci/build_plugin_sdk.py --candidate-438-hash", windows)
+        self.assertIn('CI_COMMIT_BRANCH == "main"', windows)
+        self.assertIn('CI_COMMIT_REF_PROTECTED == "true"', windows)
+        for job in (linux, windows):
+            self.assertIn("GIT_STRATEGY: clone", job)
+            self.assertIn("cache: []", job)
+            self.assertIn("dependencies: []", job)
+            self.assertIn("access: developer", job)
+            self.assertIn("when: on_success", job)
+            self.assertIn("when: manual", job)
+            self.assertIn("when: never", job)
+            self.assertNotIn("release_sha256", job)
+
     def test_android_bootstrap_uses_existing_shell_tools(self):
         helper = ROOT / "ci" / "build_plugin_sdk.sh"
         shell = shutil.which("sh")
