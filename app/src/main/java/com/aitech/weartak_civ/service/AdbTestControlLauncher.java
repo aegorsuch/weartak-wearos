@@ -73,7 +73,7 @@ public final class AdbTestControlLauncher {
             String key = args[i].substring(0, separator);
             String value = args[i].substring(separator + 1);
             if (!expected.contains(key) || !seen.add(key)) throw new IllegalArgumentException("Invalid argument");
-            if (key.equals("route") && !Set.of("tak", "multicast").contains(value)) {
+            if (key.equals("route") && !isSupportedRoute(value)) {
                 throw new IllegalArgumentException("Invalid route");
             }
             intent.putExtra(key, value);
@@ -122,6 +122,10 @@ public final class AdbTestControlLauncher {
         } else {
             System.out.println(response);
         }
+    }
+
+    static boolean isSupportedRoute(String route) {
+        return Set.of("tak", "multicast", "companion").contains(route);
     }
 
     static boolean isSupportedCommand(String command) {

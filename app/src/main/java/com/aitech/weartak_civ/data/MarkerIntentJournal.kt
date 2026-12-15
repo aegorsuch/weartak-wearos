@@ -347,7 +347,7 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
                         runCatching { UUID.fromString(it).toString() == it }.getOrDefault(false)
                     })
                     val route = if (json.isNull("route")) null else CotRoute.valueOf(json.getString("route"))
-                    require(route == CotRoute.TAK || route == CotRoute.MULTICAST)
+                    require(route == CotRoute.TAK || route == CotRoute.MULTICAST || route == CotRoute.COMPANION)
                     CotTestDispatch(requestId, route, generation, number(json, "deadline"), processToken)
                 }
                 require(payloadDigest == digest(id, uid, payload, test)) { "Marker payload digest mismatch" }

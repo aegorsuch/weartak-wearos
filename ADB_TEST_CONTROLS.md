@@ -48,7 +48,16 @@ Group chat requires an existing group with known participants, except for
 `All Chat Rooms`.
 
 For `pli`, `chat`, `alert`, `cancel-alert`, `point-drop`, and `point-remove`,
-explicitly select `route=tak` or `route=multicast`.
+explicitly select `route=tak`, `route=multicast`, or `route=companion`.
+In both Release and Dev, `route=companion` requires a connected, negotiated
+Multiwatch Gateway session. It uses the normal Gateway CoT path for PLI, chat,
+alert/cancel, and point drop/removal, preserving the watch's negotiated identity.
+It never falls back to legacy Companion messages, TAK, multicast, plugins, or SMS.
+Use the same commands above with `route=companion`; receiving-watch
+`chat-received` checks work unchanged. A disconnected or negotiating Gateway
+rejects the request rather than retaining it for reconnect. The normal test
+authorization and expiry checks also apply to queued Gateway frames and GATT writes.
+TAK/multicast test routes remain blocked during Gateway handoff.
 TAK uses configured server connections, not direct peer unicast. A route
 selects the test message's normal dispatch path; it does not suppress
 independent background traffic. Existing connection, license, companion handoff,

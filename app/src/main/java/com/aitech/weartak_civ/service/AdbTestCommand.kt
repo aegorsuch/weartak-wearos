@@ -88,7 +88,7 @@ internal object AdbTestCommandParser {
             else -> return null
         }
         if (name in setOf("pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove") &&
-            route !in setOf(CotRoute.TAK, CotRoute.MULTICAST)) return null
+            route !in setOf(CotRoute.TAK, CotRoute.MULTICAST, CotRoute.COMPANION)) return null
         if (name == "chat" && com.aitech.weartak_civ.command.SensitiveEnrollment
                 .isSensitiveText(arguments.getValue("message"))) return null
         if (name in setOf("server-remove", "server-enroll")) {

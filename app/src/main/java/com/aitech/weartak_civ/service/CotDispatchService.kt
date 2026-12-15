@@ -746,11 +746,13 @@ class CotDispatchService : Service() {
 
     private suspend fun adbAlertRouteReady(test: com.aitech.weartak_civ.cot.CotTestDispatch): Boolean {
         val available = endpointAvailability()
+        val gateway = capRepo.gateway.session != null && companionAppAvailable()
         return when (test.route) {
-            com.aitech.weartak_civ.cot.CotRoute.TAK -> available.tak && !available.companion
-            com.aitech.weartak_civ.cot.CotRoute.MULTICAST -> available.multicast && !available.companion
+            com.aitech.weartak_civ.cot.CotRoute.COMPANION -> gateway && capRepo.gateway.ready
+            com.aitech.weartak_civ.cot.CotRoute.TAK -> available.tak && !available.companion && !gateway
+            com.aitech.weartak_civ.cot.CotRoute.MULTICAST -> available.multicast && !available.companion && !gateway
             else -> false
-        } && !(capRepo.gateway.session != null && companionAppAvailable())
+        }
     }
 
     private suspend fun handleAdbManualAlert(req: DataRepository.ManualAlertRequest) = alertDispatchMutex.withLock {
@@ -765,7 +767,8 @@ class CotDispatchService : Service() {
         }
         val alert = DataRepository.CustomEmergencyAlert(
             uuid = test.requestId, alertState = DataRepository.AlertState.ALERT,
-            category = req.category, description = req.description, priority = 1, sendSms = true,
+            category = req.category, description = req.description, priority = 1,
+            sendSms = test.route != com.aitech.weartak_civ.cot.CotRoute.COMPANION,
             timeMillis = req.timeMillis, enqueuedToBeSent = false, testDispatch = test,
         )
         val snapshot = dataRepository.snapshotEmergencyEvent(alert)
@@ -1754,18 +1757,25 @@ class CotDispatchService : Service() {
                     message.xml, alert.system.deviceId, alert.system.callsign,
                 ))
             }
-            if (capRepo.gateway.session != null && companionAppAvailable() &&
+            val gateway = capRepo.gateway.session != null && companionAppAvailable()
+            if (test?.route == com.aitech.weartak_civ.cot.CotRoute.COMPANION &&
+                (!gateway || !capRepo.gateway.ready)) {
+                Log.w("WearTAK-AdbTest", "request=${test.requestId} result=gateway_unavailable")
+                accepted = false
+                return false
+            }
+            if (gateway &&
                 message.kind in listOf(
                     CotMessageKind.PLI, CotMessageKind.MARKER, CotMessageKind.MARKER_CLEAR,
                     CotMessageKind.CHAT, CotMessageKind.EMERGENCY
                 )) {
-                if (test != null) {
+                if (test != null && test.route != com.aitech.weartak_civ.cot.CotRoute.COMPANION) {
                     Log.w("WearTAK-AdbTest", "request=${test.requestId} result=companion_active")
                     return false
                 }
                 if (message.kind == CotMessageKind.PLI) recordUntrackedPosition(trackedMessage, PositionUntrackedRoute.COMPANION)
                 val gatewayAccepted = endpointDispatcher.dispatchGateway(trackedMessage) {
-                    capRepo.offerGatewayCot(message.xml, pli?.laceGeneration, pli?.reportingGeneration)
+                    capRepo.offerGatewayCot(message.xml, pli?.laceGeneration, pli?.reportingGeneration, test)
                 }
                 if (!gatewayAccepted) Log.w(TAG, "Gateway output queue full; CoT not sent")
                 accepted = gatewayAccepted

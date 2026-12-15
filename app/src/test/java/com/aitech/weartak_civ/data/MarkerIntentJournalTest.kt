@@ -29,17 +29,20 @@ class MarkerIntentJournalTest {
         UUID.randomUUID().toString(), 10_000L)
 
     @Test fun recoveredTestIntentNeverReplaysAndKeepsLocalMarker() {
-        val prefs = preferences()
-        val journal = MarkerIntentJournal(prefs)
-        val test = testDispatch().copy(processToken = UUID.randomUUID().toString())
-        val intent = journal.admitNew("uid", marker(), testDispatch = test)!!
-        assertEquals(test, journal.read().intents.single().testDispatch)
-        val restored = MarkerIntentJournal(prefs).recoverInterrupted()
-        assertEquals(marker(), restored.effective["uid"])
-        assertEquals(MarkerIntentJournal.Phase.ACKNOWLEDGED, restored.intents.single().phase)
-        assertNull(restored.intents.single().testDispatch)
-        assertTrue(MarkerIntentJournal(prefs).dispatchable().isEmpty())
-        assertEquals(intent.sequence, restored.intents.single().sequence)
+        for (route in listOf(com.aitech.weartak_civ.cot.CotRoute.TAK,
+                com.aitech.weartak_civ.cot.CotRoute.COMPANION)) {
+            val prefs = preferences()
+            val journal = MarkerIntentJournal(prefs)
+            val test = testDispatch().copy(route = route, processToken = UUID.randomUUID().toString())
+            val intent = journal.admitNew("uid", marker(), testDispatch = test)!!
+            assertEquals(test, journal.read().intents.single().testDispatch)
+            val restored = MarkerIntentJournal(prefs).recoverInterrupted()
+            assertEquals(marker(), restored.effective["uid"])
+            assertEquals(MarkerIntentJournal.Phase.ACKNOWLEDGED, restored.intents.single().phase)
+            assertNull(restored.intents.single().testDispatch)
+            assertTrue(MarkerIntentJournal(prefs).dispatchable().isEmpty())
+            assertEquals(intent.sequence, restored.intents.single().sequence)
+        }
     }
 
     @Test fun interruptedTestEffectRemainsUncertainAndCannotReplay() {
