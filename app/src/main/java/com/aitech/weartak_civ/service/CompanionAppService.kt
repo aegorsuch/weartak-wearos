@@ -122,6 +122,28 @@ class CompanionAppService : Service() {
     private val bloodhoundSyncMutex = Mutex()
     private val bloodhoundConnectionGeneration = java.util.concurrent.atomic.AtomicLong()
     private val companionUserLock = Any()
+    private var phoneRouteCatalogSequence = -1L
+    private var phoneRouteCatalogSession: String? = null
+    @Volatile private var phoneRouteSessionId: String? = null
+    private val gatewayBloodhoundSync by lazy {
+        GatewayBloodhoundSync(
+            activeTarget = {
+                bhRepo.activeTrackingItem()?.takeUnless { it.bhEvent.isRouteFollow }?.let {
+                    GatewayBloodhoundSync.Target(
+                        it.uid, it.target.name ?: it.uid, it.target.point.lat,
+                        it.target.point.lon, it.target.point.hae
+                    )
+                }
+            },
+            applyTarget = {
+                BloodhoundService.isRunning.get() &&
+                    bhRepo.activateCompanionTarget(it.uid, it.callsign, it.latitude, it.longitude, it.hae)
+            },
+            stopTarget = bhRepo::stopTracking,
+            send = ::sendBloodhoundControl,
+            reportError = { Log.w(TAG, "Gateway Bloodhound: $it") }
+        )
+    }
     private var phoneRoutesReceived = false
     private val routeSync by lazy {
         CompanionRouteSync(
@@ -143,6 +165,9 @@ class CompanionAppService : Service() {
     }
     private fun advanceCompanionGeneration() = synchronized(companionUserLock) {
         bloodhoundConnectionGeneration.incrementAndGet()
+        phoneRouteCatalogSequence = -1L
+        phoneRouteCatalogSession = null
+        phoneRouteSessionId = java.util.UUID.randomUUID().toString()
         repo.setCompanionAppDisconnected()
         selfStatus.reset()
         repo.clearCompanionUsers()
@@ -228,6 +253,9 @@ class CompanionAppService : Service() {
         return when (message.optString("msgType")) {
             "gateway_cot", "gateway_ready", "gateway_error" ->
                 message.optString("session") == capRepo.gateway.session
+            GatewayBloodhoundSync.COMMAND ->
+                capRepo.gateway.supportsBloodhound && capRepo.gateway.ready &&
+                    message.optString("session") == capRepo.gateway.session
             "self_status" -> selfStatus.acceptsSession(
                 generation, message.optJSONObject("payload")?.optString("session"))
             else -> false
@@ -317,6 +345,11 @@ class CompanionAppService : Service() {
         synchronized(companionUserLock) {
             routeSync.connectionChanged(bloodhoundLinkReady() && capRepo.gateway.session == null)
         }
+        gatewayBloodhoundSync.connectionChanged(
+            bloodhoundLinkReady() && capRepo.gateway.ready,
+            capRepo.gateway.session,
+            capRepo.gateway.supportsBloodhound
+        )
     }
 
     @SuppressLint("MissingPermission")
@@ -411,8 +444,9 @@ class CompanionAppService : Service() {
             bhRepo.activeUid.collect {
                 bloodhoundSyncMutex.withLock {
                     refreshBloodhoundConnection()
-                    if (capRepo.gateway.session != null) return@withLock
-                    bloodhoundSync.localTargetChanged()
+                    if (capRepo.gateway.session != null && bhRepo.routeFollow.value == null) {
+                        gatewayBloodhoundSync.localTargetChanged()
+                    } else bloodhoundSync.localTargetChanged()
                 }
             }
         }
@@ -420,8 +454,9 @@ class CompanionAppService : Service() {
             bhRepo.activeBhItemMap.collect {
                 bloodhoundSyncMutex.withLock {
                     refreshBloodhoundConnection()
-                    if (capRepo.gateway.session != null) return@withLock
-                    bloodhoundSync.localTargetChanged()
+                    if (capRepo.gateway.session != null && bhRepo.routeFollow.value == null) {
+                        gatewayBloodhoundSync.localTargetChanged()
+                    } else bloodhoundSync.localTargetChanged()
                 }
             }
         }
@@ -430,8 +465,8 @@ class CompanionAppService : Service() {
                 delay(1_000L)
                 bloodhoundSyncMutex.withLock {
                     refreshBloodhoundConnection()
-                    if (capRepo.gateway.session != null) return@withLock
-                    bloodhoundSync.checkTimeouts()
+                    if (capRepo.gateway.session != null) gatewayBloodhoundSync.checkTimeouts()
+                    else bloodhoundSync.checkTimeouts()
                     synchronized(companionUserLock) { routeSync.checkTimeouts() }
                 }
             }
@@ -1819,7 +1854,7 @@ class CompanionAppService : Service() {
                     }
                     if (!subscriptionIsCurrent()) return@launch
                     val helloJson = if (!helloSentForConnection) {
-                        capRepo.envelopeToJson(capRepo.buildWatchInfoEnvelope())
+                        capRepo.envelopeToJson(capRepo.buildWatchInfoEnvelope(phoneRouteSessionId))
                     } else null
                     synchronized(companionUserLock) {
                         if (!subscriptionIsCurrent()) return@launch
@@ -2307,6 +2342,64 @@ class CompanionAppService : Service() {
                     gatewayError(token, "Gateway import queue full (64)")
                 return
             }
+            if (base.type == GatewayBloodhoundSync.STATE || base.type == GatewayBloodhoundSync.RESULT) {
+                val message = org.json.JSONObject(json)
+                val token = capRepo.gateway.session
+                val generation = bloodhoundConnectionGeneration.get()
+                if (token == null || !capRepo.gateway.ready || !capRepo.gateway.supportsBloodhound ||
+                    message.optString("session") != token || !bloodhoundLinkReady()) return
+                serviceScope.launch {
+                    bloodhoundSyncMutex.withLock {
+                        if (generation != bloodhoundConnectionGeneration.get() ||
+                            token != capRepo.gateway.session || !capRepo.gateway.ready ||
+                            !capRepo.gateway.supportsBloodhound) return@withLock
+                        refreshBloodhoundConnection()
+                        try {
+                            if (base.type == GatewayBloodhoundSync.STATE) {
+                                if (!gatewayBloodhoundSync.receiveState(message)) {
+                                    Log.w(TAG, "Ignored stale or invalid Gateway Bloodhound state")
+                                }
+                            } else if (!gatewayBloodhoundSync.receiveResult(message)) {
+                                Log.w(TAG, "Ignored stale or invalid Gateway Bloodhound result")
+                            }
+                        } catch (error: IllegalArgumentException) {
+                            Log.w(TAG, "Rejected malformed Gateway Bloodhound message", error)
+                        }
+                    }
+                }
+                return
+            }
+            if (base.type == "phone_routes_snapshot") {
+                val address = connectedDevice?.address ?: return
+                val generation = bloodhoundConnectionGeneration.get()
+                require(json.toByteArray(Charsets.UTF_8).size <=
+                    com.aitech.weartak_civ.data.CompanionRouteCatalog.MAX_FRAME_BYTES) {
+                    "Phone route snapshot too large"
+                }
+                val message = org.json.JSONObject(json)
+                val snapshot = com.aitech.weartak_civ.data.CompanionRouteCatalog.parse(message)
+                synchronized(companionUserLock) {
+                    if (!currentPeer(address, generation)) return
+                    val gatewaySession = capRepo.gateway.session
+                    if (gatewaySession != null) {
+                        if (!capRepo.gateway.ready || message.optString("session") != gatewaySession) return
+                    } else {
+                        val singleSession = phoneRouteSessionId ?: return
+                        if (message.optString("session") != singleSession ||
+                            !singleSession.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) return
+                    }
+                    val catalogSession = gatewaySession?.let { "gateway:$it" }
+                        ?: "single:${phoneRouteSessionId ?: generation}"
+                    if (catalogSession != phoneRouteCatalogSession) {
+                        phoneRouteCatalogSession = catalogSession
+                        phoneRouteCatalogSequence = -1L
+                    }
+                    if (snapshot.sequence <= phoneRouteCatalogSequence) return
+                    repo.replaceCompanionRouteCatalog(snapshot.routes)
+                    phoneRouteCatalogSequence = snapshot.sequence
+                }
+                return
+            }
             if (capRepo.gateway.session != null) {
                 Log.w(TAG, "Gateway rejected non-map/profile command: ${base.type}")
                 return
@@ -2454,7 +2547,7 @@ class CompanionAppService : Service() {
 
                 "request_watch_info" -> {
                     serviceScope.launch {
-                        val env = capRepo.buildWatchInfoEnvelope()
+                        val env = capRepo.buildWatchInfoEnvelope(phoneRouteSessionId)
                         sendJsonToCompanion(capRepo.envelopeToJson(env))
                     }
                 }

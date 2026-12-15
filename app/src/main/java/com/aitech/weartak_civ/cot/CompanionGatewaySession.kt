@@ -8,10 +8,17 @@ class CompanionGatewaySession {
         private set
     @Volatile var ready: Boolean = false
         private set
+    @Volatile var supportsBloodhound: Boolean = false
+        private set
     private data class Version(val time: Long, val deleted: Boolean)
     private val received = LinkedHashMap<String, Version>()
 
-    @Synchronized fun reset() { ready = false; session = null; received.clear() }
+    @Synchronized fun reset() {
+        ready = false
+        supportsBloodhound = false
+        session = null
+        received.clear()
+    }
     @Synchronized fun confirm(token: String): Boolean {
         if (session != token) return false
         ready = true
@@ -24,9 +31,11 @@ class CompanionGatewaySession {
         require(token.matches(Regex("[a-zA-Z0-9-]{1,64}"))) { "Invalid gateway session" }
         require(session == null || session == token) { "Gateway session already negotiated" }
         session = token
+        supportsBloodhound = message.opt("gatewayBloodhoundVersion") == 1
         return JSONObject().put("msgType", "gateway_ready").put("version", 1)
             .put("session", token).put("mapPosition", true)
-            .put("emergency", true).put("chat", true)
+            .put("emergency", true).put("chat", true).put("phoneRouteVersion", 1)
+            .put("gatewayBloodhoundVersion", 1)
     }
 
     @Synchronized fun accepts(message: JSONObject): String {

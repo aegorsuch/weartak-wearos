@@ -469,6 +469,12 @@ class DataRepository(
         publishRoutes(_takRoutes.value - (serverId to routeUid))
     }
 
+    internal fun replaceCompanionRouteCatalog(routes: List<TakRoute>) = synchronized(routeRemovals) {
+        require(routes.all { it.phoneMirror && it.serverId.startsWith(CompanionRouteCatalog.SOURCE_PREFIX) })
+        val retained = _takRoutes.value.filterValues { !it.phoneMirror }
+        publishRoutes(retained + routes.associateBy { it.serverId to it.uid })
+    }
+
     fun removeRouteFromWatch(route: TakRoute, bloodhoundRepository: BloodhoundRepository) {
         if (bloodhoundRepository.routeFollow.value?.matches(route) == true) bloodhoundRepository.stopRoute()
         synchronized(routeRemovals) {

@@ -39,6 +39,8 @@ class CompanionWatchInfoTest {
         assertEquals("test-version", payload.wtVrs)
         assertEquals(72, payload.bat)
         assertEquals(60, payload.int)
+        assertEquals(1, payload.phoneRouteVersion)
+        assertNull(payload.phoneRouteSession)
         verify(exactly = 0) { context.getSystemService(Context.BLUETOOTH_SERVICE) }
         verify(exactly = 0) { context.checkPermission(any(), any(), any()) }
 
@@ -50,5 +52,6 @@ class CompanionWatchInfoTest {
         assertFalse(json.has("mac"))
         assertEquals("PHONE", json.getString("cs"))
         assertEquals("WATCH", json.getString("standaloneCallsign"))
+        assertEquals(1, json.getInt("phoneRouteVersion"))
     }
 }
