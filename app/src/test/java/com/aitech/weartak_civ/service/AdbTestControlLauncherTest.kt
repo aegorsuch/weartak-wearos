@@ -32,11 +32,26 @@ class AdbTestControlLauncherTest {
     }
 
     @Test fun launcherAndReceiverAgreeOnAvailableCommands() {
-        listOf("status", "tak-endpoint-status", "server-status", "server-remove", "pli-status",
+        listOf("status", "companion-enable", "companion-status", "companion-disable",
+            "tak-endpoint-status", "server-status", "server-remove", "pli-status",
             "pli", "chat", "alert", "cancel-alert", "server-enroll", "point-drop", "point-remove", "ca-stage", "ca-stage-clear",
             "chat-received", "profile-set", "profile-check", "grid-import", "grid-export", "unknown").forEach { command ->
             assertEquals(command, AdbTestControlReceiver.isSupportedCommand(command),
                 AdbTestControlLauncher.isSupportedCommand(command))
+        }
+    }
+
+    @Test fun companionResultsAreCorrelatedAndRejectionsAreErrors() {
+        for (command in listOf("companion-status", "companion-enable", "companion-disable")) {
+            val enabled = command != "companion-disable"
+            val result = """{"requestId":"request-1","command":"$command","enabled":$enabled,"serviceRunning":false,"companionConnected":false,"gatewayReady":false}"""
+            assertEquals(result, AdbTestControlLauncher.matchingResult("request-1", command, result))
+            assertNull(AdbTestControlLauncher.matchingResult("other", command, result))
+            assertNull(AdbTestControlLauncher.matchingResult("request-1", "server-status", result))
+            assertThrows(IllegalStateException::class.java) {
+                AdbTestControlLauncher.matchingResult("request-1", command,
+                    "request=request-1 rejected=managed_or_locked")
+            }
         }
     }
 

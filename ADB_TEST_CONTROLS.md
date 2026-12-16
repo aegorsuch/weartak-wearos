@@ -12,7 +12,8 @@ the restricted launcher below instead.
 The launcher uses Android's internal broadcast service API because the standard
 shell broadcast command does not offer identity sharing. It fails closed if that
 API is unavailable. Android 14 or newer is required. Commands require the app's
-normal services and configured connections; they do not enable or change them.
+normal services and configured connections. Only `companion-enable` and
+`companion-disable` change the Companion service setting.
 
 These are real messages, alerts, and points, not simulations. Alert creation can
 notify TAK users and send SMS if alert SMS is configured. Use an authorized test
@@ -28,6 +29,9 @@ and process listings may expose them.
 
 ```powershell
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev status'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev companion-status'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev companion-enable'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev companion-disable'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-status'
 Get-Content -Raw -Encoding UTF8 .\server-ca.pem | adb -s SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev ca-stage'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev ca-stage-clear'
@@ -46,6 +50,20 @@ adb -s SERIAL logcat -s WearTAK-AdbTest:I '*:S'
 
 Group chat requires an existing group with known participants, except for
 `All Chat Rooms`.
+
+`status` returning `result=status` confirms that the installed app accepted the
+shell request while controls were enabled; a timeout alone does not establish
+whether controls are enabled. `companion-status` reports the saved `enabled`
+setting, `serviceRunning`, `companionConnected`, and `gatewayReady`.
+`companion-enable` and `companion-disable` save only the Companion setting and
+report the same fields. Disabling does not remove Bluetooth bonds.
+These fields are separate, non-atomic observations; enablement does not guarantee
+service startup or a negotiated Gateway connection. License, Bluetooth permission,
+network lock, phone management, and managed app restrictions still apply.
+The commands reject changes conflicting with the managed Companion setting or
+when restrictions cannot be checked. A timeout may occur after the setting was
+saved; inspect status before retrying. These commands require a build that includes them; older
+installed builds do not gain them when controls are switched on.
 
 For `pli`, `chat`, `alert`, `cancel-alert`, `point-drop`, and `point-remove`,
 explicitly select `route=tak`, `route=multicast`, or `route=companion`.

@@ -156,6 +156,39 @@ class AdbTestControlsTest {
         assertFalse(logs.any { it.msg.contains("\"received\"") })
     }
 
+    @Test fun companionCommandsRejectDisabledAndNonShellCallers() {
+        for (command in listOf("companion-enable", "companion-disable", "companion-status")) {
+            setEnabled(false)
+            ShadowLog.clear()
+            val receiver = spyk(AdbTestControlReceiver())
+            val intent = Intent(AdbTestControlReceiver.ACTION)
+                .putExtra("request_id", java.util.UUID.randomUUID().toString())
+                .putExtra("command", command)
+            every { receiver.sentFromUid } returns Process.SHELL_UID
+            receiver.onReceive(context, intent)
+            setEnabled(true)
+            every { receiver.sentFromUid } returns 10001
+            receiver.onReceive(context, intent)
+            val logs = ShadowLog.getLogsForTag(AdbTestControlReceiver.TAG)
+            assertTrue(logs.any { it.msg.contains("rejected=disabled") })
+            assertTrue(logs.any { it.msg.contains("rejected=caller") })
+            assertFalse(logs.any { it.msg.contains("\"command\":\"$command\"") })
+        }
+    }
+
+    @Test fun companionSettingFailsClosedForConflictingOrMalformedRestrictions() {
+        for (enabled in listOf(true, false)) {
+            assertFalse(AdbTestControlReceiver.companionSettingAllowed(null, enabled))
+            assertTrue(AdbTestControlReceiver.companionSettingAllowed(android.os.Bundle(), enabled))
+            assertTrue(AdbTestControlReceiver.companionSettingAllowed(
+                android.os.Bundle().apply { putBoolean("enable_companion_plugin", enabled) }, enabled))
+            assertFalse(AdbTestControlReceiver.companionSettingAllowed(
+                android.os.Bundle().apply { putBoolean("enable_companion_plugin", !enabled) }, enabled))
+            assertFalse(AdbTestControlReceiver.companionSettingAllowed(
+                android.os.Bundle().apply { putString("enable_companion_plugin", "true") }, enabled))
+        }
+    }
+
     @Test fun disablingRejectsImmediatelyAndWaitsForAnAdmittedWrite() = runBlocking {
         AdbTestControls.setEnabled(context, true)
         val generation = requireNotNull(AdbTestControls.consumeRequest(context))

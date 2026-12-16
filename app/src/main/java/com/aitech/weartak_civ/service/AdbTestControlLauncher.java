@@ -129,7 +129,8 @@ public final class AdbTestControlLauncher {
     }
 
     static boolean isSupportedCommand(String command) {
-        return Set.of("status", "tak-endpoint-status", "server-status", "pli-status", "pli", "chat",
+        return Set.of("status", "companion-status", "companion-enable", "companion-disable",
+                "tak-endpoint-status", "server-status", "pli-status", "pli", "chat",
                 "alert", "cancel-alert", "server-remove", "server-enroll", "point-drop", "point-remove",
                 "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check",
                 "grid-import", "grid-export").contains(command);
@@ -231,7 +232,8 @@ public final class AdbTestControlLauncher {
                 || line.startsWith("request=" + requestId + " result=error")) {
             throw new IllegalStateException("Request rejected or failed");
         }
-        boolean jsonDiagnostic = Set.of("tak-endpoint-status", "server-status", "chat-received", "profile-check").contains(command);
+        boolean jsonDiagnostic = Set.of("companion-status", "companion-enable", "companion-disable", "tak-endpoint-status",
+                "server-status", "chat-received", "profile-check").contains(command);
         if (!jsonDiagnostic
                 && line.startsWith("request=" + requestId + " result=")
                 && !line.endsWith("result=broadcast_enqueued")) {

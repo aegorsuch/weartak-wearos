@@ -5848,6 +5848,9 @@ class DataRepository(
         storeNetworkToggle(ENABLE_COMPANION_APP_SERVICE, enableCompanionAppService)
     }
 
+    internal suspend fun setAdbCompanion(enabled: Boolean, policyRejection: () -> String?): String? =
+        storeNetworkToggle(ENABLE_COMPANION_APP_SERVICE, enabled, policyRejection)
+
     val getEnableChatCommands: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[ENABLE_CHAT_COMMANDS] ?: DEFAULT_ENABLE_CHAT_COMMANDS
     }

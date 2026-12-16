@@ -3,6 +3,8 @@ package com.aitech.weartak_civ.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.RestrictionsManager
+import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
@@ -22,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.NonCancellable
@@ -123,6 +126,27 @@ class AdbTestControlReceiver : BroadcastReceiver() {
         when (name) {
             "status" -> Log.i(TAG, "request=$id result=status dispatch=${CotDispatchService.isRunning.get()} " +
                 "chat=${ChatService.isRunning.get()} endpoints=${repo.endpointConnected.value.map { it.name }.sorted()}")
+            "companion-status", "companion-enable", "companion-disable" -> {
+                val test = CotTestDispatch(id, null, generation, deadline)
+                if (name != "companion-status") {
+                    val rejection = setCompanion(context, repo, test, name == "companion-enable")
+                    if (rejection != null) {
+                        Log.w(TAG, "request=$id rejected=$rejection")
+                        return
+                    }
+                }
+                val enabled = repo.getEnableCompanionAppService.first()
+                val app = context as WearTakApplication
+                val reported = AdbTestControls.whileActive(context, test) {
+                    Log.i(TAG, JSONObject().put("requestId", id).put("command", name)
+                        .put("enabled", enabled)
+                        .put("serviceRunning", CompanionAppService.isRunning.get())
+                        .put("companionConnected", repo.isCompanionConnected.value)
+                        .put("gatewayReady", app.capRepo.gateway.ready).toString())
+                    true
+                } ?: false
+                if (!reported) Log.w(TAG, "request=$id rejected=disabled_or_expired")
+            }
             "pli-status" -> Log.i(TAG, "request=$id result=pli_status fix=${repo.snapshotPliLocation() != null}")
             "chat-received" -> {
                 val chat = ChatService.getInstance()
@@ -316,10 +340,39 @@ class AdbTestControlReceiver : BroadcastReceiver() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         internal fun isSupportedCommand(name: String): Boolean =
-            name in setOf("status", "tak-endpoint-status", "server-status", "server-remove", "server-enroll",
+            name in setOf("status", "companion-status", "companion-enable", "companion-disable",
+                "tak-endpoint-status", "server-status", "server-remove", "server-enroll",
                 "pli-status", "pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove",
                 "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check",
                 "grid-import", "grid-export")
+
+        @Suppress("DEPRECATION")
+        internal fun companionSettingAllowed(restrictions: Bundle?, enabled: Boolean): Boolean =
+            restrictions != null && (!restrictions.containsKey("enable_companion_plugin") ||
+                restrictions.get("enable_companion_plugin") == enabled)
+
+        internal suspend fun setCompanion(
+            context: Context,
+            repo: DataRepository,
+            test: CotTestDispatch,
+            enabled: Boolean,
+        ): String? {
+            val result = AdbTestControls.whileSettingsWriteActive(context, test) {
+                repo.setAdbCompanion(enabled) {
+                    if (!AdbTestControls.isActive(context, test)) "disabled_or_expired"
+                    else if (!companionSettingAllowed(
+                            context.getSystemService(RestrictionsManager::class.java)?.applicationRestrictions,
+                            enabled
+                        )) "managed_or_locked"
+                    else null
+                } ?: "applied"
+            } ?: "disabled_or_expired"
+            return when (result) {
+                "applied" -> null
+                "disabled_or_expired" -> result
+                else -> "managed_or_locked"
+            }
+        }
 
         internal fun serverStatusResult(
             id: String,

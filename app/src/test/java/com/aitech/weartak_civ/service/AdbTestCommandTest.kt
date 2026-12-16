@@ -36,6 +36,14 @@ class AdbTestCommandTest {
         assertNull(AdbTestCommandParser.parse(command("tak-endpoint-status", "route" to "tak")))
     }
 
+    @Test fun companionControlAcceptsNoArguments() {
+        for (name in listOf("companion-enable", "companion-disable", "companion-status")) {
+            assertNotNull(AdbTestCommandParser.parse(command(name)))
+            assertNull(AdbTestCommandParser.parse(command(name, "enabled" to "false")))
+            assertNull(AdbTestCommandParser.parse(command(name, "route" to "companion")))
+        }
+    }
+
     @Test fun chatReceiptRequiresCanonicalUuidAndNoExtraFields() {
         val id = "2805a41a-232b-4777-9d6f-d02395e6307f"
         assertNotNull(AdbTestCommandParser.parse(command("chat-received", "id" to id)))
