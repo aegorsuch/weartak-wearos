@@ -1990,6 +1990,9 @@ internal fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
     val dataRepository = remember(context) {
         (context.applicationContext as WearTakApplication).repo
     }
+    val phoneRedX by remember(context) {
+        (context.applicationContext as WearTakApplication).capRepo.gateway.phoneRedX
+    }.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var importingMapShapes by remember { mutableStateOf(false) }
     var clearingMap by remember { mutableStateOf(false) }
@@ -3114,6 +3117,23 @@ internal fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
                 context.startActivity(Intent(context, BloodhoundActivity::class.java).apply {
                     putExtra(BloodhoundActivity.EXTRA_REMOTE_EMERGENCY_UID, uid)
                 })
+            }
+
+            phoneRedX?.let { point ->
+                val feature = remember(point) {
+                    FeatureCollection(listOf(Feature(
+                        Point(Position(point.longitude, point.latitude)), JsonObject(emptyMap())
+                    )))
+                }
+                val redXSource = rememberGeoJsonSource(data = feature.toSafeGeoJsonData())
+                SymbolLayer(
+                    id = "companion-phone-red-x",
+                    source = redXSource,
+                    iconImage = image(painterResource(R.drawable.ic_phone_red_x)),
+                    iconPitchAlignment = const(IconPitchAlignment.Viewport),
+                    iconAllowOverlap = const(true),
+                    iconIgnorePlacement = const(true)
+                )
             }
 
             // Displays dropped and received markers

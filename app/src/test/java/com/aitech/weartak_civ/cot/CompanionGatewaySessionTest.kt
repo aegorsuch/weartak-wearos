@@ -20,6 +20,87 @@ class CompanionGatewaySessionTest {
     private fun emergencyCot(type: String = "b-a-o") =
         """<event version="2.0" uid="alert-1" type="$type" time="2026-10-14T12:00:00Z" start="2026-10-14T12:00:00Z" stale="2026-10-14T12:05:00Z" how="h-e"><point lat="1" lon="2" hae="3" ce="4" le="5"/><detail><link uid="watch-1" type="a-f-G-U-C" relation="p-p"/><biometrics><device><uid>watch-1</uid></device></biometrics><contact callsign="WATCH"/><emergency type="TEST">WATCH</emergency></detail></event>"""
 
+    @Test fun phoneRedXRequiresCapabilityAndCurrentReadySession() {
+        val gateway = CompanionGatewaySession()
+        val state = JSONObject("""{"session":"session-1","payload":{"version":1,"sequence":0,"visible":true,"lat":1,"lon":2}}""")
+        val legacyAck = gateway.negotiate(hello())
+        assertFalse(legacyAck.has("phoneRedXVersion"))
+        gateway.confirm("session-1")
+        assertFalse(gateway.receivePhoneRedX(state))
+        gateway.reset()
+        val ack = gateway.negotiate(hello().put("phoneRedXVersion", 1))
+        assertEquals(1, ack.getInt("phoneRedXVersion"))
+        assertFalse(gateway.receivePhoneRedX(state))
+        gateway.confirm("session-1")
+        assertFalse(gateway.receivePhoneRedX(JSONObject(state.toString()).put("session", "wrong")))
+        assertTrue(gateway.receivePhoneRedX(state))
+        assertEquals(CompanionGatewaySession.PhoneRedX(1.0, 2.0), gateway.phoneRedX.value)
+        gateway.reset()
+        assertNull(gateway.phoneRedX.value)
+        gateway.negotiate(hello("next").put("phoneRedXVersion", 1))
+        gateway.confirm("next")
+        assertTrue(gateway.receivePhoneRedX(JSONObject(state.toString()).put("session", "next")))
+    }
+
+    @Test fun phoneRedXRejectsInvalidOrStaleUpdatesWithoutChangingState() {
+        val gateway = CompanionGatewaySession()
+        gateway.negotiate(hello().put("phoneRedXVersion", 1))
+        gateway.confirm("session-1")
+        fun state(sequence: Any, visible: Any = true, lat: Any = 1, lon: Any = 2) =
+            JSONObject().put("session", "session-1").put("payload", JSONObject()
+                .put("version", 1).put("sequence", sequence).put("visible", visible)
+                .put("lat", lat).put("lon", lon))
+        assertTrue(gateway.receivePhoneRedX(state(2)))
+        for (invalid in listOf(
+            state(2), state(1), state(-1), state(3.5), state("3"), state(3, "true"),
+            state(3, true, 91), state(3, true, 1, -181),
+            state(3).apply { getJSONObject("payload").put("version", "1") },
+            state(3, false)
+        )) assertFalse(gateway.receivePhoneRedX(invalid))
+        assertEquals(CompanionGatewaySession.PhoneRedX(1.0, 2.0), gateway.phoneRedX.value)
+        val off = JSONObject("""{"session":"session-1","payload":{"version":1,"sequence":3,"visible":false}}""")
+        assertTrue(gateway.receivePhoneRedX(off))
+        assertNull(gateway.phoneRedX.value)
+        assertFalse(gateway.receivePhoneRedX(state(2)))
+    }
+
+    @Test fun repeatedHealthHelloPreservesNegotiatedCapabilitiesAndPhoneSnapshots() {
+        val gateway = CompanionGatewaySession()
+        gateway.negotiate(hello("session-a").put("phoneRedXVersion", 1).put("gatewayBloodhoundVersion", 1))
+        gateway.confirm("session-a")
+        val initial = JSONObject("""{"msg_type":"phone_red_x_state","session":"session-a","payload":{"version":1,"sequence":0,"visible":false}}""")
+        val moved = JSONObject("""{"msg_type":"phone_red_x_state","session":"session-a","payload":{"version":1,"sequence":1,"visible":true,"lat":38.5,"lon":-77.2}}""")
+        assertTrue(gateway.receivePhoneRedX(initial))
+        val probeAck = gateway.negotiate(hello("session-a"))
+        assertEquals(1, probeAck.getInt("phoneRedXVersion"))
+        assertTrue(gateway.supportsBloodhound)
+        assertTrue(gateway.receivePhoneRedX(moved))
+        assertEquals(CompanionGatewaySession.PhoneRedX(38.5, -77.2), gateway.phoneRedX.value)
+        gateway.reset()
+        val legacyAck = gateway.negotiate(hello("new-session"))
+        assertFalse(legacyAck.has("phoneRedXVersion"))
+        assertFalse(gateway.supportsBloodhound)
+    }
+
+    @Test fun periodicPhoneRedXSnapshotsRefreshWithoutRevivingStaleState() {
+        val gateway = CompanionGatewaySession()
+        gateway.negotiate(hello().put("phoneRedXVersion", 1))
+        gateway.confirm("session-1")
+        fun visible(sequence: Int) = JSONObject(
+            """{"session":"session-1","payload":{"version":1,"sequence":$sequence,"visible":true,"lat":38.5,"lon":-77.2}}"""
+        )
+        fun hidden(sequence: Int) = JSONObject(
+            """{"session":"session-1","payload":{"version":1,"sequence":$sequence,"visible":false}}"""
+        )
+        assertTrue(gateway.receivePhoneRedX(visible(0)))
+        assertTrue(gateway.receivePhoneRedX(visible(1)))
+        assertEquals(CompanionGatewaySession.PhoneRedX(38.5, -77.2), gateway.phoneRedX.value)
+        assertTrue(gateway.receivePhoneRedX(hidden(2)))
+        assertTrue(gateway.receivePhoneRedX(hidden(3)))
+        assertFalse(gateway.receivePhoneRedX(visible(1)))
+        assertNull(gateway.phoneRedX.value)
+    }
+
     @Test fun negotiationIsExplicitAndTransientWithoutProfileWrites() {
         val session = CompanionGatewaySession()
         assertNull(session.session)

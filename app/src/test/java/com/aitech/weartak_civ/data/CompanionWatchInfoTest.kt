@@ -53,5 +53,17 @@ class CompanionWatchInfoTest {
         assertEquals("PHONE", json.getString("cs"))
         assertEquals("WATCH", json.getString("standaloneCallsign"))
         assertEquals(1, json.getInt("phoneRouteVersion"))
+        assertFalse(json.has("phoneRedXVersion"))
+        assertFalse(json.has("phoneRedXSession"))
+        val capable = JSONObject(repository.envelopeToJson(
+            repository.buildWatchInfoEnvelope("route-session", "red-x-session")
+        )).getJSONObject("payload")
+        assertEquals(1, capable.getInt("phoneRedXVersion"))
+        assertEquals("red-x-session", capable.getString("phoneRedXSession"))
+        assertEquals("route-session", capable.getString("phoneRouteSession"))
+        val repeated = JSONObject(repository.envelopeToJson(
+            repository.buildWatchInfoEnvelope("route-session", "red-x-session")
+        )).getJSONObject("payload")
+        assertEquals(capable.getString("phoneRedXSession"), repeated.getString("phoneRedXSession"))
     }
 }

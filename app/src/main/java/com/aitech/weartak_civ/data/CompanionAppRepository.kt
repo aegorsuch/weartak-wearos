@@ -420,7 +420,9 @@ class CompanionAppRepository(private val context: Context) {
         val int: Int,       // reporting interval
         val standaloneCallsign: String,
         val phoneRouteVersion: Int = 1,
-        val phoneRouteSession: String? = null
+        val phoneRouteSession: String? = null,
+        val phoneRedXVersion: Int? = null,
+        val phoneRedXSession: String? = null
     )
 
     data class ReportingIntPayload(
@@ -673,11 +675,18 @@ class CompanionAppRepository(private val context: Context) {
         }
     }
 
-    suspend fun buildWatchInfoEnvelope(phoneRouteSession: String? = null): Envelope<WatchInfoPayload> {
+    suspend fun buildWatchInfoEnvelope(
+        phoneRouteSession: String? = null,
+        phoneRedXSession: String? = null
+    ): Envelope<WatchInfoPayload> {
         val nowIso = Utils.timeNowIsoUtc()
         val msgId  = UUID.randomUUID().toString()
 
-        val payload = buildWatchInfoPayload().copy(phoneRouteSession = phoneRouteSession)
+        val payload = buildWatchInfoPayload().copy(
+            phoneRouteSession = phoneRouteSession,
+            phoneRedXVersion = if (phoneRedXSession != null) 1 else null,
+            phoneRedXSession = phoneRedXSession
+        )
 
         return Envelope(
             vers = 1,
