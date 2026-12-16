@@ -14,7 +14,9 @@ internal fun SelfStatusSnapshot.remarksLine(now: Long, allowOlderSamples: Boolea
     fun clock(time: Long) = if (allowOlderSamples && time <= now - 120_000L)
         Instant.ofEpochMilli(time).toString() else remarksClock.format(Instant.ofEpochMilli(time)) + "Z"
     return buildList {
-        ppe?.status?.takeIf { it != MoppStatus.NONE }?.let { add("MOPP${it.key}") }
+        ppe?.status?.let { status ->
+            add(if (status == MoppStatus.NONE) "MOPP: None" else "MOPP${status.key}")
+        }
         lace?.let { add(it.remarksSegment()) }
         physio?.let { p ->
             p.hr?.takeIf { it in 20..250 && eligible(p.measuredAt) }?.let {
