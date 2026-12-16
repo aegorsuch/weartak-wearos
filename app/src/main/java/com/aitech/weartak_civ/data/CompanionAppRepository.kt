@@ -418,7 +418,9 @@ class CompanionAppRepository(private val context: Context) {
         val mac: String?,   // Optional legacy field; local Bluetooth address is unavailable.
         val bat: Int?,
         val int: Int,       // reporting interval
-        val standaloneCallsign: String
+        val standaloneCallsign: String,
+        val phoneRouteVersion: Int = 1,
+        val phoneRouteSession: String? = null
     )
 
     data class ReportingIntPayload(
@@ -671,11 +673,11 @@ class CompanionAppRepository(private val context: Context) {
         }
     }
 
-    suspend fun buildWatchInfoEnvelope(): Envelope<WatchInfoPayload> {
+    suspend fun buildWatchInfoEnvelope(phoneRouteSession: String? = null): Envelope<WatchInfoPayload> {
         val nowIso = Utils.timeNowIsoUtc()
         val msgId  = UUID.randomUUID().toString()
 
-        val payload = buildWatchInfoPayload()
+        val payload = buildWatchInfoPayload().copy(phoneRouteSession = phoneRouteSession)
 
         return Envelope(
             vers = 1,

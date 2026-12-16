@@ -96,6 +96,7 @@ internal class RoutePersistence(private val preferences: SharedPreferences) {
         .put("uid", route.uid).put("name", route.name).put("source", route.serverId)
         .put("mission", route.missionName).put("sender", route.sender)
         .put("time", route.eventTime).put("stale", route.staleTime).put("method", route.method)
+        .put("phoneMirror", route.phoneMirror)
         .put("points", JSONArray().also { array ->
             route.points.forEach { point ->
                 array.put(JSONObject().put("lat", point.latitude).put("lon", point.longitude)
@@ -117,7 +118,7 @@ internal class RoutePersistence(private val preferences: SharedPreferences) {
             },
             json.getString("source"), json.optionalString("mission"), json.optionalString("sender"),
             if (json.has("time")) json.getLong("time") else null, json.getString("method"),
-            json.getLong("stale")
+            json.getLong("stale"), json.optBoolean("phoneMirror", false)
         ).also { route ->
             require(route.uid.isNotBlank() && route.points.isNotEmpty() && route.points.all(RouteFollow::validLocation))
         }

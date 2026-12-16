@@ -122,6 +122,28 @@ class CompanionAppService : Service() {
     private val bloodhoundSyncMutex = Mutex()
     private val bloodhoundConnectionGeneration = java.util.concurrent.atomic.AtomicLong()
     private val companionUserLock = Any()
+    private var phoneRouteCatalogSequence = -1L
+    private var phoneRouteCatalogSession: String? = null
+    @Volatile private var phoneRouteSessionId: String? = null
+    private val gatewayBloodhoundSync by lazy {
+        GatewayBloodhoundSync(
+            activeTarget = {
+                bhRepo.activeTrackingItem()?.takeUnless { it.bhEvent.isRouteFollow }?.let {
+                    GatewayBloodhoundSync.Target(
+                        it.uid, it.target.name ?: it.uid, it.target.point.lat,
+                        it.target.point.lon, it.target.point.hae
+                    )
+                }
+            },
+            applyTarget = {
+                BloodhoundService.isRunning.get() &&
+                    bhRepo.activateCompanionTarget(it.uid, it.callsign, it.latitude, it.longitude, it.hae)
+            },
+            stopTarget = bhRepo::stopTracking,
+            send = ::sendBloodhoundControl,
+            reportError = { Log.w(TAG, "Gateway Bloodhound: $it") }
+        )
+    }
     private var phoneRoutesReceived = false
     private val routeSync by lazy {
         CompanionRouteSync(
@@ -143,6 +165,9 @@ class CompanionAppService : Service() {
     }
     private fun advanceCompanionGeneration() = synchronized(companionUserLock) {
         bloodhoundConnectionGeneration.incrementAndGet()
+        phoneRouteCatalogSequence = -1L
+        phoneRouteCatalogSession = null
+        phoneRouteSessionId = java.util.UUID.randomUUID().toString()
         repo.setCompanionAppDisconnected()
         selfStatus.reset()
         repo.clearCompanionUsers()
@@ -228,6 +253,9 @@ class CompanionAppService : Service() {
         return when (message.optString("msgType")) {
             "gateway_cot", "gateway_ready", "gateway_error" ->
                 message.optString("session") == capRepo.gateway.session
+            GatewayBloodhoundSync.COMMAND ->
+                capRepo.gateway.supportsBloodhound && capRepo.gateway.ready &&
+                    message.optString("session") == capRepo.gateway.session
             "self_status" -> selfStatus.acceptsSession(
                 generation, message.optJSONObject("payload")?.optString("session"))
             else -> false
@@ -317,6 +345,11 @@ class CompanionAppService : Service() {
         synchronized(companionUserLock) {
             routeSync.connectionChanged(bloodhoundLinkReady() && capRepo.gateway.session == null)
         }
+        gatewayBloodhoundSync.connectionChanged(
+            bloodhoundLinkReady() && capRepo.gateway.ready,
+            capRepo.gateway.session,
+            capRepo.gateway.supportsBloodhound
+        )
     }
 
     @SuppressLint("MissingPermission")
@@ -411,8 +444,9 @@ class CompanionAppService : Service() {
             bhRepo.activeUid.collect {
                 bloodhoundSyncMutex.withLock {
                     refreshBloodhoundConnection()
-                    if (capRepo.gateway.session != null) return@withLock
-                    bloodhoundSync.localTargetChanged()
+                    if (capRepo.gateway.session != null && bhRepo.routeFollow.value == null) {
+                        gatewayBloodhoundSync.localTargetChanged()
+                    } else bloodhoundSync.localTargetChanged()
                 }
             }
         }
@@ -420,8 +454,9 @@ class CompanionAppService : Service() {
             bhRepo.activeBhItemMap.collect {
                 bloodhoundSyncMutex.withLock {
                     refreshBloodhoundConnection()
-                    if (capRepo.gateway.session != null) return@withLock
-                    bloodhoundSync.localTargetChanged()
+                    if (capRepo.gateway.session != null && bhRepo.routeFollow.value == null) {
+                        gatewayBloodhoundSync.localTargetChanged()
+                    } else bloodhoundSync.localTargetChanged()
                 }
             }
         }
@@ -430,8 +465,8 @@ class CompanionAppService : Service() {
                 delay(1_000L)
                 bloodhoundSyncMutex.withLock {
                     refreshBloodhoundConnection()
-                    if (capRepo.gateway.session != null) return@withLock
-                    bloodhoundSync.checkTimeouts()
+                    if (capRepo.gateway.session != null) gatewayBloodhoundSync.checkTimeouts()
+                    else bloodhoundSync.checkTimeouts()
                     synchronized(companionUserLock) { routeSync.checkTimeouts() }
                 }
             }
@@ -729,11 +764,14 @@ class CompanionAppService : Service() {
     private val pendingLock = Any()
 
     @Volatile private var gattServiceAdded: Boolean = false
+    private var pendingGattService: BluetoothGattService? = null
+    private var gattServiceAddTimeout: Runnable? = null
     @Volatile private var handshakeWatchdogArmed: Boolean = false
     private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val HANDSHAKE_TIMEOUT_MS = 4_000L
     private val ADVERTISING_START_TIMEOUT_MS = 30_000L
     private val GATT_SERVICE_ADD_RETRY_MS = 1_000L
+    private val GATT_SERVICE_ADD_TIMEOUT_MS = 30_000L
     private val MAX_GATT_SERVICE_ADD_RETRIES = 3
 
     @SuppressLint("MissingPermission")
@@ -1229,7 +1267,8 @@ class CompanionAppService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun initBle() {
+    private fun initBle(): Unit = synchronized(advertisingLock) {
+        if (!serviceJob.isActive) return
         if (bluetoothManager == null) {
             bluetoothManager = getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager
         }
@@ -1247,7 +1286,7 @@ class CompanionAppService : Service() {
 
         if (gattServer == null) {
             Log.w(TAG, "Failed to open GATT server")
-            capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.ERROR)
+            scheduleGattServiceRetry()
             return
         }
 
@@ -1279,21 +1318,36 @@ class CompanionAppService : Service() {
         service.addCharacteristic(txCharacteristic)
         service.addCharacteristic(rxCharacteristic)
 
+        pendingGattService = service
+        val timeout = Runnable {
+            synchronized(advertisingLock) {
+                if (serviceJob.isActive && pendingGattService === service) {
+                    Log.w(TAG, "Companion GATT service registration timed out")
+                    pendingGattService = null
+                    gattServiceAddTimeout = null
+                    scheduleGattServiceRetry()
+                }
+            }
+        }
+        gattServiceAddTimeout = timeout
+        advertisingRefreshHandler.postDelayed(timeout, GATT_SERVICE_ADD_TIMEOUT_MS)
         val added = gattServer?.addService(service) ?: false
-        if (!added) {
+        if (!added && pendingGattService === service) {
             Log.w(TAG, "Failed to add companion GATT service")
-            capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.ERROR)
-        } else {
-            gattServiceAdded = true
-            Log.i(TAG, "Companion GATT service ${capRepo.COMPANION_SERVICE_UUID} added")
+            pendingGattService = null
+            clearGattServiceAddTimeout()
+            scheduleGattServiceRetry()
+        } else if (added) {
+            Log.i(TAG, "Companion GATT service ${capRepo.COMPANION_SERVICE_UUID} registration requested")
         }
     }
 
     // A Bluetooth stack restart drops every GATT server registration. Advertising A11A without
     // the server makes the phone connect and then fail with "Companion service A11A missing".
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun ensureCompanionGattService(): Boolean {
+    private fun ensureCompanionGattService(): Boolean = synchronized(advertisingLock) {
         if (gattServer != null && gattServiceAdded) return true
+        if (pendingGattService != null || gattServiceAddFailures > MAX_GATT_SERVICE_ADD_RETRIES) return false
         Log.w(TAG, "Companion GATT service missing; reopening GATT server")
         closeGattServer()
         initBle()
@@ -1328,6 +1382,25 @@ class CompanionAppService : Service() {
     @SuppressLint("MissingPermission")
     private val gattServiceRebuild = Runnable {
         if (serviceJob.isActive && connectedDevice == null) ensureCompanionGattService()
+    }
+
+    private fun clearGattServiceAddTimeout() {
+        gattServiceAddTimeout?.let(advertisingRefreshHandler::removeCallbacks)
+        gattServiceAddTimeout = null
+    }
+
+    private fun scheduleGattServiceRetry() {
+        gattServiceAdded = false
+        gattServiceAddFailures++
+        advertisingRefreshHandler.removeCallbacks(gattServiceRebuild)
+        if (serviceJob.isActive && connectedDevice == null &&
+            gattServiceAddFailures <= MAX_GATT_SERVICE_ADD_RETRIES) {
+            advertisingRefreshHandler.postDelayed(gattServiceRebuild, GATT_SERVICE_ADD_RETRY_MS)
+            Log.w(TAG, "Retrying Companion GATT registration ($gattServiceAddFailures/$MAX_GATT_SERVICE_ADD_RETRIES)")
+        } else {
+            Log.e(TAG, "Companion GATT registration stopped after $gattServiceAddFailures failures")
+        }
+        capRepo.updateBleConnectionState(ERROR)
     }
 
     private val bluetoothStateReceiver = object : BroadcastReceiver() {
@@ -1394,6 +1467,10 @@ class CompanionAppService : Service() {
         Log.d(TAG, "startAdvertising(): advertising=$advertising pending=$advertisingStartPending connectedDevice=${connectedDevice?.address}")
         if (!serviceJob.isActive || connectedDevice != null) return
         if (advertisingFailedPermanently) return
+        if (!gattServiceAdded) {
+            Log.d(TAG, "startAdvertising(): waiting for Companion GATT registration")
+            return
+        }
         if (bluetoothAdapter?.isEnabled == false) {
             // ACTION_STATE_CHANGED(STATE_ON) rebuilds the GATT server and restarts advertising.
             Log.d(TAG, "startAdvertising(): Bluetooth off; waiting for adapter")
@@ -1585,21 +1662,20 @@ class CompanionAppService : Service() {
     private val gattServerCallback = object : BluetoothGattServerCallback() {
         @SuppressLint("MissingPermission")
         override fun onServiceAdded(status: Int, service: BluetoothGattService?) {
-            if (service?.uuid != capRepo.COMPANION_SERVICE_UUID) return
-            if (status == android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
-                gattServiceAddFailures = 0
-                Log.i(TAG, "Companion GATT service registered")
-                return
+            synchronized(advertisingLock) {
+                if (!serviceJob.isActive || service == null || service !== pendingGattService) return
+                pendingGattService = null
+                clearGattServiceAddTimeout()
+                if (status == android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
+                    gattServiceAdded = true
+                    gattServiceAddFailures = 0
+                    Log.i(TAG, "Companion GATT service registered")
+                    startAdvertising()
+                } else {
+                    Log.w(TAG, "Companion GATT service registration failed status=$status")
+                    scheduleGattServiceRetry()
+                }
             }
-            gattServiceAdded = false
-            gattServiceAddFailures++
-            Log.w(TAG, "Companion GATT service registration failed status=$status attempt=$gattServiceAddFailures")
-            if (gattServiceAddFailures > MAX_GATT_SERVICE_ADD_RETRIES) {
-                capRepo.updateBleConnectionState(ERROR)
-                return
-            }
-            advertisingRefreshHandler.removeCallbacks(gattServiceRebuild)
-            advertisingRefreshHandler.postDelayed(gattServiceRebuild, GATT_SERVICE_ADD_RETRY_MS)
         }
 
         @SuppressLint("MissingPermission")
@@ -1819,7 +1895,7 @@ class CompanionAppService : Service() {
                     }
                     if (!subscriptionIsCurrent()) return@launch
                     val helloJson = if (!helloSentForConnection) {
-                        capRepo.envelopeToJson(capRepo.buildWatchInfoEnvelope())
+                        capRepo.envelopeToJson(capRepo.buildWatchInfoEnvelope(phoneRouteSessionId))
                     } else null
                     synchronized(companionUserLock) {
                         if (!subscriptionIsCurrent()) return@launch
@@ -1864,7 +1940,19 @@ class CompanionAppService : Service() {
         }
     }
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun closeGattServer() {
+    private fun closeGattServer(): Unit = synchronized(advertisingLock) {
+        try {
+            stopAdvertising()
+        } catch (error: SecurityException) {
+            advertisingFailedPermanently = true
+            Log.e(TAG, "Permission denied while stopping Companion advertising", error)
+        } catch (error: IllegalStateException) {
+            Log.w(TAG, "Advertiser unavailable while closing Companion GATT server", error)
+        }
+        pendingGattService = null
+        gattServiceAdded = false
+        clearGattServiceAddTimeout()
+        advertisingRefreshHandler.removeCallbacks(gattServiceRebuild)
         val server = gattServer
         val dev = connectedDevice
 
@@ -2307,6 +2395,64 @@ class CompanionAppService : Service() {
                     gatewayError(token, "Gateway import queue full (64)")
                 return
             }
+            if (base.type == GatewayBloodhoundSync.STATE || base.type == GatewayBloodhoundSync.RESULT) {
+                val message = org.json.JSONObject(json)
+                val token = capRepo.gateway.session
+                val generation = bloodhoundConnectionGeneration.get()
+                if (token == null || !capRepo.gateway.ready || !capRepo.gateway.supportsBloodhound ||
+                    message.optString("session") != token || !bloodhoundLinkReady()) return
+                serviceScope.launch {
+                    bloodhoundSyncMutex.withLock {
+                        if (generation != bloodhoundConnectionGeneration.get() ||
+                            token != capRepo.gateway.session || !capRepo.gateway.ready ||
+                            !capRepo.gateway.supportsBloodhound) return@withLock
+                        refreshBloodhoundConnection()
+                        try {
+                            if (base.type == GatewayBloodhoundSync.STATE) {
+                                if (!gatewayBloodhoundSync.receiveState(message)) {
+                                    Log.w(TAG, "Ignored stale or invalid Gateway Bloodhound state")
+                                }
+                            } else if (!gatewayBloodhoundSync.receiveResult(message)) {
+                                Log.w(TAG, "Ignored stale or invalid Gateway Bloodhound result")
+                            }
+                        } catch (error: IllegalArgumentException) {
+                            Log.w(TAG, "Rejected malformed Gateway Bloodhound message", error)
+                        }
+                    }
+                }
+                return
+            }
+            if (base.type == "phone_routes_snapshot") {
+                val address = connectedDevice?.address ?: return
+                val generation = bloodhoundConnectionGeneration.get()
+                require(json.toByteArray(Charsets.UTF_8).size <=
+                    com.aitech.weartak_civ.data.CompanionRouteCatalog.MAX_FRAME_BYTES) {
+                    "Phone route snapshot too large"
+                }
+                val message = org.json.JSONObject(json)
+                val snapshot = com.aitech.weartak_civ.data.CompanionRouteCatalog.parse(message)
+                synchronized(companionUserLock) {
+                    if (!currentPeer(address, generation)) return
+                    val gatewaySession = capRepo.gateway.session
+                    if (gatewaySession != null) {
+                        if (!capRepo.gateway.ready || message.optString("session") != gatewaySession) return
+                    } else {
+                        val singleSession = phoneRouteSessionId ?: return
+                        if (message.optString("session") != singleSession ||
+                            !singleSession.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))) return
+                    }
+                    val catalogSession = gatewaySession?.let { "gateway:$it" }
+                        ?: "single:${phoneRouteSessionId ?: generation}"
+                    if (catalogSession != phoneRouteCatalogSession) {
+                        phoneRouteCatalogSession = catalogSession
+                        phoneRouteCatalogSequence = -1L
+                    }
+                    if (snapshot.sequence <= phoneRouteCatalogSequence) return
+                    repo.replaceCompanionRouteCatalog(snapshot.routes)
+                    phoneRouteCatalogSequence = snapshot.sequence
+                }
+                return
+            }
             if (capRepo.gateway.session != null) {
                 Log.w(TAG, "Gateway rejected non-map/profile command: ${base.type}")
                 return
@@ -2454,7 +2600,7 @@ class CompanionAppService : Service() {
 
                 "request_watch_info" -> {
                     serviceScope.launch {
-                        val env = capRepo.buildWatchInfoEnvelope()
+                        val env = capRepo.buildWatchInfoEnvelope(phoneRouteSessionId)
                         sendJsonToCompanion(capRepo.envelopeToJson(env))
                     }
                 }

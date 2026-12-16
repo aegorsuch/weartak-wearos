@@ -469,6 +469,16 @@ class DataRepository(
         publishRoutes(_takRoutes.value - (serverId to routeUid))
     }
 
+    internal fun replaceCompanionRouteCatalog(routes: List<TakRoute>) = synchronized(routeRemovals) {
+        require(routes.all { it.phoneMirror && it.serverId.startsWith(CompanionRouteCatalog.SOURCE_PREFIX) })
+        val retained = _takRoutes.value.filterValues { !it.phoneMirror }
+        val incoming = routes.associateBy { it.serverId to it.uid }
+        require(incoming.size == routes.size && incoming.keys.none(retained::containsKey)) {
+            "Phone route catalog conflicts with an existing route"
+        }
+        publishRoutes(retained + incoming)
+    }
+
     fun removeRouteFromWatch(route: TakRoute, bloodhoundRepository: BloodhoundRepository) {
         if (bloodhoundRepository.routeFollow.value?.matches(route) == true) bloodhoundRepository.stopRoute()
         synchronized(routeRemovals) {
@@ -5847,6 +5857,9 @@ class DataRepository(
     suspend fun storeEnableCompanionAppService(enableCompanionAppService: Boolean) {
         storeNetworkToggle(ENABLE_COMPANION_APP_SERVICE, enableCompanionAppService)
     }
+
+    internal suspend fun setAdbCompanion(enabled: Boolean, policyRejection: () -> String?): String? =
+        storeNetworkToggle(ENABLE_COMPANION_APP_SERVICE, enabled, policyRejection)
 
     val getEnableChatCommands: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[ENABLE_CHAT_COMMANDS] ?: DEFAULT_ENABLE_CHAT_COMMANDS

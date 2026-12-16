@@ -155,6 +155,7 @@ class CompanionBluetoothNameTest {
         inject("capRepo\$delegate", lazyOf(cap))
         val advertiser = mockk<BluetoothLeAdvertiser>(relaxed = true)
         inject("advertiser", advertiser)
+        inject("gattServiceAdded", true)
         service.updateAdvertisingCallsign("WATCH")
 
         CompanionAppService::class.java.getDeclaredMethod("startAdvertising").apply {
