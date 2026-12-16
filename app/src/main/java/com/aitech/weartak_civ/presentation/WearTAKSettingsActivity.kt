@@ -2516,6 +2516,7 @@ fun WearTAKSettingsNav(
         }
 
         composable("passivity_alert") {
+            val durationLocale = LocalConfiguration.current.locales[0]
             WearTAKPageWithBackArrow(
                 title = stringResource(R.string.passivity_alert),
                 columnContent = {
@@ -2525,7 +2526,7 @@ fun WearTAKSettingsNav(
                             title = stringResource(R.string.passivity_warning_time),
                             state = passivityTimeouts.warningMinutes,
                             navController = navController,
-                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, context.resources.configuration.locales[0]) }
+                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
                         )
                     }
                     item {
@@ -2534,7 +2535,7 @@ fun WearTAKSettingsNav(
                             title = stringResource(R.string.passivity_alert_time),
                             state = passivityTimeouts.alertMinutes,
                             navController = navController,
-                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, context.resources.configuration.locales[0]) }
+                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
                         )
                     }
                 },

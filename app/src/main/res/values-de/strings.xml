@@ -649,4 +649,21 @@
     <string name="market_install_error">Paket konnte nicht für die Installation vorbereitet werden.</string>
     <string name="crm_settings_change_failed">CRM konnte nicht geändert werden. Plugin-Verbindung prüfen und erneut versuchen.</string>
     <string name="crm_settings_open_failed">CRM-Einstellungen konnten nicht geöffnet werden. Plugin-Verbindung prüfen und erneut versuchen.</string>
+    <string name="battery_warning_threshold">Akku-Warnschwelle</string>
+    <string name="battery_alert_threshold">Akku-Alarmschwelle</string>
+    <string name="battery_threshold_invalid">Einen Wert von 0 bis 100 Prozent eingeben. Die Warnschwelle muss über der Alarmschwelle liegen.</string>
+    <string name="battery_threshold_managed">Diese Schwelle wird von der Administration verwaltet.</string>
+    <string name="invalid_number">Eine gültige Zahl eingeben.</string>
+    <string name="value_below_minimum">Der Wert liegt unter dem Minimum.</string>
+    <string name="passivity_warning_time">Warnzeit</string>
+    <string name="passivity_alert_time">Alarmzeit</string>
+    <string name="passivity_warning_minutes">Warnzeit (Minuten)</string>
+    <string name="passivity_alert_minutes">Alarmzeit (Minuten)</string>
+    <string name="passivity_time_invalid">Die Warnzeit muss mindestens 1 Minute betragen und vor der Alarmzeit liegen. Die maximale Alarmzeit beträgt 1440 Minuten.</string>
+    <string name="high_hr_warning_length">Warnzeit hohe Herzfrequenz</string>
+    <string name="high_hr_alert_length">Alarmzeit hohe Herzfrequenz</string>
+    <string name="low_hr_warning_length">Warnzeit niedrige Herzfrequenz</string>
+    <string name="low_hr_alert_length">Alarmzeit niedrige Herzfrequenz</string>
+    <string name="exertion_warning_length">Warnzeit Belastung</string>
+    <string name="exertion_alert_length">Alarmzeit Belastung</string>
 </resources>

@@ -645,4 +645,21 @@
     <string name="market_install_error">インストール用にパッケージを準備できませんでした。</string>
     <string name="crm_settings_change_failed">CRMを変更できません。プラグインの接続を確認して、もう一度お試しください。</string>
     <string name="crm_settings_open_failed">CRM設定を開けません。プラグインの接続を確認して、もう一度お試しください。</string>
+    <string name="battery_warning_threshold">バッテリー警告しきい値</string>
+    <string name="battery_alert_threshold">バッテリー緊急通知しきい値</string>
+    <string name="battery_threshold_invalid">0～100%で入力してください。警告値は緊急通知値より大きくする必要があります。</string>
+    <string name="battery_threshold_managed">このしきい値は管理者が管理しています。</string>
+    <string name="invalid_number">有効な数値を入力してください。</string>
+    <string name="value_below_minimum">値が最小値を下回っています。</string>
+    <string name="passivity_warning_time">警告までの時間</string>
+    <string name="passivity_alert_time">緊急通知までの時間</string>
+    <string name="passivity_warning_minutes">警告までの時間（分）</string>
+    <string name="passivity_alert_minutes">緊急通知までの時間（分）</string>
+    <string name="passivity_time_invalid">警告時間は1分以上で、緊急通知時間より短くしてください。緊急通知時間の上限は1440分です。</string>
+    <string name="high_hr_warning_length">高心拍の警告時間</string>
+    <string name="high_hr_alert_length">高心拍の緊急通知時間</string>
+    <string name="low_hr_warning_length">低心拍の警告時間</string>
+    <string name="low_hr_alert_length">低心拍の緊急通知時間</string>
+    <string name="exertion_warning_length">運動負荷の警告時間</string>
+    <string name="exertion_alert_length">運動負荷の緊急通知時間</string>
 </resources>
