@@ -3232,6 +3232,10 @@ fun WearTAKSettingsNav(
                                                                 reveal.second.animateTo(targetValue = RevealValue.RightRevealing)
                                                             }
                                                         }
+                                                    } else if (pluginVm.supportsNativeMapOverlay(item.pluginId)) {
+                                                        context.startActivity(Intent(context, MapActivity::class.java).apply {
+                                                            putExtra(MapActivity.EXTRA_PLUGIN_MAP_PREVIEW, item.pluginId)
+                                                        })
                                                     } else if (pluginVm.supportsHostedMainUi(item.pluginId)) {
                                                         navController.navigate(hostedPluginMainUiRoute(item.pluginId))
                                                     } else if (!PluginActivityLauncher.launch(context, item.packageName)) {
