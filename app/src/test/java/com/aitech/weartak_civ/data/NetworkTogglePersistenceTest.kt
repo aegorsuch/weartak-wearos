@@ -23,6 +23,48 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class NetworkTogglePersistenceTest {
+    @Test fun passivityTimeoutsDefaultPersistAndRejectInvalidOrder() = runBlocking {
+        val repo = DataRepository(RuntimeEnvironment.getApplication())
+        assertEquals(DataRepository.PassivityTimeouts(), repo.getPassivityTimeouts.first())
+        assertTrue(repo.updatePassivityTimeout(warning = false, minutes = 5))
+        assertTrue(repo.updatePassivityTimeout(warning = true, minutes = 2))
+        assertEquals(DataRepository.PassivityTimeouts(2, 5),
+            DataRepository(RuntimeEnvironment.getApplication()).getPassivityTimeouts.first())
+        assertFalse(repo.updatePassivityTimeout(warning = true, minutes = 5))
+        assertFalse(repo.updatePassivityTimeout(warning = false, minutes = 2))
+        assertFalse(repo.updatePassivityTimeout(warning = true, minutes = 0))
+        assertFalse(repo.updatePassivityTimeout(warning = false, minutes = 1441))
+        assertEquals(DataRepository.PassivityTimeouts(2, 5), repo.getPassivityTimeouts.first())
+    }
+
+    @Test fun batteryThresholdEditsPersistAndRespectOrderingAndManagedValues() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val repo = DataRepository(app)
+        val restrictions = shadowOf(app.getSystemService(RestrictionsManager::class.java))
+        try {
+            restrictions.setApplicationRestrictions(Bundle())
+            assertEquals(DataRepository.BatteryThresholdResult.SAVED, repo.updateBatteryThreshold(true, 60))
+            assertEquals(DataRepository.BatteryThresholdResult.SAVED, repo.updateBatteryThreshold(false, 20))
+            val recreated = DataRepository(app)
+            assertEquals(60, recreated.getBatteryWarnPercentage.first())
+            assertEquals(20, recreated.getBatteryAlertPercentage.first())
+            assertEquals(DataRepository.BatteryThresholdResult.INVALID, repo.updateBatteryThreshold(true, 20))
+            assertEquals(DataRepository.BatteryThresholdResult.INVALID, repo.updateBatteryThreshold(false, 60))
+            assertEquals(DataRepository.BatteryThresholdResult.INVALID, repo.updateBatteryThreshold(true, 101))
+            assertEquals(DataRepository.BatteryThresholdResult.INVALID, repo.updateBatteryThreshold(false, -1))
+            restrictions.setApplicationRestrictions(Bundle().apply {
+                putInt("batt_warn_percent", 70)
+                putInt("batt_alert_percent", 15)
+            })
+            assertEquals(DataRepository.BatteryThresholdResult.MANAGED, repo.updateBatteryThreshold(true, 70))
+            assertEquals(DataRepository.BatteryThresholdResult.MANAGED, repo.updateBatteryThreshold(false, 15))
+            assertEquals(60, recreated.getBatteryWarnPercentage.first())
+            assertEquals(20, recreated.getBatteryAlertPercentage.first())
+        } finally {
+            restrictions.setApplicationRestrictions(Bundle())
+        }
+    }
+
     @Test fun adbCompanionSettingRespectsAuthorizationAndNetworkLocks() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val repo = DataRepository(context)

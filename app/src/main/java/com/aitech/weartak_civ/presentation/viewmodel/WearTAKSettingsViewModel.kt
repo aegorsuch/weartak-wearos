@@ -1,6 +1,7 @@
 package com.aitech.weartak_civ.presentation.viewmodel
 
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.runtime.MutableState
 import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.LiveData
@@ -19,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.aitech.weartak_civ.DEFAULT_BLOODHOUND_PROXIMITY_INTENSITY
 import com.aitech.weartak_civ.DEFAULT_BLOODHOUND_PROXIMITY_RADIUS_METERS
+import com.aitech.weartak_civ.DEFAULT_BATT_ALERT_PERCENTAGE
+import com.aitech.weartak_civ.DEFAULT_BATT_WARNING_PERCENTAGE
 import com.aitech.weartak_civ.DEFAULT_CONSTANT_REPORTING_INTERVAL
 import com.aitech.weartak_civ.DEFAULT_CRM_MODERATE_MAX_THRESHOLD
 import com.aitech.weartak_civ.DEFAULT_CRM_POOR_MAX_THRESHOLD
@@ -1371,6 +1374,28 @@ fun displaySitxGroupDialog(
             initialValue = DEFAULT_ENABLE_BATTERY_ALERTS
         )
 
+    val savedBatteryWarning = dataRepository.getBatteryWarnPercentage.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), DEFAULT_BATT_WARNING_PERCENTAGE
+    )
+    val savedBatteryAlert = dataRepository.getBatteryAlertPercentage.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), DEFAULT_BATT_ALERT_PERCENTAGE
+    )
+
+    fun storeBatteryThreshold(warning: Boolean, percent: Int) {
+        viewModelScope.launch {
+            when (dataRepository.updateBatteryThreshold(warning, percent)) {
+                DataRepository.BatteryThresholdResult.SAVED -> {
+                    if (warning) MainActivity.battWarnPercent = percent
+                    else MainActivity.battAlertPercent = percent
+                }
+                DataRepository.BatteryThresholdResult.INVALID ->
+                    Toast.makeText(WearTakApplication.AppCtx.app, R.string.battery_threshold_invalid, Toast.LENGTH_LONG).show()
+                DataRepository.BatteryThresholdResult.MANAGED ->
+                    Toast.makeText(WearTakApplication.AppCtx.app, R.string.battery_threshold_managed, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun storeEnableBatteryAlerts(enable: Boolean) {
         viewModelScope.launch {
             dataRepository.storeEnableBatteryAlerts(enable)
@@ -1386,6 +1411,18 @@ fun displaySitxGroupDialog(
 
     fun storeEnablePassivityAlert(enabled: Boolean) {
         viewModelScope.launch { dataRepository.storeEnablePassivityAlert(enabled) }
+    }
+
+    val savedPassivityTimeouts = dataRepository.getPassivityTimeouts.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), DataRepository.PassivityTimeouts()
+    )
+
+    fun storePassivityTimeout(warning: Boolean, minutes: Int) {
+        viewModelScope.launch {
+            if (!dataRepository.updatePassivityTimeout(warning, minutes)) {
+                Toast.makeText(WearTakApplication.AppCtx.app, R.string.passivity_time_invalid, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     val savedEnablePhysiologicalAlerts: StateFlow<Boolean> =

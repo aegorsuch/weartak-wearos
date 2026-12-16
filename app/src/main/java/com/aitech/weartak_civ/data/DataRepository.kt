@@ -6361,6 +6361,28 @@ class DataRepository(
         context.dataStore.edit { it[ENABLE_PASSIVITY_ALERT] = enabled }
     }
 
+    data class PassivityTimeouts(val warningMinutes: Int = 1, val alertMinutes: Int = 3)
+
+    val getPassivityTimeouts: Flow<PassivityTimeouts> = context.dataStore.data.map { prefs ->
+        PassivityTimeouts(
+            prefs[PASSIVITY_WARNING_MINUTES] ?: 1,
+            prefs[PASSIVITY_ALERT_MINUTES] ?: 3,
+        )
+    }
+
+    internal suspend fun updatePassivityTimeout(warning: Boolean, minutes: Int): Boolean {
+        var saved = false
+        context.dataStore.edit { prefs ->
+            val warningMinutes = if (warning) minutes else prefs[PASSIVITY_WARNING_MINUTES] ?: 1
+            val alertMinutes = if (warning) prefs[PASSIVITY_ALERT_MINUTES] ?: 3 else minutes
+            if (warningMinutes in 1..1439 && alertMinutes in 2..1440 && warningMinutes < alertMinutes) {
+                if (warning) prefs[PASSIVITY_WARNING_MINUTES] = minutes else prefs[PASSIVITY_ALERT_MINUTES] = minutes
+                saved = true
+            }
+        }
+        return saved
+    }
+
     val getEnablePhysiologicalAlerts: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[ENABLE_PHYSIOLOGICAL_ALERTS] ?: DEFAULT_ENABLE_PHYSIOLOGICAL_ALERTS
     }
@@ -6512,6 +6534,28 @@ class DataRepository(
         context.dataStore.edit { prefs ->
             prefs[BATT_ALERT_PERCENT] = percent
         }
+    }
+
+    internal enum class BatteryThresholdResult { SAVED, INVALID, MANAGED }
+
+    internal suspend fun updateBatteryThreshold(warning: Boolean, percent: Int): BatteryThresholdResult {
+        val restriction = if (warning) "batt_warn_percent" else "batt_alert_percent"
+        var result = BatteryThresholdResult.INVALID
+        context.dataStore.edit { prefs ->
+            val managed = context.getSystemService(android.content.RestrictionsManager::class.java)
+                ?.applicationRestrictions?.containsKey(restriction) == true
+            val warn = if (warning) percent else prefs[BATT_WARN_PERCENT] ?: DEFAULT_BATT_WARNING_PERCENTAGE
+            val alert = if (warning) prefs[BATT_ALERT_PERCENT] ?: DEFAULT_BATT_ALERT_PERCENTAGE else percent
+            result = when {
+                managed -> BatteryThresholdResult.MANAGED
+                warn !in 0..100 || alert !in 0..100 || alert >= warn -> BatteryThresholdResult.INVALID
+                else -> {
+                    if (warning) prefs[BATT_WARN_PERCENT] = percent else prefs[BATT_ALERT_PERCENT] = percent
+                    BatteryThresholdResult.SAVED
+                }
+            }
+        }
+        return result
     }
 
     val getPhysiologicalMetricAge: Flow<Int> = context.dataStore.data.map { prefs ->
@@ -7125,6 +7169,8 @@ class DataRepository(
         private val SELECTED_PHYSIO_METRIC = stringPreferencesKey("selected_physio_metric")
         private val ENABLE_PHYSIOLOGICAL_ALERTS = booleanPreferencesKey("enable_physiological_alerts")
         private val ENABLE_PASSIVITY_ALERT = booleanPreferencesKey("enable_passivity_alert")
+        private val PASSIVITY_WARNING_MINUTES = intPreferencesKey("passivity_warning_minutes")
+        private val PASSIVITY_ALERT_MINUTES = intPreferencesKey("passivity_alert_minutes")
         private val ENABLE_COMPANION_APP_SERVICE = booleanPreferencesKey("enable_companion_app_service")
         private val ENABLE_CHAT_COMMANDS = booleanPreferencesKey("enable_chat_commands")
         private val ENABLE_SENSOR_MANAGER = booleanPreferencesKey("enable_sensor_manager")
