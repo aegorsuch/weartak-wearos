@@ -8,19 +8,30 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal object DiagnosticsPackage {
-    suspend fun bytes(positionLog: PositionLog, diagnostics: AppDiagnostics): ByteArray {
+    suspend fun bytes(
+        positionLog: PositionLog,
+        diagnostics: AppDiagnostics,
+        bonded: BondedLocationDiagnostics? = null,
+    ): ByteArray {
         val output = LimitedPackageBuffer()
-        write(output, positionLog, diagnostics)
+        write(output, positionLog, diagnostics, bonded)
         return output.toByteArray()
     }
 
     suspend fun write(
         output: OutputStream,
         positionLog: PositionLog,
-        diagnostics: AppDiagnostics
+        diagnostics: AppDiagnostics,
+        bonded: BondedLocationDiagnostics? = null,
     ) {
-        val events = diagnostics.exportJson()
+        val events = if (bonded == null) diagnostics.exportJson() else null
         val packageId = UUID.randomUUID().toString()
+        val contents = if (bonded == null) """
+                <Content zipEntry="FILES/positions.csv" ignore="false"><Parameter name="isCOT" value="false"/></Content>
+                <Content zipEntry="FILES/diagnostics.json" ignore="false"><Parameter name="isCOT" value="false"/></Content>
+        """.trimIndent() else """
+                <Content zipEntry="FILES/log.json" ignore="false"><Parameter name="isCOT" value="false"/></Content>
+        """.trimIndent()
         val manifest = """
             <MissionPackageManifest version="2">
               <Configuration>
@@ -30,8 +41,7 @@ internal object DiagnosticsPackage {
                 <Parameter name="onReceiveDelete" value="false"/>
               </Configuration>
               <Contents>
-                <Content zipEntry="FILES/positions.csv" ignore="false"><Parameter name="isCOT" value="false"/></Content>
-                <Content zipEntry="FILES/diagnostics.json" ignore="false"><Parameter name="isCOT" value="false"/></Content>
+                $contents
                 <Content zipEntry="FILES/README.txt" ignore="false"><Parameter name="isCOT" value="false"/></Content>
               </Contents>
             </MissionPackageManifest>
@@ -43,11 +53,16 @@ internal object DiagnosticsPackage {
                 zip.closeEntry()
             }
             writeEntry("MANIFEST/manifest.xml", manifest)
-            zip.putNextEntry(ZipEntry("FILES/positions.csv"))
-            val writer = zip.writer(Charsets.UTF_8)
-            positionLog.export(writer)
-            zip.closeEntry()
-            writeEntry("FILES/diagnostics.json", events)
+            if (bonded == null) {
+                zip.putNextEntry(ZipEntry("FILES/positions.csv"))
+                positionLog.export(zip.writer(Charsets.UTF_8))
+                zip.closeEntry()
+                writeEntry("FILES/diagnostics.json", requireNotNull(events))
+            } else {
+                zip.putNextEntry(ZipEntry("FILES/log.json"))
+                CombinedDiagnosticsLog.write(zip, positionLog, diagnostics, bonded)
+                zip.closeEntry()
+            }
             writeEntry("FILES/README.txt", """
                 Sensitive location history. Limit distribution.
                 Accuracy is Android Location.accuracy: estimated 68% horizontal radius in metres.

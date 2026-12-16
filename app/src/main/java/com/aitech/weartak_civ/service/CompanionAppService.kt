@@ -67,6 +67,16 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.greenrobot.eventbus.EventBus
 
+internal fun isCompanionSelfPli(message: org.json.JSONObject, deviceUid: String): Boolean {
+    val type = message.optString("msgType")
+    if (type == "pli") return true
+    if (type != "gateway_cot") return false
+    val parser = com.aitech.weartak_civ.cot.CotMessageParser
+    val xml = message.optString("cot")
+    return parser.eventUidOrNull(xml) == deviceUid &&
+        parser.eventTypeOrNull(xml)?.let(parser::isUserPositionType) == true
+}
+
 /**
  * CompanionAppService:
  * - Foreground start via Utils.startForegroundServiceCompat
@@ -108,13 +118,6 @@ class CompanionAppService : Service() {
         }
     }
 
-    internal fun beginGraceForPreviouslyReadyCompanion() {
-        if (repo.companionEverReady.value == true) {
-            Log.i(TAG, "Previously ready Companion found; delaying direct transports until Companion is ready")
-            repo.setCompanionTransportPending()
-        }
-    }
-
     private val bhRepo by lazy { (applicationContext as WearTakApplication).bhRepo }
     private val bloodhoundSyncMutex = Mutex()
     private val bloodhoundConnectionGeneration = java.util.concurrent.atomic.AtomicLong()
@@ -140,6 +143,7 @@ class CompanionAppService : Service() {
     }
     private fun advanceCompanionGeneration() = synchronized(companionUserLock) {
         bloodhoundConnectionGeneration.incrementAndGet()
+        repo.setCompanionAppDisconnected()
         selfStatus.reset()
         repo.clearCompanionUsers()
         if (phoneRoutesReceived) {
@@ -147,12 +151,15 @@ class CompanionAppService : Service() {
             bhRepo.disconnectPhoneRoute()
         }
     }
-    internal fun beginCompanionSubscription() {
-        // Samsung can reopen a GATT client without disconnecting the shared physical link.
+    private fun invalidateCompanionSubscription() {
         advanceCompanionGeneration()
         rxBuf.clear()
         capRepo.gateway.reset()
         helloSentForConnection = false
+    }
+    internal fun beginCompanionSubscription() {
+        // Samsung can reopen a GATT client without disconnecting the shared physical link.
+        invalidateCompanionSubscription()
         Log.i(TAG, "New companion subscription generation=${bloodhoundConnectionGeneration.get()}")
     }
     private val phoneManagementSettingsMutex = Mutex()
@@ -234,6 +241,8 @@ class CompanionAppService : Service() {
         val diagnostic: Boolean = false,
         val moppGeneration: Long? = null,
         val laceGeneration: Long? = null,
+        val reportingGeneration: Long? = null,
+        val testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     )
     private val bloodhoundFrames = kotlinx.coroutines.channels.Channel<BloodhoundFrame>(64)
     private val locationDiagnosticFrames =
@@ -386,7 +395,8 @@ class CompanionAppService : Service() {
                 sendChunkedNotify(
                     frame.bytes, frame.chunkSize, expectedAddress = frame.address,
                     expectedGeneration = frame.generation, diagnostics = frame.diagnostic,
-                    laceGeneration = frame.laceGeneration
+                    laceGeneration = frame.laceGeneration, reportingGeneration = frame.reportingGeneration,
+                    testDispatch = frame.testDispatch,
                 )
             }
         }
@@ -583,7 +593,11 @@ class CompanionAppService : Service() {
     private fun sendBloodhoundControl(json: String): Boolean = sendBloodhoundControl(json, null)
 
     @SuppressLint("MissingPermission")
-    private fun sendBloodhoundControl(json: String, moppGeneration: Long?, laceGeneration: Long? = null): Boolean {
+    private fun sendBloodhoundControl(
+        json: String, moppGeneration: Long?, laceGeneration: Long? = null, reportingGeneration: Long? = null,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
+    ): Boolean {
+        if (!gatewayTestActive(testDispatch)) return false
         if (!com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.isCurrent(moppGeneration)) return false
         if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) return false
         if (capRepo.gateway.session != null) {
@@ -596,7 +610,8 @@ class CompanionAppService : Service() {
         val bytes = "$json\n".toByteArray(Charsets.UTF_8)
         val maxPayload = maxNotifyPayloadBytes()
         return bloodhoundFrames.trySend(BloodhoundFrame(bytes, address, generation, maxPayload,
-            moppGeneration = moppGeneration, laceGeneration = laceGeneration)).isSuccess
+            moppGeneration = moppGeneration, laceGeneration = laceGeneration,
+            reportingGeneration = reportingGeneration, testDispatch = testDispatch)).isSuccess
     }
 
     @SuppressLint("MissingPermission")
@@ -709,7 +724,8 @@ class CompanionAppService : Service() {
     private var advertiser: BluetoothLeAdvertiser? = null
     private var gattServer: BluetoothGattServer? = null
 
-    private val pendingJson = ArrayDeque<String>(MAX_PENDING_JSON)
+    private data class PendingJson(val json: String, val reportingGeneration: Long?)
+    private val pendingJson = ArrayDeque<PendingJson>(MAX_PENDING_JSON)
     private val pendingLock = Any()
 
     @Volatile private var gattServiceAdded: Boolean = false
@@ -770,20 +786,20 @@ class CompanionAppService : Service() {
         watchdogHandler.removeCallbacksAndMessages(null)
     }
 
-    private fun enqueueJson(json: String) {
+    private fun enqueueJson(json: String, reportingGeneration: Long? = null) {
         if (isSensitiveChatJson(json)) return
         synchronized(pendingLock) {
-            pendingJson.removeAll(::isSensitiveChatJson)
+            pendingJson.removeAll { isSensitiveChatJson(it.json) }
             while (pendingJson.size >= MAX_PENDING_JSON) {
                 pendingJson.removeFirst()
             }
-            pendingJson.addLast(json)
+            pendingJson.addLast(PendingJson(json, reportingGeneration))
         }
     }
 
-    private fun drainPending(): List<String> {
+    private fun drainPending(): List<PendingJson> {
         synchronized(pendingLock) {
-            val out = pendingJson.filterNot(::isSensitiveChatJson)
+            val out = pendingJson.filterNot { isSensitiveChatJson(it.json) }
             pendingJson.clear()
             return out
         }
@@ -796,7 +812,7 @@ class CompanionAppService : Service() {
     @org.greenrobot.eventbus.Subscribe
     fun onPurgeSensitiveEnrollments(@Suppress("UNUSED_PARAMETER") event:
         com.aitech.weartak_civ.command.PurgeSensitiveEnrollmentCopies) {
-        synchronized(pendingLock) { pendingJson.removeAll(::isSensitiveChatJson) }
+        synchronized(pendingLock) { pendingJson.removeAll { isSensitiveChatJson(it.json) } }
     }
 
     private fun isSensitiveChatJson(json: String): Boolean {
@@ -889,7 +905,7 @@ class CompanionAppService : Service() {
         if (!bleSendReady()) return
         val batch = drainPending()
         for (j in batch) {
-            sendJsonToCompanion(j) // will still enforce MTU payload cap
+            sendJsonToCompanion(j.json, j.reportingGeneration)
         }
     }
 
@@ -943,10 +959,8 @@ class CompanionAppService : Service() {
         phoneManagedRestoreNotBefore =
             android.os.SystemClock.elapsedRealtime() + PhoneManagementLease.TIMEOUT_MS
 
-        // Arm the startup grace before the BLE server can delay other service startup.
         bluetoothManager = getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager
         bluetoothAdapter = bluetoothManager?.adapter
-        beginGraceForPreviouslyReadyCompanion()
 
         // 4) Initialize BLE server + GATT service
         initBle()
@@ -1007,8 +1021,11 @@ class CompanionAppService : Service() {
             }
         }
         serviceScope.launch {
-            for ((token, xml, laceGeneration) in capRepo.gatewayCotEvents) {
+            for ((token, xml, laceGeneration, reportingGeneration, testDispatch) in capRepo.gatewayCotEvents) {
+                if (!gatewayTestActive(testDispatch)) continue
                 if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) continue
+                if (reportingGeneration != null &&
+                    !repo.selfPliReportingState.first().permits(reportingGeneration)) continue
                 if (com.aitech.weartak_civ.command.SensitiveEnrollment.containsSensitiveXml(xml)) continue
                 if (token != capRepo.gateway.session) continue
                 val deadline = System.currentTimeMillis() + 10_000L
@@ -1021,7 +1038,8 @@ class CompanionAppService : Service() {
                     continue
                 }
                 try {
-                    if (!sendBloodhoundControl(capRepo.gateway.envelope(xml), null, laceGeneration)) {
+                    if (!sendBloodhoundControl(capRepo.gateway.envelope(xml), null, laceGeneration,
+                            reportingGeneration, testDispatch)) {
                         Log.w(TAG, "Gateway notification queue full; CoT dropped")
                     }
                 } catch (error: RuntimeException) {
@@ -1031,6 +1049,8 @@ class CompanionAppService : Service() {
         }
         serviceScope.launch {
             capRepo.outboundBleCotEvents.collect { event ->
+                if (event is CompanionAppRepository.OutboundCotEvent.Pli &&
+                    !repo.selfPliReportingState.first().permits(event.snapshot.reportingGeneration)) return@collect
                 if (event is CompanionAppRepository.OutboundCotEvent.Chat &&
                     com.aitech.weartak_civ.command.SensitiveEnrollment.isSensitiveText(event.snapshot.message)) return@collect
                 if (!capRepo.companionAppReady.value) {
@@ -1077,11 +1097,11 @@ class CompanionAppService : Service() {
 
                 if (!capRepo.companionAppReady.value || !notificationsEnabled) {
                     Log.i(TAG, "Companion not ready; queueing BLE event")
-                    enqueueJson(json)
+                    enqueueJson(json, (event as? CompanionAppRepository.OutboundCotEvent.Pli)?.snapshot?.reportingGeneration)
                     return@collect
                 }
                 flushPendingIfReady()
-                sendJsonToCompanion(json)
+                sendJsonToCompanion(json, (event as? CompanionAppRepository.OutboundCotEvent.Pli)?.snapshot?.reportingGeneration)
             }
         }
     }
@@ -1778,11 +1798,18 @@ class CompanionAppService : Service() {
             Log.d(TAG, "CCCD write from ${device.address}, enable=$enableNoti disable=$disableNoti")
 
             if (enableNoti) {
-                beginCompanionSubscription()
-                notificationsEnabled = true
-                disarmHandshakeWatchdog()
+                val subscriptionGeneration = synchronized(companionUserLock) {
+                    beginCompanionSubscription()
+                    notificationsEnabled = true
+                    disarmHandshakeWatchdog()
+                    bloodhoundConnectionGeneration.get()
+                }
+                fun subscriptionIsCurrent(): Boolean =
+                    serviceJob.isActive && notificationsEnabled && isActive(device) && isBonded(device) &&
+                        bloodhoundConnectionGeneration.get() == subscriptionGeneration
 
                 serviceScope.launch {
+                    if (!subscriptionIsCurrent()) return@launch
                     try {
                         CotDispatchService.prepareForCompanionHandoffIfRunning()
                     } catch (error: kotlinx.coroutines.CancellationException) {
@@ -1790,15 +1817,20 @@ class CompanionAppService : Service() {
                     } catch (error: Exception) {
                         Log.e(TAG, "Failed to expire direct self PLI before Companion handoff", error)
                     }
-                    repo.setCompanionAppConnected()
-                    capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.SERVICES_READY)
-                    if (!helloSentForConnection) {
-                        helloSentForConnection = true
-                        val env = capRepo.buildWatchInfoEnvelope()
-                        val json = capRepo.envelopeToJson(env)
-                        sendJsonToCompanion(json)
+                    if (!subscriptionIsCurrent()) return@launch
+                    val helloJson = if (!helloSentForConnection) {
+                        capRepo.envelopeToJson(capRepo.buildWatchInfoEnvelope())
+                    } else null
+                    synchronized(companionUserLock) {
+                        if (!subscriptionIsCurrent()) return@launch
+                        repo.setCompanionAppConnected()
+                        capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.SERVICES_READY)
+                        if (helloJson != null && !helloSentForConnection) {
+                            helloSentForConnection = true
+                            sendJsonToCompanion(helloJson)
+                        }
+                        flushPendingIfReady()
                     }
-                    flushPendingIfReady()
                 }
 
                 respond(BluetoothGatt.GATT_SUCCESS)
@@ -1806,10 +1838,12 @@ class CompanionAppService : Service() {
             }
 
             if (disableNoti) {
-                notificationsEnabled = false
-                selfStatus.reset()
-                repo.setCompanionAppDisconnected()
-                capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.CONNECTED)
+                synchronized(companionUserLock) {
+                    notificationsEnabled = false
+                    selfStatus.reset()
+                    repo.setCompanionAppDisconnected()
+                    capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.CONNECTED)
+                }
                 respond(BluetoothGatt.GATT_SUCCESS)
                 return
             }
@@ -1870,12 +1904,12 @@ class CompanionAppService : Service() {
      * a MarkerSnapshot -> Envelope -> JSON.
      */
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    fun sendJsonToCompanion(json: String) {
-        sendJsonForPeer(json, connectedDevice?.address, bloodhoundConnectionGeneration.get())
+    fun sendJsonToCompanion(json: String, reportingGeneration: Long? = null) {
+        sendJsonForPeer(json, connectedDevice?.address, bloodhoundConnectionGeneration.get(), reportingGeneration)
     }
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun sendJsonForPeer(json: String, address: String?, generation: Long) {
+    private fun sendJsonForPeer(json: String, address: String?, generation: Long, reportingGeneration: Long? = null) {
         if (isSensitiveChatJson(json)) return
         if (address == null || !currentPeer(address, generation)) {
             Log.w(TAG, "Dropping companion JSON for ended/unready connection")
@@ -1935,7 +1969,7 @@ class CompanionAppService : Service() {
         val bytes = framed.toByteArray(Charsets.UTF_8)
         val maxPayload = maxNotifyPayloadBytes()
         notifyScope.launch {
-            sendChunkedNotify(bytes, maxPayload, address, generation)
+            sendChunkedNotify(bytes, maxPayload, address, generation, reportingGeneration = reportingGeneration)
         }
 
         /*
@@ -1966,7 +2000,10 @@ class CompanionAppService : Service() {
         expectedGeneration: Long? = null,
         diagnostics: Boolean = false,
         laceGeneration: Long? = null,
+        reportingGeneration: Long? = null,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
     ) {
+        if (!gatewayTestActive(testDispatch)) return
         if (capRepo.gateway.session != null) {
             val message = org.json.JSONObject(bytes.toString(Charsets.UTF_8))
             if (!gatewayAllowsControl(message, expectedGeneration ?: bloodhoundConnectionGeneration.get())) return
@@ -1993,6 +2030,8 @@ class CompanionAppService : Service() {
             Log.d(TAG, "Dropping diagnostics notification while operational traffic is active")
             return
         }
+        val streamGeneration = bloodhoundConnectionGeneration.get()
+        var offset = 0
         try {
             if (!com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(laceGeneration)) {
                 selfStatus.invalidateSentSnapshot()
@@ -2000,11 +2039,14 @@ class CompanionAppService : Service() {
             }
             val message = org.json.JSONObject(bytes.toString(Charsets.UTF_8))
             val type = message.optString("msgType")
+            if ((reportingGeneration != null || isCompanionSelfPli(message, repo.androidDeviceUid)) &&
+                (reportingGeneration == null ||
+                    !repo.selfPliReportingState.first().permits(reportingGeneration))) return
             val gatewayToken = if (type.startsWith("gateway_")) message.optString("session") else null
             if (capRepo.gateway.session != null &&
                 !gatewayAllowsControl(message, expectedGeneration ?: bloodhoundConnectionGeneration.get())) return
-            var offset = 0
             while (offset < bytes.size) {
+                if (!gatewayTestActive(testDispatch)) return
                 if (gatewayToken != null && gatewayToken != capRepo.gateway.session) return
                 if (expectedAddress != null &&
                     (device.address != expectedAddress || connectedDevice != device || !bloodhoundLinkReady() ||
@@ -2019,7 +2061,10 @@ class CompanionAppService : Service() {
                 tx.value = chunk
 
                 val ok = try {
-                    server.notifyCharacteristicChanged(device, tx, false)
+                    if (testDispatch == null) server.notifyCharacteristicChanged(device, tx, false)
+                    else AdbTestControls.whileActive(applicationContext, testDispatch) {
+                        server.notifyCharacteristicChanged(device, tx, false)
+                    } ?: false
                 } catch (t: Throwable) {
                     Log.w(TAG, "notifyCharacteristicChanged threw", t)
                     false
@@ -2038,10 +2083,35 @@ class CompanionAppService : Service() {
                 if (offset < bytes.size) delay(NOTIFY_CHUNK_DELAY_MS)
             }
         } finally {
-            notifyMutex.unlock()
+            try {
+                if (testDispatch != null && offset > 0 && offset < bytes.size) {
+                    // A delimiter could execute already-complete JSON after authorization was revoked.
+                    synchronized(companionUserLock) {
+                        if (gattServer === server && connectedDevice == device &&
+                            bloodhoundConnectionGeneration.get() == streamGeneration) {
+                            Log.w(TAG, "Incomplete Gateway test frame request=${testDispatch.requestId}; disconnecting peer")
+                            notificationsEnabled = false
+                            invalidateCompanionSubscription()
+                            try {
+                                server.cancelConnection(device)
+                            } catch (error: RuntimeException) {
+                                Log.e(TAG, "Could not disconnect peer after incomplete Gateway test frame", error)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                notifyMutex.unlock()
+            }
         }
 
         Log.d(TAG, "sendChunkedNotify: sent ${bytes.size} bytes in chunks (maxPayload=$maxPayload)")
+    }
+
+    private fun gatewayTestActive(test: com.aitech.weartak_civ.cot.CotTestDispatch?): Boolean {
+        if (test == null || AdbTestControls.isActive(applicationContext, test)) return true
+        Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=inactive_or_expired")
+        return false
     }
     private val rxBuf = com.aitech.weartak_civ.cot.CompanionJsonFramer()
 
@@ -2181,9 +2251,13 @@ class CompanionAppService : Service() {
     @SuppressLint("MissingPermission")
     private fun handleCompanionLine(json: String) {
         Log.d(TAG, "RX from companion bytes=${json.toByteArray().size}")
+        var receivePhase = "envelope"
+        var receiveReason = "invalid_envelope"
 
         try {
             val base = gson.fromJson(json, CompanionAppRepository.EnvelopeBase::class.java)
+            receivePhase = "command"
+            receiveReason = "command_failed"
             if (base.type == "self_status_capability") {
                 synchronized(companionUserLock) {
                     require(bloodhoundLinkReady()) { "Self status capability requires bonded ready transport" }
@@ -2193,7 +2267,21 @@ class CompanionAppService : Service() {
                 return
             }
             if (base.type == "gateway_hello") {
-                require(bloodhoundLinkReady()) { "Gateway requires bonded ready transport" }
+                receivePhase = "gateway_hello_transport"
+                receiveReason = "transport_not_ready"
+                require(bloodhoundLinkReady()) {
+                    receiveReason = when {
+                        connectedDevice == null -> "no_peer"
+                        gattServer == null || txCharacteristic == null -> "gatt_unavailable"
+                        !notificationsEnabled -> "cccd_disabled"
+                        !capRepo.companionAppReady.value -> "app_not_ready"
+                        connectedDevice?.bondState != BluetoothDevice.BOND_BONDED -> "peer_not_bonded"
+                        else -> "transport_not_ready"
+                    }
+                    "Gateway requires bonded ready transport"
+                }
+                receivePhase = "gateway_hello_protocol"
+                receiveReason = "protocol_validation_failed"
                 val ack = capRepo.gateway.negotiate(org.json.JSONObject(json))
                 serviceScope.launch {
                     bloodhoundSyncMutex.withLock { refreshBloodhoundConnection() }
@@ -2616,7 +2704,8 @@ class CompanionAppService : Service() {
 
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
-            Log.w(TAG, "Failed to parse RX JSON bytes=${json.toByteArray().size}")
+            Log.w(TAG, "Failed to parse RX JSON bytes=${json.toByteArray().size} " +
+                "phase=$receivePhase reason=$receiveReason exception=${t.javaClass.simpleName}")
             gatewayError(capRepo.gateway.session, "Gateway receive error")
         }
     }

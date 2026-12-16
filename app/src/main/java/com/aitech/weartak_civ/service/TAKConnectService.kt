@@ -78,15 +78,8 @@ import com.aitech.weartak_civ.manager.MulticastWifiRequest
 import kotlinx.coroutines.flow.StateFlow
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.dataRepository
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableEsriEndpoint
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.enableTabletCommandEndpoint
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.esriEndpoint
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.mainActivity
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.tabletCommandApikey
-import com.aitech.weartak_civ.presentation.MainActivity.Constants.tabletCommandEndpoint
 import com.aitech.weartak_civ.presentation.requestStatusIconsComplicationUpdate
-import com.aitech.weartak_civ.service.CotDispatchService.Companion.esriGeojsonMsg
-import com.aitech.weartak_civ.service.CotDispatchService.Companion.tabletCommandJsonMsg
 import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
 import com.aitech.weartak_civ.service.LicenseManager.isLicenseValid
 import com.aitech.weartak_civ.data.takserver.TakEnrollment
@@ -166,6 +159,7 @@ import com.aitech.weartak_civ.data.takserver.TakConnectionCloser
 import com.aitech.weartak_civ.data.takserver.withSessionResponse
 
 class TAKConnectService: Service() {
+    internal enum class DiagnosticsDeliveryResult { RECEIVED, REJECTED, UNCONFIRMED }
     var networkManager: NetworkManager? = null
     private var multicastWifiRequest: MulticastWifiRequest? = null
     private var offBodyScheduler: OffBodyTakScheduler? = null
@@ -516,7 +510,10 @@ class TAKConnectService: Service() {
                                     ingestCot(envelope.copy(sourceSessionId = session))
                                 }
                             } finally {
-                                if (activeMulticastSource?.second == session) activeMulticastSource = null
+                                if (activeMulticastSource?.second == session) {
+                                    activeMulticastSource = null
+                                    localDiagnosticsPeers.clear()
+                                }
                             }
                         }
                     }
@@ -561,9 +558,7 @@ class TAKConnectService: Service() {
             configurationMutex.withLock {
                 val takServers: List<TakServerItem> = dataRepository.tryAwaitTakServerList()
                     ?: return@withLock
-                enableEsriEndpoint = dataRepository.getEnableEsriEndpoint.first()
                 takEndpointEnabled = dataRepository.getEnableTakEndpoint.first()
-                esriEndpoint = dataRepository.getEsriEndpoint.first()
                 reconcileTakServers(takServers)
             }
         }
@@ -990,6 +985,13 @@ class TAKConnectService: Service() {
         @Volatile private var connectionScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         private val channelTraceSequence = AtomicInteger(0)
         private val dataPackageSlot = java.util.concurrent.Semaphore(1)
+        private val pendingDiagnosticsDeliveries =
+            java.util.concurrent.ConcurrentHashMap<String, PendingDiagnosticsDelivery>()
+        private val pendingLocalDiagnosticsDeliveries =
+            java.util.concurrent.ConcurrentHashMap<String, PendingLocalDiagnosticsDelivery>()
+        private data class LocalDiagnosticsPeer(val address: String, val sessionId: String, val seenAt: Long)
+        private val localDiagnosticsPeers = ConcurrentHashMap<String, LocalDiagnosticsPeer>()
+
         @Volatile private var activeMulticastSource: Pair<Network, String>? = null
         @Volatile private var activeTcpSource: Pair<Network, String>? = null
         @Volatile private var activeTcpReceiver: CotTcpReceiver? = null
@@ -2189,6 +2191,80 @@ class TAKConnectService: Service() {
                 com.aitech.weartak_civ.integration.plugin.PluginTakServer(it.serverId, it.name)
             }
 
+        internal fun localDiagnosticsAvailable(): Boolean = activeMulticastSource != null &&
+            !serviceStopping && !dataRepository.isCompanionConnected.value
+
+        internal fun localDiagnosticsRecipients(): Set<String> {
+            val session = activeMulticastSource?.second ?: return emptySet()
+            val cutoff = System.currentTimeMillis() - 300_000
+            return localDiagnosticsPeers.entries.filter {
+                it.value.sessionId == session && it.value.seenAt >= cutoff
+            }.mapTo(mutableSetOf()) { it.key }
+        }
+
+        internal suspend fun sendLocalDiagnosticsPackage(
+            recipientUid: String,
+            bytes: ByteArray,
+            onOfferWritten: suspend () -> Unit,
+        ): DiagnosticsDeliveryResult = withContext(Dispatchers.IO) {
+            require(bytes.isNotEmpty() && bytes.size <= com.aitech.weartak_civ.data.takserver.MAX_DATA_PACKAGE_BYTES)
+            val source = activeMulticastSource ?: throw IOException("Local Wi-Fi is not connected")
+            val peer = localDiagnosticsPeers[recipientUid] ?: throw IOException("Local recipient unavailable")
+            if (!localDiagnosticsAvailable() || peer.sessionId != source.second ||
+                recipientUid !in localDiagnosticsRecipients() ||
+                dataRepository.receivedUserList.value.none {
+                    it.uid == recipientUid && it.uid != MainActivity.device_uid &&
+                        it.staleTime > System.currentTimeMillis() && !it.chatEndpoint.isNullOrBlank()
+                }) throw IOException("Local recipient is no longer available")
+            val remote = java.net.InetAddress.getByName(peer.address)
+            val links = context.getSystemService(ConnectivityManager::class.java)
+                ?.getLinkProperties(source.first) ?: throw IOException("Local Wi-Fi link unavailable")
+            val address = links.linkAddresses.firstOrNull {
+                it.address is java.net.Inet4Address && it.address != remote &&
+                    android.net.IpPrefix(it.address, it.prefixLength).contains(remote)
+            }?.address ?: throw IOException("Recipient is not on the local Wi-Fi link")
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+            val ackId = java.util.UUID.randomUUID().toString()
+            val pending = PendingLocalDiagnosticsDelivery(ackId, source.second, recipientUid, peer.address, hash)
+            val server = LocalDiagnosticsServer(address, bytes)
+            val serving = launch(Dispatchers.IO) { server.serve() }
+            pendingLocalDiagnosticsDeliveries[ackId] = pending
+            try {
+                val offer = TakDataPackageRequest.buildDiagnosticsOffer(
+                    recipientUid, MainActivity.device_uid, MainActivity.callsign, server.url,
+                    hash, bytes.size, ackId, System.currentTimeMillis()
+                )
+                val currentPeer = localDiagnosticsPeers[recipientUid]
+                if (activeMulticastSource != source || !localDiagnosticsAvailable() ||
+                    currentPeer == null || currentPeer.sessionId != peer.sessionId || currentPeer.address != peer.address)
+                    throw IOException("Local recipient changed")
+                java.net.DatagramSocket(null).use { socket ->
+                    socket.bind(java.net.InetSocketAddress(0))
+                    source.first.bindSocket(socket)
+                    val payload = offer.toByteArray(Charsets.UTF_8)
+                    socket.send(java.net.DatagramPacket(payload, payload.size, remote,
+                        com.aitech.weartak_civ.TakMulticastEndpoints.directCot.port))
+                }
+                withContext(Dispatchers.Main) { onOfferWritten() }
+                val response = kotlinx.coroutines.withTimeoutOrNull(120_000) {
+                    while (activeMulticastSource == source && localDiagnosticsAvailable()) {
+                        kotlinx.coroutines.withTimeoutOrNull(1_000) { pending.result.await() }?.let { return@withTimeoutOrNull it }
+                    }
+                    null
+                }
+                when (response) {
+                    true -> DiagnosticsDeliveryResult.RECEIVED
+                    false -> DiagnosticsDeliveryResult.REJECTED
+                    null -> DiagnosticsDeliveryResult.UNCONFIRMED
+                }
+            } finally {
+                pendingLocalDiagnosticsDeliveries.remove(ackId, pending)
+                server.close()
+                serving.cancel()
+            }
+        }
+
         internal fun uploadDiagnosticsPackage(serverId: String, bytes: ByteArray): String {
             val detail = takServerDetailsById[serverId] ?: throw IOException("TAK server is no longer configured")
             val client = synchronized(detail.runtime.lock) {
@@ -2205,6 +2281,101 @@ class TAKConnectService: Service() {
                 )
             }
             return client.upload(bytes, MainActivity.device_uid)
+        }
+
+        internal suspend fun sendDiagnosticsPackage(
+            serverId: String,
+            recipientUid: String,
+            bytes: ByteArray,
+            onOfferWritten: suspend () -> Unit,
+        ): DiagnosticsDeliveryResult {
+            val detail = takServerDetailsById[serverId] ?: throw IOException("TAK server is no longer configured")
+            fun recipientAvailable() = dataRepository.receivedUsersOnSource(serverId).any {
+                it.uid == recipientUid && it.uid != MainActivity.device_uid &&
+                    it.staleTime > System.currentTimeMillis() && !it.chatEndpoint.isNullOrBlank()
+            }
+            if (!recipientAvailable()) throw IOException("Recipient is no longer available on this server")
+            val source = synchronized(detail.runtime.lock) {
+                if (!missionConnectionReady(detail) || detail.duplicateEndpointSuppressed)
+                    throw IOException("TAK server is not connected")
+                val attempt = detail.runtime.currentAttempt ?: throw IOException("TAK session unavailable")
+                val session = attempt.httpSession ?: throw IOException("TAK HTTP session unavailable")
+                attempt to TakDataPackageClient(
+                    address = detail.address,
+                    sslContext = detail.channelSslContext ?: throw IOException("TAK TLS context unavailable"),
+                    trustManager = detail.channelTrustManager ?: throw IOException("TAK trust manager unavailable"),
+                    hostnameVerifier = detail.channelHostnameVerifier ?: throw IOException("TAK hostname verifier unavailable"),
+                    session = session,
+                )
+            }
+            val (hash, url) = withContext(Dispatchers.IO) {
+                source.second.uploadForDelivery(bytes, MainActivity.device_uid)
+            }
+            if (!recipientAvailable()) throw IOException("Recipient is no longer available on this server")
+            val ackId = java.util.UUID.randomUUID().toString()
+            val pending = PendingDiagnosticsDelivery(ackId, serverId, source.first.sessionId, recipientUid, hash)
+            val xml = TakDataPackageRequest.buildDiagnosticsOffer(
+                recipientUid, MainActivity.device_uid, MainActivity.callsign, url, hash, bytes.size,
+                ackId, System.currentTimeMillis()
+            )
+            pendingDiagnosticsDeliveries[ackId] = pending
+            try {
+                val written = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                val accepted = sendData(detail, xml, true, System.currentTimeMillis(),
+                    onWriteResult = { written.complete(it) },
+                    eligible = {
+                        detail.runtime.currentAttempt === source.first &&
+                            takServerDetailsById[serverId] === detail && recipientAvailable()
+                    })
+                if (!accepted) throw IOException("Package offer was not queued")
+                if (kotlinx.coroutines.withTimeoutOrNull(15_000) { written.await() } != true)
+                    return DiagnosticsDeliveryResult.UNCONFIRMED
+                onOfferWritten()
+                return when (kotlinx.coroutines.withTimeoutOrNull(120_000) { pending.result.await() }) {
+                    true -> DiagnosticsDeliveryResult.RECEIVED
+                    false -> DiagnosticsDeliveryResult.REJECTED
+                    null -> DiagnosticsDeliveryResult.UNCONFIRMED
+                }
+            } finally {
+                pendingDiagnosticsDeliveries.remove(ackId, pending)
+            }
+        }
+
+        private fun receiveDiagnosticsAcknowledgement(envelope: TakServerCotEnvelope) {
+            val ack = TakDataPackageRequest.PackageAcknowledgement.parse(envelope.rawXml)
+            if (envelope.sourcePeerAddress != null) {
+                val local = pendingLocalDiagnosticsDeliveries[ack.uid] ?: return
+                if (activeMulticastSource?.second == local.sessionId && local.matches(ack, envelope))
+                    local.result.complete(ack.success)
+                return
+            }
+            val pending = pendingDiagnosticsDeliveries[ack.uid]
+            if (pending == null) {
+                val local = pendingLocalDiagnosticsDeliveries[ack.uid] ?: return
+                val detail = takServerDetailsById[envelope.sourceServerId] ?: return
+                synchronized(detail.runtime.lock) {
+                    try {
+                        requireDataPackageSession(detail, envelope,
+                            !takEndpointEnabled || serviceStopping || dataRepository.isCompanionConnected.value)
+                    } catch (_: IOException) {
+                        return
+                    }
+                    if (activeMulticastSource?.second == local.sessionId && local.matchesAcknowledgement(ack))
+                        local.result.complete(ack.success)
+                }
+                return
+            }
+            val detail = takServerDetailsById[pending.serverId] ?: return
+            synchronized(detail.runtime.lock) {
+                val attempt = try {
+                    requireDataPackageSession(detail, envelope,
+                        !takEndpointEnabled || serviceStopping || dataRepository.isCompanionConnected.value)
+                } catch (_: IOException) {
+                    return
+                }
+                if (attempt.sessionId != pending.sessionId || !pending.matches(ack, envelope)) return
+                pending.result.complete(ack.success)
+            }
         }
 
         internal fun pluginRestClient(serverId: String?): com.aitech.weartak_civ.integration.plugin.PluginTakHttpClient {
@@ -2520,6 +2691,19 @@ class TAKConnectService: Service() {
                                 receivedAt = envelope.receivedAt
                             )
                         }
+                        if (shouldTrack && envelope.sourcePeerAddress != null &&
+                            envelope.sourceServerId.startsWith("multicast:") &&
+                            envelope.sourceSessionId == activeMulticastSource?.second) {
+                            if (localDiagnosticsPeers.size >= 512) {
+                                localDiagnosticsPeers.entries.minByOrNull { it.value.seenAt }?.let {
+                                    localDiagnosticsPeers.remove(it.key, it.value)
+                                }
+                            }
+                            localDiagnosticsPeers[event.uid] = LocalDiagnosticsPeer(
+                                envelope.sourcePeerAddress, requireNotNull(envelope.sourceSessionId),
+                                envelope.receivedAt
+                            )
+                        }
                         Log.d(
                             TAG,
                                 "Inbound user delivered to map state uid=${event.uid} " +
@@ -2629,6 +2813,7 @@ class TAKConnectService: Service() {
                 deviceCallsign = { MainActivity.callsign },
                 chatCommandHandler = ChatCommandRuntime.create(application, dataRepository),
                 dataPackageHandler = { offer, envelope -> receiveDataPackage(offer, envelope) },
+                dataPackageAckHandler = { envelope -> receiveDiagnosticsAcknowledgement(envelope) },
                 isInboundAllowed = { !dataRepository.isCompanionConnected.value }
             )
         }
@@ -4219,57 +4404,6 @@ class TAKConnectService: Service() {
             return text.substring(valueStartIndex, endIndex)
         }
 
-        fun sendEsriData(msg: String) {
-            val client = OkHttpClient()
-            val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-            val body = RequestBody.create(mediaType, msg)
-            val request = Request.Builder()
-                .url(esriEndpoint)
-                .post(body)
-                .build()
-            try {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        Log.e(
-                            TAG,
-                            "ERROR sendEsriData returned unexpected HTTP code: ${response.code} w/ body: ${response.body?.string()} and response: $response"
-                        )
-                    } else {
-                        Log.d(TAG, "sendEsriData Response Code: ${response.code} w/ Body: ${response.body?.string()}")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "ERROR in sendEsriData: ${e.message}", e)
-            }
-        }
-
-        fun sendTabletCommandData(msg: String) {
-            if (tabletCommandEndpoint.isEmpty() || tabletCommandApikey.isEmpty()) {
-                return
-            }
-            try {
-                val client = OkHttpClient()
-                val mediaType = "application/json".toMediaTypeOrNull()
-                val body = RequestBody.create(mediaType, msg)
-                val request = Request.Builder()
-                .url(tabletCommandEndpoint)
-                .method("POST", body)
-                .addHeader("apikey", tabletCommandApikey)
-                .addHeader("Content-Type", "application/json")
-                .build()
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        Log.e(TAG, "ERROR sendTabletCommandData returned unexpected HTTP code: ${response.code} w/ body: ${response.body?.string()} and response: $response")
-                    }
-                    //else {
-                    //    Log.d(TAG, "sendTabletCommandData Response Code: ${response.code} w/ Body: ${response.body?.string()}")
-                    //}
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "ERROR in sendTabletCommandData: ${e.message}", e)
-            }
-        }
-
         internal fun sendCommandReply(serverId: String, xml: String): Boolean {
             if (dataRepository.shouldSuppressWatchTransportNow() || !isLicenseValid()) return false
             val detail = takServerDetailsById[serverId] ?: return false
@@ -4337,32 +4471,7 @@ class TAKConnectService: Service() {
             return result ?: false
         }
 
-        internal suspend fun sendBatdokPatient(xml: String, stillAllowed: suspend () -> Boolean): BatdokTakWrite {
-            val blockedBy = when {
-                !isLicenseValid() -> "license"
-                !isNetworkConnected -> "network"
-                !takEndpointEnabled -> "tak_endpoint_off"
-                !offBodyAllowsConnection() -> "off_wrist"
-                dataRepository.shouldSuppressWatchTransportNow() -> "transport_suppressed"
-                else -> null
-            }
-            if (blockedBy != null) return BatdokTakWrite(0, 0, blockedBy)
-            var written = 0
-            var eligible = 0
-            // Deliberately bypass generic egress: only enabled direct TAK streams, no other destinations.
-            for (detail in takServerDetails.toList()) {
-                if (!detail.isEnabled || detail.duplicateEndpointSuppressed ||
-                    detail.connectionStatus.get() != TAK_SERVER_CONNECTED_COT_PORT) continue
-                eligible++
-                val accepted = writeCommandReply(detail, xml, beforeWrite = {
-                    offBodyAllowsConnection() && isLicenseValid() && stillAllowed()
-                })
-                if (accepted) written++
-            }
-            return BatdokTakWrite(written, eligible)
-        }
-
-        fun sendFinalExpiredSelfPli(xml: String): Boolean {
+        fun sendFinalExpiredSelfPli(xml: String, eligible: () -> Boolean = { true }): Boolean {
             if (!isLicenseValid() || !isNetworkConnected || !takEndpointEnabled) return false
             val now = System.currentTimeMillis()
             var acceptedByAnyServer = false
@@ -4372,7 +4481,7 @@ class TAKConnectService: Service() {
                 ) {
                     val accepted = sendData(
                         detail, xml, isNotPli = false, currTime = now,
-                        allowFinalExpiryDuringCompanionGrace = true
+                        allowFinalExpiryDuringCompanionGrace = true, eligible = eligible
                     )
                     acceptedByAnyServer = accepted || acceptedByAnyServer
                 }
@@ -4383,7 +4492,6 @@ class TAKConnectService: Service() {
         fun sendDataTAKServers(msg: String, isNotPli: Boolean,
             onWriteStart: (() -> ((Boolean) -> Unit)?)? = null,
             onWriteResult: ((Boolean) -> Unit)? = null,
-            includeCompatibilityOutputs: Boolean = true,
             eligible: () -> Boolean = { true }) {
             if (dataRepository.shouldSuppressWatchTransportNow()) return
             if (isLicenseValid() && isNetworkConnected) {
@@ -4396,21 +4504,8 @@ class TAKConnectService: Service() {
 
                     if (takServerDetail.isEnabled && !takServerDetail.duplicateEndpointSuppressed) {
                         val resultCallback = onWriteStart?.invoke() ?: onWriteResult
-                        if (isNotPli) {
-                            // Send immediately
-                            if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback, eligible = eligible))
-                                resultCallback?.invoke(false)
-                            // TODO: We need to add for ESRI and TabletCommand
-                        } else {
-                            if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback, eligible = eligible))
-                                resultCallback?.invoke(false)
-                            if (includeCompatibilityOutputs && enableEsriEndpoint && !esriEndpoint.isNullOrEmpty() && !esriGeojsonMsg.isNullOrEmpty()) {
-                                sendEsriData(esriGeojsonMsg)
-                            }
-                            if (includeCompatibilityOutputs && enableTabletCommandEndpoint && !tabletCommandEndpoint.isNullOrEmpty() && !tabletCommandApikey.isNullOrEmpty() && !tabletCommandJsonMsg.isNullOrEmpty()) {
-                                sendTabletCommandData(tabletCommandJsonMsg)
-                            }
-                        }
+                        if (!sendData(takServerDetail, msg, isNotPli, currTime, onWriteResult = resultCallback, eligible = eligible))
+                            resultCallback?.invoke(false)
                     }
                 }
             } else {

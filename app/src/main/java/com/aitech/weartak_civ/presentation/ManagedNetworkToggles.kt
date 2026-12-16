@@ -4,8 +4,6 @@ import android.os.Bundle
 
 internal data class ManagedNetworkToggles(
     val tak: Boolean?,
-    val esri: Boolean?,
-    val tabletCommand: Boolean?,
     val multicast: Boolean?,
     val sitx: Boolean?,
     val ditto: Boolean?,
@@ -32,8 +30,6 @@ internal data class ManagedNetworkToggles(
             }
             return ManagedNetworkToggles(
                 tak = endpoints?.contains("TAK"),
-                esri = endpoints?.contains("ESRI"),
-                tabletCommand = endpoints?.contains("Tablet Command"),
                 multicast = boolean("multicast_service_enabled"),
                 sitx = boolean("sitx_service_enabled"),
                 ditto = boolean("ditto_service_enabled"),

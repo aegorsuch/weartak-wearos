@@ -44,44 +44,44 @@ class DebugStayAwakeSettingTest {
 
     @Test fun chargingToggleDefaultsOffAndPersistsIndependently() {
         compose.setContent { ChargingDeveloperSetting() }
-        compose.onNodeWithText("While charging").assertIsOff().performClick()
+        compose.onNodeWithText("Charging Debug").assertIsOff().performClick()
         compose.waitUntil { DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOn()
+        compose.onNodeWithText("Charging Debug").assertIsOn()
         compose.runOnIdle {
             assertFalse(DebugStayAwakePreferences(app).enabled)
             assertNull(shadowOf(app).nextStartedService)
         }
 
-        compose.onNodeWithText("While charging").performClick()
+        compose.onNodeWithText("Charging Debug").performClick()
         compose.waitUntil { !DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOff()
+        compose.onNodeWithText("Charging Debug").assertIsOff()
     }
 
     @Test fun missingPermissionPreservesEnabledChoiceAndShowsGrantSubtitle() {
         shadowOf(app).denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
         DebugStayAwakePreferences(app).setChargingEnabled(true)
         compose.setContent { ChargingDeveloperSetting() }
-        compose.onNodeWithText("While charging").assertIsOn().assertIsEnabled()
+        compose.onNodeWithText("Charging Debug").assertIsOn().assertIsEnabled()
         compose.onNodeWithText("Wireless debugging needs adb grant").assertExists()
         compose.onNodeWithText(
             "adb shell pm grant ${BuildConfig.APPLICATION_ID} android.permission.WRITE_SECURE_SETTINGS",
             substring = true
         ).assertExists()
         compose.runOnIdle { assertTrue(DebugStayAwakePreferences(app).chargingEnabled) }
-        compose.onNodeWithText("While charging").performClick()
+        compose.onNodeWithText("Charging Debug").performClick()
         compose.waitUntil { !DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOff().performClick()
+        compose.onNodeWithText("Charging Debug").assertIsOff().performClick()
         compose.waitUntil { DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOn()
+        compose.onNodeWithText("Charging Debug").assertIsOn()
     }
 
     @Test fun wirelessGrantedDefaultsOffAndPersistsIndependently() {
         shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
         compose.setContent { ChargingDeveloperSetting() }
-        compose.onNodeWithText("While charging").assertIsOff().assertIsEnabled().performClick()
+        compose.onNodeWithText("Charging Debug").assertIsOff().assertIsEnabled().performClick()
         compose.waitUntil { DebugStayAwakePreferences(app).chargingEnabled }
-        compose.onNodeWithText("While charging").assertIsOn()
-        compose.onNodeWithText("Stay awake and wireless debugging").assertExists()
+        compose.onNodeWithText("Charging Debug").assertIsOn()
+        compose.onNodeWithText("Stay awake and wireless debugging").assertDoesNotExist()
         compose.runOnIdle {
             assertFalse(DebugStayAwakePreferences(app).enabled)
             assertTrue(DebugStayAwakePreferences(app).chargingEnabled)
@@ -121,14 +121,14 @@ class DebugStayAwakeSettingTest {
         compose.setContent {
             DebugInformationPage(
                 DebugDisplayInfo("test", 1, "debug", "test", "test", "WIFI", "test", "N/A", 8000),
-                onBack = {}, onShowQrCode = {}, onShowLocationDiagnostics = {},
+                onBack = {}, onShowQrCode = {},
                 onShowDiagnostics = { openedLogs++ }, diagnosticsEnabled = enabled,
                 onDiagnosticsEnabledChange = { enabled = it; changes++ }
             )
         }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Logging"))
-        compose.onNodeWithText("Logging").assertIsOff().performClick()
-        compose.onNodeWithText("Logging").assertIsOn()
+        compose.onNode(isToggleable() and hasAnyAncestor(hasTestTag("settings_logging")), useUnmergedTree = true)
+            .assertIsOff().performClick().assertIsOn()
         compose.runOnIdle {
             assertTrue(enabled)
             assertEquals(1, changes)
@@ -136,8 +136,7 @@ class DebugStayAwakeSettingTest {
         }
         compose.onNodeWithText(app.getString(com.aitech.weartak_civ.R.string.app_diagnostics_description))
             .assertDoesNotExist()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Logs"))
-        compose.onNodeWithText("Logs").performClick()
+        compose.onNodeWithText("Logging").performClick()
         compose.runOnIdle {
             assertEquals(1, openedLogs)
             assertEquals(1, changes)
@@ -148,12 +147,12 @@ class DebugStayAwakeSettingTest {
         compose.setContent {
             DebugInformationPage(
                 DebugDisplayInfo("test", 1, "debug", "test", "test", "WIFI", "test", "N/A", 8000),
-                onBack = {}, onShowQrCode = {}, onShowLocationDiagnostics = {}
+                onBack = {}, onShowQrCode = {}
             )
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Stay awake"))
-        compose.onNodeWithText("Stay awake").assertIsDisplayed()
-        val stayAwake = compose.onNodeWithText("Stay awake")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Wi-Fi Awake"))
+        compose.onNodeWithText("Wi-Fi Awake").assertIsDisplayed()
+        val stayAwake = compose.onNodeWithText("Wi-Fi Awake")
         stayAwake.assertIsOff()
         compose.onNodeWithText("Resume after update").assertDoesNotExist()
         stayAwake.performClick()
@@ -169,8 +168,8 @@ class DebugStayAwakeSettingTest {
         stayAwake.assertIsOff()
         val stopped = shadowOf(app).nextStoppedService
         assertEquals(DebugStayAwakeService::class.java.name, stopped?.component?.className)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("While charging"))
-        compose.onNodeWithText("While charging").assertIsDisplayed().assertIsOff()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Charging Debug"))
+        compose.onNodeWithText("Charging Debug").assertIsDisplayed().assertIsOff()
         compose.onNodeWithText("Stay awake when charging").assertDoesNotExist()
         compose.onNodeWithText("Wireless debugging when charging").assertDoesNotExist()
     }
@@ -277,12 +276,13 @@ class DebugStayAwakeSettingTest {
 
     @Test fun screenAwakeToggleDefaultsOnAndPersistsIndependently() {
         compose.setContent { DebugStayAwakeScreenSetting() }
-        compose.onNodeWithText("Keep screen awake").assertIsOn().performClick()
+        compose.onNodeWithText("Keep display on during stay awake").assertDoesNotExist()
+        compose.onNodeWithText("Screen Awake").assertIsOn().performClick()
         compose.waitUntil { !DebugStayAwakePreferences(app).screenAwake }
-        compose.onNodeWithText("Keep screen awake").assertIsOff()
+        compose.onNodeWithText("Screen Awake").assertIsOff()
 
-        compose.onNodeWithText("Keep screen awake").performClick()
+        compose.onNodeWithText("Screen Awake").performClick()
         compose.waitUntil { DebugStayAwakePreferences(app).screenAwake }
-        compose.onNodeWithText("Keep screen awake").assertIsOn()
+        compose.onNodeWithText("Screen Awake").assertIsOn()
     }
 }

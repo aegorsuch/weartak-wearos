@@ -48,12 +48,29 @@ Group chat requires an existing group with known participants, except for
 `All Chat Rooms`.
 
 For `pli`, `chat`, `alert`, `cancel-alert`, `point-drop`, and `point-remove`,
-explicitly select `route=tak` or `route=multicast`.
+explicitly select `route=tak`, `route=multicast`, or `route=companion`.
+In both Release and Dev, `route=companion` requires a connected, negotiated
+Multiwatch Gateway session. It uses the normal Gateway CoT path for PLI, chat,
+alert/cancel, and point drop/removal, preserving the watch's negotiated identity.
+It never falls back to legacy Companion messages, TAK, multicast, plugins, or SMS.
+Use the same commands above with `route=companion`; receiving-watch
+`chat-received` checks work unchanged. A disconnected or negotiating Gateway
+rejects the request rather than retaining it for reconnect. The normal test
+authorization and expiry checks also apply to queued Gateway frames and GATT writes.
+TAK/multicast test routes remain blocked during Gateway handoff.
+Watch `WearTAK-CompanionAppService` rejection logs distinguish
+`phase=gateway_hello_transport` (fixed reasons: `no_peer`, `gatt_unavailable`,
+`cccd_disabled`, `app_not_ready`, `peer_not_bonded`, or `transport_not_ready`)
+from `phase=gateway_hello_protocol reason=protocol_validation_failed`.
+These diagnostics include byte count and exception class, never message content,
+session identifiers, parser exception messages, or stack traces.
 TAK uses configured server connections, not direct peer unicast. A route
 selects the test message's normal dispatch path; it does not suppress
 independent background traffic. Existing connection, license, companion handoff,
-and location policies still apply. PLI tests respect
-location permission and Companion handoff; they do not enable other endpoints.
+and location policies still apply. PLI tests respect location permission,
+Companion handoff, and the Disabled reporting strategy; they do not enable
+other endpoints. Disabled reporting does not suppress alerts or markers, which
+may include location information.
 Test chat is not queued for retry when its selected route is unavailable.
 For cancellation, use the alert creation request ID and the same route.
 Cancellation only applies to an active test alert in the running process and
@@ -83,6 +100,64 @@ It respects managed settings and removes that server's associated approved CA.
 Its success means the change was saved and any running TAK service refreshed.
 If refresh fails after saving, logcat reports `persisted=true`; inspect settings
 before retrying. Do not put credentials in these arguments.
+
+### Home grid transfer
+
+`grid-export` and `grid-import` transfer only the home display choice, slot
+assignments, and slot layout. Enable ADB Test Controls on both watches. These
+commands work with both Release and Dev packages; use the installed package
+name in both places on each command.
+
+In PowerShell, export a Release watch to a UTF-8 file. `cmd.exe` preserves the
+bytes rather than converting the output to UTF-16:
+
+```powershell
+cmd.exe /c 'adb -s SOURCE_SERIAL shell -T "CLASSPATH=$(pm path com.weartak.wearos | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos grid-export" > home-grid.json'
+if ($LASTEXITCODE -ne 0) { throw 'Grid export failed; do not import the file' }
+```
+
+For Dev, replace both occurrences of `com.weartak.wearos` in the command with
+`com.weartak.wearos.dev`. Alternatively, create a UTF-8 `home-grid.json`:
+
+```json
+{"version":1,"layout":"quadrants","slot_layout":{"direction":"RIGHT","fraction":0.5,"first":{"slot":0},"second":{"slot":1}},"slots":["map","chat"]}
+```
+
+In PowerShell:
+
+```powershell
+Get-Content -Raw -Encoding UTF8 .\home-grid.json | adb -s TARGET_SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos grid-import'
+```
+
+Export uses a read-only, fixed-path provider protected by a shell-held permission
+and an actual shell UID check. The provider remains registered, but every read
+requires a short-lived, single-use grant from the shell-authenticated receiver.
+Disabling ADB Test Controls revokes pending grants and stops further writes;
+bytes already delivered or buffered cannot be recalled. Grid data and grants
+are not logged. An incomplete or timed-out export is rejected before output.
+ADB shell sessions share an Android UID; do not use this on a device with
+untrusted shell access.
+An already admitted grid import may finish before the toggle completes. If an
+import times out, inspect the grid before retrying.
+
+The JSON contains shortcut names and plugin package names, not profile, server,
+or credential settings. Keep the file private.
+`layout` is `classic` or `quadrants`; `slots` lists assignments by index.
+Built-in keys are `map`, `chat`, `alerts`, `plugins`, `settings`, `marker`,
+`bloodhound`, `status`, `indicators`, `callsign`, `time-local`, and `time-utc`;
+use `null` for an empty slot or `installed-plugin:<package>` for a plugin.
+Every slot index must occur exactly once in `slot_layout`. A split has direction
+`RIGHT` or `BELOW`, a fraction strictly between 0 and 1, and `first`/`second`
+child layouts, each either a split or `{"slot": index}`. Assignments may not
+repeat.
+The versioned JSON is limited to 16 KiB and 64 slots; invalid or unsupported
+grids are rejected without changing the existing grid. Import rejects the entire
+grid when any plugin package is not discovered on the destination. Release and
+Dev plugin package names may differ: no suffix-based mapping is assumed. Inspect
+and edit the JSON to use the exact installed destination package names, then
+retry. Other grid settings are not applied on rejection. Cross-channel grids
+with plugins are not transferable without mapping package names. Turn ADB Test
+Controls off when finished.
 
 ### Profile comparison and updates
 

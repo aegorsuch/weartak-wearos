@@ -64,6 +64,27 @@ class MarketCatalogParserTest {
     }
 
     @Test
+    fun acceptsUnboundedSchemaV2TargetOnNewerHostVersions() {
+        val keys = newKeyPair()
+        val record = pluginRecordV2(
+            JSONArray().put(target("weartak-wearos", JSONArray().put("civ"), 590)),
+        )
+        val plugin = parse(signedV2PluginCatalog(record, keys), keys).plugins.single()
+
+        assertEquals(null, plugin.maxHostVersionCode)
+        assertEquals(
+            MarketInstallState.INCOMPATIBLE,
+            MarketSecurityPolicy.installState(plugin, hostPackage, 589, null, null, false),
+        )
+        listOf(590L, 592L, 5901247L).forEach { hostVersion ->
+            assertEquals(
+                MarketInstallState.INSTALL,
+                MarketSecurityPolicy.installState(plugin, hostPackage, hostVersion, null, null, false),
+            )
+        }
+    }
+
+    @Test
     fun filtersOtherProductsAndUnsupportedEditions() {
         val keys = newKeyPair()
         val trackerOnly = pluginRecordV2(
@@ -302,6 +323,41 @@ class MarketCatalogParserTest {
     }
 
     @Test
+    fun rejectsDuplicateDevHostPackages() {
+        val keys = newKeyPair()
+        val first = devHostRecord()
+        val duplicate = devHostRecord().put("id", "another-host")
+        assertThrows(MarketCatalogException::class.java) {
+            parse(catalogOf(keys, first, duplicate), keys, devHost)
+        }
+    }
+
+    @Test
+    fun legacyAndOtherHostUpdatesCoexistWithoutBecomingInstallable() {
+        val keys = newKeyPair()
+        val legacy = legacyHostRecord()
+        val dev = devHostRecord().put("id", "weartak-dev")
+        val release = legacyHostRecord().put("packageName", "com.weartak.wearos").put("id", "weartak-release")
+        val envelope = catalogOf(keys, legacy, dev, release, pluginRecord())
+
+        assertEquals(listOf(devHost, "org.example.weartak.weather"),
+            parse(envelope, keys, devHost).plugins.map { it.packageName })
+        assertEquals(listOf(hostPackage, "org.example.weartak.weather"),
+            parse(envelope, keys, hostPackage).plugins.map { it.packageName })
+        assertEquals(listOf("com.weartak.wearos", "org.example.weartak.weather"),
+            parse(envelope, keys, "com.weartak.wearos").plugins.map { it.packageName })
+    }
+
+    @Test
+    fun rejectsUnofficialOtherHost() {
+        val keys = newKeyPair()
+        assertThrows(MarketCatalogException::class.java) {
+            parse(catalogOf(keys, devHostRecord().put("publisherType", "community")),
+                keys, "com.weartak.wearos")
+        }
+    }
+
+    @Test
     fun rejectsOfficialHostUpdateForAnotherApplication() {
         val keys = newKeyPair()
         val record = pluginRecord().apply {
@@ -336,12 +392,25 @@ class MarketCatalogParserTest {
         assertTrue(MarketConfiguration("https://catalog.example/index.json", "public-key").isConfigured)
     }
 
-    private fun parse(envelope: ByteArray, keys: KeyPair, host: String = hostPackage) =
+    private fun parse(
+        envelope: ByteArray,
+        keys: KeyPair,
+        host: String = hostPackage,
+    ) =
         MarketCatalogParser.parse(
             envelopeBytes = envelope,
             publicKeyBase64 = Base64.encodeToString(keys.public.encoded, Base64.NO_WRAP),
             hostPackage = host,
         )
+
+    private val devHost = "com.weartak.wearos.dev"
+
+    private fun devHostRecord() = legacyHostRecord()
+        .put("packageName", devHost)
+
+    private fun catalogOf(keys: KeyPair, vararg records: JSONObject): ByteArray =
+        signedEnvelope(JSONObject().put("schemaVersion", 1)
+            .put("plugins", JSONArray().apply { records.forEach { put(it) } }), keys)
 
     private fun signedPluginCatalog(payload: JSONObject, keys: KeyPair): ByteArray =
         signedEnvelope(JSONObject().put("schemaVersion", 1).put("plugins", JSONArray().put(payload)), keys)

@@ -56,10 +56,10 @@ class StayConnectedOffWristSettingTest {
             val scope = rememberCoroutineScope()
             DebugInformationPage(
                 DebugDisplayInfo("test", 1, "release", "test", "test", "WIFI", "test", "N/A", 8000),
-                {}, {}, {}, stayConnectedOffWrist = enabled,
+                {}, {}, stayConnectedOffWrist = enabled,
                 onStayConnectedOffWristChange = { scope.launch { repository.storeStayConnectedOffWrist(it) } })
         }
-        assertEquals("Stay Connected Off-Wrist", title)
+        assertEquals("Off-Wrist Connect", title)
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(title))
         compose.onNodeWithText("TAK + Ditto", substring = true).assertDoesNotExist()
         compose.onNodeWithText(title).assertIsOff().performClick()

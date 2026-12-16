@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">جارٍ تحميل المعاينة</string>
+    <string name="plugin_map_preview_unavailable">المعاينة غير متاحة</string>
+    <string name="plugin_map_preview_tap">معاينة فقط - انقر على الخريطة</string>
+    <string name="plugin_map_preview_destination">معاينة وجهة %1$s؛ لم يُرسل أي أمر</string>
+    <string name="plugin_map_preview_disabled">%1$s غير متاح</string>
+</resources>

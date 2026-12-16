@@ -1,0 +1,33 @@
+<resources>
+    <string name="home_shortcut_add_button">Ajouter un bouton</string>
+    <string name="home_shortcut_alphabetize">Trier par ordre alphabétique</string>
+    <string name="home_shortcut_indicators">États</string>
+    <string name="home_shortcut_battery_level">Batterie : %1$d%%</string>
+    <string name="home_shortcuts">Raccourcis de l\'accueil</string>
+    <string name="home_shortcut_slot">Bouton %1$d</string>
+    <string name="home_shortcut_unassigned">Non attribué</string>
+    <string name="home_shortcut_edit">Modifier le raccourci</string>
+    <string name="home_shortcut_add_slot">Ajouter une case</string>
+    <string name="home_shortcut_add_right">Ajouter une case à droite</string>
+    <string name="home_shortcut_add_below">Ajouter une case en dessous</string>
+    <string name="home_shortcut_not_enough_width">Espace insuffisant</string>
+    <string name="home_shortcut_remove_slot">Supprimer la case</string>
+    <string name="home_shortcut_status">Mesure</string>
+    <string name="home_shortcut_marker">Placer 2525D</string>
+    <string name="home_shortcut_manual_alert">Alerte manuelle</string>
+    <string name="home_shortcut_plugin_launch_unavailable">Impossible d\'ouvrir le plugin</string>
+    <string name="home_shortcut_settings">Paramètres</string>
+    <string name="home_shortcut_edit_hint">Appui long pour modifier</string>
+    <string name="home_shortcut_connected">Connecté</string>
+    <string name="home_shortcut_disconnected">Déconnecté</string>
+    <string name="home_shortcut_selected">Dans cet emplacement</string>
+    <string name="home_shortcut_unread">Nouveaux messages</string>
+    <string name="home_layout">Écran d\'accueil</string>
+    <string name="home_layout_dashboard">Tableau de bord</string>
+    <string name="home_layout_grid">Grille</string>
+    <string name="home_shortcut_in_use">Dans un autre emplacement</string>
+    <string name="home_shortcut_time_local">Heure (locale)</string>
+    <string name="home_shortcut_time_local_short">Locale</string>
+    <string name="home_shortcut_time_utc">Heure (UTC)</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
+</resources>

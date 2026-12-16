@@ -59,7 +59,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_ACTIVITY_RECOGNITION_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_ENABLE_AUDIO_CAP_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BETA_FEATURES
-import com.aitech.weartak_civ.DEFAULT_ENABLE_BATDOK_COT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BATTERY_ALERTS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BLE_BEACON_SERVICE
 import com.aitech.weartak_civ.DEFAULT_BLOODHOUND_PROXIMITY_RADIUS_METERS
@@ -74,7 +73,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_COMPANION_APP_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_CRM_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DITTO_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DYNAMIC_REPORTING
-import com.aitech.weartak_civ.DEFAULT_ENABLE_ESRI_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_GEOFENCE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HEART_RATE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_LOCATION_SERVICE
@@ -89,7 +87,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_PHYSIOLOGICAL_SERVICES
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SITX_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SKIN_TEMPERATURE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SMS_ALERTS
-import com.aitech.weartak_civ.DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_PRECENTAGE
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_LENGTH_SECS
@@ -120,7 +117,6 @@ import com.aitech.weartak_civ.DEFAULT_WHILE_ALERTING_REPORTING_INTERVAL
 import com.aitech.weartak_civ.service.ChatService
 import com.aitech.weartak_civ.service.ReactiveServiceManager
 import com.aitech.weartak_civ.service.BatteryPowerObserver.DockType
-import com.aitech.weartak_civ.service.CompanionTransportDebounce
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.CoroutineScope
@@ -484,8 +480,9 @@ class DataRepository(
         bloodhoundRepository.reconcileRoutes(takRouteCopies)
     }
 
-    fun clearRoutesFromWatch(bloodhoundRepository: BloodhoundRepository) {
-        bloodhoundRepository.stopRoute()
+    fun clearRoutesFromWatch(bloodhoundRepository: BloodhoundRepository, preserveOtherTargets: Boolean = false) {
+        if (preserveOtherTargets) bloodhoundRepository.stopRouteForLocalMapClear()
+        else bloodhoundRepository.stopRoute()
         synchronized(routeRemovals) { publishRoutes(emptyMap()) }
     }
 
@@ -1101,19 +1098,6 @@ class DataRepository(
     val managedHailServicePolicy: StateFlow<ManagedHailServicePolicy> = managedHailPolicyCache.policy
 
     fun refreshManagedHailServicePolicy() = managedHailPolicyCache.refresh()
-
-    suspend fun storeEnableBatdokCot(enable: Boolean) {
-        batdokSharing.setEnabled(enable)
-    }
-
-    val batdokSharing = BatdokSharingStore(context.dataStore)
-    val batdokPatientStatus = MutableStateFlow(com.aitech.weartak_civ.service.BatdokPatientStatus.CONFIRMATION_REQUIRED)
-    /** Sanitized code for the last FAILED publish (stage + exception class), null otherwise. */
-    val batdokPatientFailureCode = MutableStateFlow<String?>(null)
-
-    val getEnableBatdokCot: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[ENABLE_BATDOK_COT] ?: DEFAULT_ENABLE_BATDOK_COT
-    }
 
     // ======== ======== Multicast SECTION Start ======== ==========
 
@@ -2024,6 +2008,7 @@ class DataRepository(
         val monitoredPhysio: PhysioData? = null,
         val moppGeneration: Long? = null,
         val laceGeneration: Long? = null,
+        val reportingGeneration: Long = 0L,
     )
 
     suspend fun snapshotPliLocation(): LocationSnapshot? =
@@ -2032,6 +2017,7 @@ class DataRepository(
         )
 
     suspend fun snapshotPli(): PliSnapshot {
+        val reportingGeneration = selfPliReportingState.first().generation
         val timeSnap = CotEventTimeFactory.now(
             startOffset = CotTimeOffset(),
             staleOffset = pliStaleOffset()
@@ -2052,6 +2038,7 @@ class DataRepository(
             remarks = selfStatusSnapshot(input, now, allowOlderSamples = true)
                 .remarksLine(now, allowOlderSamples = true),
             moppGeneration = moppGeneration,
+            reportingGeneration = reportingGeneration,
             laceGeneration = input.laceGeneration,
             monitoredPhysio = physio.data.takeIf { policy.monitoring && policy.worn }?.let {
                 it.copy(
@@ -2231,6 +2218,18 @@ class DataRepository(
     private val _physioAndAutoGenAlertList = MutableStateFlow<List<CustomEmergencyAlert>>(emptyList())
     val physioAndAutoGenAlertList: StateFlow<List<CustomEmergencyAlert>> = _physioAndAutoGenAlertList
 
+    enum class PassivityStatus {
+        OFF, OFF_BODY, MONITORING_PAUSED, WAITING_SENSOR, MONITORING,
+        WARNING, ALERT, SENSOR_UNAVAILABLE, WAITING_DISPATCH
+    }
+
+    private val _passivityStatus = MutableStateFlow(PassivityStatus.OFF)
+    val passivityStatus: StateFlow<PassivityStatus> = _passivityStatus
+
+    internal fun setPassivityStatus(status: PassivityStatus) {
+        _passivityStatus.value = status
+    }
+
     // Backend-only use
     suspend fun appendPhysioAndAutoGenAlert(item: CustomEmergencyAlert) {
         _physioAndAutoGenAlertList.emit(_physioAndAutoGenAlertList.value + item)
@@ -2273,6 +2272,10 @@ class DataRepository(
 
     private val _clearPhysioAndAutoGenAlert = MutableSharedFlow<ClearRequest>(extraBufferCapacity = 64)
     val clearPhysioAndAutoGenAlert: SharedFlow<ClearRequest> = _clearPhysioAndAutoGenAlert
+
+    internal val isPhysioAlertDispatchReady: Boolean
+        get() = _addPhysioAndAutoGenAlert.subscriptionCount.value > 0 &&
+            _clearPhysioAndAutoGenAlert.subscriptionCount.value > 0
 
     suspend fun addPhysioAndAutoGenAlertRequest(uid: String, category: String, description: String, priority: Int, sendSms: Boolean, timeMillis: Long) {
         Log.i(
@@ -2348,6 +2351,10 @@ class DataRepository(
         }
     )
     val receivedUserList: StateFlow<List<ReceivedUser>> = receivedUserStore.visibleItems
+    internal val receivedUserCopies = receivedUserStore.allItems
+
+    internal fun receivedUsersOnSource(sourceId: String): List<ReceivedUser> =
+        receivedUserStore.snapshot().values.filter { it.sourceServerId == sourceId }
 
     init {
         passiveSaDemand.setOnDemand {
@@ -2694,6 +2701,34 @@ class DataRepository(
 
     suspend fun clearReceivedMarkers() {
         receivedMarkerStore.clear()
+    }
+
+    suspend fun clearMapLocally(bloodhounds: BloodhoundRepository) {
+        MarkerIntentConsumer(markerIntentJournal).withDispatchPaused {
+            markerIngressMutex.withLock {
+                val uids = synchronized(markerJournalLock) {
+                    val cleared = markerIntentJournal.clearLocal() + _droppedMarkerList.value.map { it.uid }
+                    deletedLocalPointUids.addAll(cleared)
+                    automaticMarkerLocationUpdates.clear()
+                    _droppedMarkerList.value = emptyList()
+                    _markerJournalRevision.value += 1
+                    markerProjectionRevision.value += 1
+                    cleared
+                }
+                uids.forEach { uid ->
+                    companionPointRevisions.forget(uid)
+                    bloodhounds.removeLocalMarkerCopy(uid)
+                    _remotePointDeletions.emit(uid)
+                }
+            }
+        }
+        importedMapShapeMutex.withLock {
+            importedMapShapePersistence.save(emptyList())
+            receivedMarkerStore.clear()
+        }
+        clearReceivedUsers()
+        clearReceivedAtosTags()
+        clearRoutesFromWatch(bloodhounds, preserveOtherTargets = true)
     }
 
     private val markerIngressMutex = Mutex()
@@ -4673,7 +4708,6 @@ class DataRepository(
                 Log.e(TAG, "Could not persist Companion readiness history", error)
             }
         }
-        companionTransportDebounce.connected()
         setEndpointConnected(Endpoint.COMPANION_APP)
     }
 
@@ -4683,13 +4717,8 @@ class DataRepository(
     }
 
     fun setCompanionAppDisconnected() {
-        companionTransportDebounce.disconnected(_companionAppConnected.value)
         _companionAppConnected.value = false
         setEndpointDisconnected(Endpoint.COMPANION_APP)
-    }
-
-    fun setCompanionTransportPending() {
-        companionTransportDebounce.awaitingInitialConnection()
     }
 
     private val _companionAppConnected = MutableStateFlow<Boolean>(false)
@@ -4742,17 +4771,10 @@ class DataRepository(
         companionHistoryLoaded.await()
     }
 
-    private val companionTransportDebounce = CompanionTransportDebounce(repoScope)
-    val companionDisconnectGraceActive: StateFlow<Boolean> = companionTransportDebounce.graceActive
-    val watchTransportSuppressed: Flow<Boolean> = combine(
-        isCompanionConnected, companionDisconnectGraceActive
-    ) { connected, graceActive -> connected || graceActive }.distinctUntilChanged()
+    val watchTransportSuppressed: Flow<Boolean> = isCompanionConnected
 
     fun shouldSuppressWatchTransportNow(): Boolean =
-        isCompanionConnected.value || companionDisconnectGraceActive.value
-
-    fun resumeWatchTransportsImmediately(): Boolean =
-        companionTransportDebounce.resumeImmediately()
+        isCompanionConnected.value
 
     enum class SitxServerStatus {
         CONNECTED,
@@ -4854,77 +4876,6 @@ class DataRepository(
 
     suspend fun storeEnableTakEndpoint(enableTakEndpoint: Boolean) {
         storeNetworkToggle(ENABLE_TAK_ENDPOINT, enableTakEndpoint)
-    }
-
-    val getEnableEsriEndpoint: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[ENABLE_ESRI_ENDPOINT] ?: DEFAULT_ENABLE_ESRI_ENDPOINT
-    }
-
-    suspend fun storeEnableEsriEndpoint(enableEsriEndpoint: Boolean) {
-        context.dataStore.edit { prefs ->
-            prefs[ENABLE_ESRI_ENDPOINT] = enableEsriEndpoint
-        }
-    }
-
-    val getEsriEndpoint: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[ESRI_ENDPOINT] ?: ""
-    }
-
-    suspend fun storeEsriEndpoint(esriEndpoint: String) {
-        context.dataStore.edit { prefs ->
-            prefs[ESRI_ENDPOINT] = esriEndpoint
-        }
-    }
-
-    val getEsriReportingUpdateInterval: Flow<Int> = context.dataStore.data.map { prefs ->
-        prefs[ESRI_REPORTING_UPDATE_INTERVAL] ?: DEFAULT_CONSTANT_REPORTING_INTERVAL
-    }
-
-    suspend fun storeEsriReportingUpdateInterval(esriReportingUpdateInterval: Int) {
-        context.dataStore.edit { prefs ->
-            prefs[ESRI_REPORTING_UPDATE_INTERVAL] = esriReportingUpdateInterval
-        }
-    }
-
-    val getEnableTabletCommandEndpoint: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[ENABLE_TABLET_COMMAND_ENDPOINT] ?: DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
-    }
-
-    suspend fun storeEnableTabletCommandEndpoint(enableTabletCommandEndpoint: Boolean) {
-        context.dataStore.edit { prefs ->
-            prefs[ENABLE_TABLET_COMMAND_ENDPOINT] = enableTabletCommandEndpoint
-        }
-    }
-
-    val getTabletCommandEndpoint: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[TABLET_COMMAND_ENDPOINT] ?: ""
-    }
-
-    suspend fun storeTabletCommandEndpoint(tabletCommandEndpoint: String) {
-        context.dataStore.edit { prefs ->
-            prefs[TABLET_COMMAND_ENDPOINT] = tabletCommandEndpoint
-        }
-    }
-
-    val getTabletCommandApikey: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[TABLET_COMMAND_APIKEY] ?: ""
-    }
-
-    suspend fun storeTabletCommandApikey(tabletCommandApikey: String) {
-        context.dataStore.edit { prefs ->
-            prefs[TABLET_COMMAND_APIKEY] = tabletCommandApikey
-        }
-    }
-
-
-    val getTabletCommandReportingUpdateInterval: Flow<Int> = context.dataStore.data.map { prefs ->
-        prefs[TABLET_COMMAND_REPORTING_UPDATE_INTERVAL] ?: DEFAULT_CONSTANT_REPORTING_INTERVAL
-    }
-
-    suspend fun storeTabletCommandReportingUpdateInterval(tabletCommandReportingUpdateInterval: Int) {
-        context.dataStore.edit { prefs ->
-            prefs[TABLET_COMMAND_REPORTING_UPDATE_INTERVAL] = tabletCommandReportingUpdateInterval
-        }
     }
 
     data class TakServerItem(
@@ -6179,6 +6130,32 @@ class DataRepository(
         prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] ?: DEFAULT_ENABLE_DYNAMIC_REPORTING
     }
 
+    data class SelfPliReportingState(val enabled: Boolean, val generation: Long) {
+        fun permits(generation: Long): Boolean = enabled && this.generation == generation
+    }
+
+    val selfPliReportingState: Flow<SelfPliReportingState> = context.dataStore.data.map { prefs ->
+        SelfPliReportingState(prefs[SELF_PLI_REPORTING_ENABLED] ?: true,
+            prefs[SELF_PLI_REPORTING_GENERATION] ?: 0L)
+    }
+
+    val getSelfPliReportingEnabled: Flow<Boolean> = selfPliReportingState.map { it.enabled }
+
+    suspend fun storeReportingStrategy(dynamic: Boolean?) {
+        val enabled = dynamic != null
+        context.dataStore.edit { prefs ->
+            if ((prefs[SELF_PLI_REPORTING_ENABLED] ?: true) != enabled) {
+                prefs[SELF_PLI_REPORTING_GENERATION] = (prefs[SELF_PLI_REPORTING_GENERATION] ?: 0L) + 1L
+                prefs[SELF_PLI_REPORTING_ENABLED] = enabled
+            }
+            if (dynamic != null) {
+                prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] = dynamic
+                prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_DYNAMIC_REPORTING, dynamic, identity = false)
+            }
+        }
+        if (dynamic != null) _enableDynamicReportingStrategy.emit(dynamic)
+    }
+
     suspend fun storeEnableDynamicReportingStrategy(enableDynamicRS: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[ENABLE_DYNAMIC_REPORTING_STRATEGY] = enableDynamicRS
@@ -6294,18 +6271,28 @@ class DataRepository(
     }
 
     data class SmsNumber(val telephoneNumber: String)
+    private fun parseSmsNumbers(jsonString: String?): List<SmsNumber> {
+        if (jsonString.isNullOrEmpty()) return emptyList()
+        val typeToken = object : TypeToken<List<SmsNumber>>() {}
+        val type = typeToken.type
+        return gson.fromJson<List<SmsNumber>>(jsonString, type)
+    }
+
     val getSmsNumbersList: Flow<List<SmsNumber>> = context.dataStore.data
         .map { preferences ->
-            val jsonString = preferences[SMS_NUMBERS_LIST]
-            if (jsonString.isNullOrEmpty()) {
-                emptyList()
-            } else {
-                // Split into typeToken and type for minifyEnabled true. Do not combine into one line
-                val typeToken = object : TypeToken<List<SmsNumber>>() {}
-                val type = typeToken.type
-                gson.fromJson<List<SmsNumber>>(jsonString, type)
+            parseSmsNumbers(preferences[SMS_NUMBERS_LIST])
+        }
+
+    suspend fun replaceSmsNumbersIfUnchanged(expected: List<SmsNumber>, replacement: List<SmsNumber>): Boolean {
+        var replaced = false
+        context.dataStore.edit { preferences ->
+            if (parseSmsNumbers(preferences[SMS_NUMBERS_LIST]) == expected) {
+                preferences[SMS_NUMBERS_LIST] = gson.toJson(replacement)
+                replaced = true
             }
         }
+        return replaced
+    }
 
     suspend fun storeSmsNumbersList(newList: List<SmsNumber>) {
         context.dataStore.edit { preferences ->
@@ -6351,6 +6338,14 @@ class DataRepository(
     fun removePhysioAlerts(alertStr: String) {
         _physioAlertsFlow.value = _physioAlertsFlow.value
             .filterNot { it.alert == alertStr }
+    }
+
+    val getEnablePassivityAlert: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[ENABLE_PASSIVITY_ALERT] ?: false
+    }
+
+    suspend fun storeEnablePassivityAlert(enabled: Boolean) {
+        context.dataStore.edit { it[ENABLE_PASSIVITY_ALERT] = enabled }
     }
 
     val getEnablePhysiologicalAlerts: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -7071,13 +7066,14 @@ class DataRepository(
         private val BIOMETRICS_SEND_INTERVAL = intPreferencesKey("biometrics_send_interval")
         private val ENABLE_WIFI_BATTERY_OPTIMIZATION = booleanPreferencesKey("enable_wifi_battery_optimization")
         private val ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION = booleanPreferencesKey("enable_all_wifi_battery_optimization")
-        private val ENABLE_BATDOK_COT = BatdokSharingStore.ENABLED
         private val WIFI_SSID_LIST_KEY = stringPreferencesKey("wifi_ssid_list")
         private val TAK_SERVER_LIST_KEY = stringPreferencesKey("tak_server_list")
         private val ENABLE_BLE_BEACON_SERVICE = booleanPreferencesKey("enable_ble_beacon_service")
         private val LOCALIZATION_BLE_BEACON_LIST_KEY = stringPreferencesKey("localization_ble_beacon_list")
         private val CUSTOM_DEVELOPER_CONFIG_JSON = stringPreferencesKey("custom_developer_config_json")
         private val ENABLE_DYNAMIC_REPORTING_STRATEGY = booleanPreferencesKey("enable_dynamic_reporting_strategy")
+        private val SELF_PLI_REPORTING_ENABLED = booleanPreferencesKey("self_pli_reporting_enabled")
+        private val SELF_PLI_REPORTING_GENERATION = longPreferencesKey("self_pli_reporting_generation")
         private val CONSTANT_REPORTING_INTERVAL = intPreferencesKey("constant_reporting_interval")
         private val PHONE_MANAGED_SETTINGS_ENABLED = booleanPreferencesKey("phone_managed_settings_enabled")
         private val PHONE_MANAGED_COMPANION_ADDRESS = stringPreferencesKey("phone_managed_companion_address")
@@ -7115,6 +7111,7 @@ class DataRepository(
         private val ENABLE_USER_WARNING = booleanPreferencesKey("enable_user_warning")
         private val SELECTED_PHYSIO_METRIC = stringPreferencesKey("selected_physio_metric")
         private val ENABLE_PHYSIOLOGICAL_ALERTS = booleanPreferencesKey("enable_physiological_alerts")
+        private val ENABLE_PASSIVITY_ALERT = booleanPreferencesKey("enable_passivity_alert")
         private val ENABLE_COMPANION_APP_SERVICE = booleanPreferencesKey("enable_companion_app_service")
         private val ENABLE_CHAT_COMMANDS = booleanPreferencesKey("enable_chat_commands")
         private val ENABLE_SENSOR_MANAGER = booleanPreferencesKey("enable_sensor_manager")
@@ -7177,13 +7174,6 @@ class DataRepository(
         private val MULTICAST_PORT =intPreferencesKey("multicast_port")
         private val ENABLE_SITX_SERVICE = booleanPreferencesKey("enable_sitx_service")
         private val ENABLE_TAK_ENDPOINT = TAK_ENDPOINT_ENABLED
-        private val ENABLE_ESRI_ENDPOINT = booleanPreferencesKey("enable_esri_endpoint")
-        private val ESRI_ENDPOINT = stringPreferencesKey("esri_endpoint")
-        private val ESRI_REPORTING_UPDATE_INTERVAL = intPreferencesKey("esri_reporting_update_interval")
-        private val ENABLE_TABLET_COMMAND_ENDPOINT = booleanPreferencesKey("enable_tablet_command_endpoint")
-        private val TABLET_COMMAND_ENDPOINT = stringPreferencesKey("tablet_command_endpoint")
-        private val TABLET_COMMAND_APIKEY = stringPreferencesKey("tablet_command_apikey")
-        private val TABLET_COMMAND_REPORTING_UPDATE_INTERVAL = intPreferencesKey("tablet_command_reporting_update_interval")
         private val YEAR_OF_BIRTH = intPreferencesKey("year_of_birth")
         private val BIRTH_YEAR_EXPLICITLY_SUPPLIED = booleanPreferencesKey("birth_year_explicitly_supplied")
     }

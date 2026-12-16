@@ -1109,12 +1109,13 @@ class CotDispatchServiceAlertReadinessTest {
 
         init {
             every { companion.gateway } returns gateway
-            every { companion.offerGatewayCot(any()) } answers { gatewaySent += firstArg<String>(); true }
+            every { companion.offerGatewayCot(any(), any(), any()) } answers { gatewaySent += firstArg<String>(); true }
             MainActivity.mainActivity = mockk {
                 every { applicationContext } returns RuntimeEnvironment.getApplication()
             }
             MainActivity.enableSmsForAlerts = false
             TAKConnectService.isAnyTakConnected = false
+            every { repo.selfPliReportingState } returns MutableStateFlow(DataRepository.SelfPliReportingState(true, 0L))
             every { repo.endpointConnected } returns endpoints
             every { repo.anyEndpointConnected } returns MutableStateFlow(false)
             every { repo.latestLocation } returns MutableStateFlow<android.location.Location?>(null)

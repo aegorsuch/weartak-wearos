@@ -24,6 +24,25 @@ internal data class HomeConnectionStatus(
     val pluginIcon: Drawable? = null
 )
 
+internal fun takHomeStatus(connected: Boolean, partial: Boolean, connecting: Boolean): HomeConnectionStatus? =
+    when {
+        connected -> HomeConnectionStatus("tak",
+            if (partial) R.drawable.tak_server_some_connected else R.drawable.tak_server_connected,
+            R.string.tak_servers, if (partial) R.string.some_servers_connected else R.string.server_connected)
+        connecting -> HomeConnectionStatus("tak", R.drawable.tak_server_connecting,
+            R.string.tak_servers, R.string.plugin_route_connecting)
+        else -> null
+    }
+
+internal fun sitxHomeStatus(connected: Boolean, connecting: Boolean): HomeConnectionStatus? =
+    when {
+        connected -> HomeConnectionStatus("sitx", R.drawable.ic_connection_sitx_logo,
+            R.string.sitx_tak, R.string.plugin_route_connected)
+        connecting -> HomeConnectionStatus("sitx", R.drawable.tak_server_connecting,
+            R.string.sitx_tak, R.string.plugin_route_connecting)
+        else -> null
+    }
+
 internal fun resolveHomeConnectionStatus(
     priority: List<String>, candidates: List<HomeConnectionStatus>
 ): HomeConnectionStatus {

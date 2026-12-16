@@ -51,7 +51,7 @@ class OverlayManagerTest {
                             roleCounts = emptyMap(), teamColorCount = emptyMap(),
                             onRoleToggle = {}, onLeoRoleToggle = {}, onTeamToggle = {},
                             availableTeams = emptySet(), availableUserRoles = emptySet(),
-                            availableUserRolesLEO = emptySet(), onDismiss = {}
+                            availableUserRolesLEO = emptySet(), onClearMap = {}, onDismiss = {}
                         )
                     }
                 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">Logging</string>
+    <string name="logging_update_failed">Could not update logging. Check storage and retry.</string>
+    <string name="logging_send">Send Logs</string>
+    <string name="logging_clear">Clear Logs</string>
+</resources>

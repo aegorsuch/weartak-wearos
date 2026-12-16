@@ -4,30 +4,32 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.data.MoppStatus
+import com.aitech.weartak_civ.data.model.TakMissionStatus
+import com.aitech.weartak_civ.data.model.TakServerMissions
 import com.aitech.weartak_civ.integration.plugin.HandlerExertion
 import com.aitech.weartak_civ.integration.plugin.CRM_PLUGIN_PACKAGE
 import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
 import com.aitech.weartak_civ.integration.plugin.PluginDetectionEventBridge
+import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import com.aitech.weartak_civ.integration.plugin.TrustedCommunityPlugin
+import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
 
 internal enum class BuiltInPlugin(@DrawableRes val brandIconRes: Int? = null) {
-    BATDOK(R.drawable.batdok),
     COMMANDS(R.drawable.ic_commands_megaphone),
     COMPANION(R.drawable.weartak_companion_plugin),
     DART(R.drawable.ic_integration_certus),
     DATA_SYNC(R.drawable.ic_data_sync),
     DITTO(R.drawable.ic_integration_ditto),
-    ESRI(R.drawable.plugin_esri_logo),
     EVERYWHERE_COMMS(R.drawable.ic_integration_everywhere),
     FALCON(R.drawable.ic_integration_certus),
     OPENVPN,
     SENSOR_MANAGER(R.drawable.ic_sensor_manager),
-    SOMEWEAR_LABS(R.drawable.ic_integration_somewear),
-    TABLET_COMMAND(R.drawable.plugin_tablet_command_logo);
+    SOMEWEAR_LABS(R.drawable.ic_integration_somewear);
 
     val locksDuringPhoneManagement: Boolean
         get() = when (this) {
@@ -35,6 +37,13 @@ internal enum class BuiltInPlugin(@DrawableRes val brandIconRes: Int? = null) {
             else -> false
         }
 }
+
+internal fun builtInMenuTitle(title: String, hostPackage: String): String =
+    if (hostPackage == "com.weartak.wearos.dev" && !title.endsWith(" Dev", ignoreCase = true)) {
+        "$title Dev"
+    } else {
+        title
+    }
 
 @Composable
 internal fun BuiltInPluginToggleChip(
@@ -51,12 +60,61 @@ internal fun BuiltInPluginToggleChip(
         modifier = Modifier.testTag("settings_plugin_${kind.name.lowercase(java.util.Locale.ROOT)}"),
         appIcon = { BuiltInPluginBrandIcon(kind) },
         title = title,
-        label = if (bonded) stringResource(R.string.network_control_bonded) else label,
+        fitOrWrapTitle = true,
+        label = when {
+            !checked && kind == BuiltInPlugin.DATA_SYNC -> null
+            bonded -> stringResource(R.string.network_control_bonded)
+            else -> label
+        },
         checked = checked,
         onCheckedChange = onCheckedChange,
         onClick = onClick,
         enabled = !bonded
     )
+}
+
+internal fun knownSubscribedCount(servers: List<TakServerMissions>): Int? {
+    if (servers.isEmpty() || servers.any { it.status !in setOf(TakMissionStatus.READY, TakMissionStatus.EMPTY) }) {
+        return null
+    }
+    return servers.sumOf { server -> server.missions.count { it.subscribed } }
+}
+
+@Composable
+internal fun DataSyncPluginChip(
+    servers: List<TakServerMissions>,
+    configuredServerIds: Set<String?>,
+    phoneManagedSettings: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    title: String? = null,
+) {
+    val configuredServers = servers.filter { it.serverId in configuredServerIds }
+    val count = if (configuredServerIds.isNotEmpty() &&
+        configuredServers.map { it.serverId }.toSet() == configuredServerIds
+    ) knownSubscribedCount(configuredServers) else null
+    val label = when {
+        !enabled -> null
+        count == null -> null
+        else -> pluralStringResource(R.plurals.data_sync_mission_count, count, count)
+    }
+    BuiltInPluginToggleChip(
+        kind = BuiltInPlugin.DATA_SYNC,
+        phoneManagedSettings = phoneManagedSettings,
+        title = title ?: stringResource(R.string.data_sync),
+        label = label,
+        checked = enabled,
+        onCheckedChange = onCheckedChange,
+        onClick = onClick,
+    )
+}
+
+@Composable
+internal fun dataSyncServerHeading(server: TakServerMissions): String {
+    val count = knownSubscribedCount(listOf(server))
+    return if (count == null) server.serverName else
+        stringResource(R.string.data_sync_server_subscribed_count, server.serverName, count)
 }
 
 @Composable
@@ -122,10 +180,35 @@ internal fun List<PluginMenuEntry>.alphabetizedPluginEntries(): List<PluginMenuE
 internal fun List<PluginMenuEntry>.withoutSomewearPlaceholder(): List<PluginMenuEntry> =
     filterNot { it is PluginMenuEntry.BuiltIn && it.kind == BuiltInPlugin.SOMEWEAR_LABS }
 
+internal fun List<PluginUI>.forPluginMenu(hostPackage: String): List<PluginUI> = filter { plugin ->
+    val wearTakPlugin = plugin.packageName.startsWith("com.weartak.plugin.") ||
+        plugin.packageName == OpenVpnHostContract.PLUGIN_PACKAGE ||
+        plugin.packageName == "${OpenVpnHostContract.PLUGIN_PACKAGE}.dev"
+    plugin.loadingStatus != PluginLoadingStatus.NOT_INSTALLED &&
+        (!wearTakPlugin || when (hostPackage) {
+            "com.weartak.wearos.dev" -> plugin.packageName.endsWith(".dev")
+            "com.weartak.wearos" -> !plugin.packageName.endsWith(".dev")
+            else -> true
+        })
+}
+
+internal fun List<PluginMenuEntry>.withoutUninstalledPlaceholders(plugins: List<PluginUI>): List<PluginMenuEntry> =
+    filter { entry ->
+        if (entry !is PluginMenuEntry.BuiltIn) return@filter true
+        when (entry.kind) {
+            BuiltInPlugin.DART -> plugins.any { it.packageName == PluginDetectionEventBridge.DART_PACKAGE }
+            BuiltInPlugin.FALCON -> plugins.any { it.packageName == PluginDetectionEventBridge.FALCON_PACKAGE }
+            BuiltInPlugin.OPENVPN -> plugins.any { it.packageName == OpenVpnHostContract.PLUGIN_PACKAGE }
+            BuiltInPlugin.EVERYWHERE_COMMS, BuiltInPlugin.SENSOR_MANAGER -> false
+            else -> true
+        }
+    }
+
 internal fun List<PluginUI>.installedPluginMenuEntries(): List<PluginMenuEntry> =
     filterNot {
         it.packageName == PluginDetectionEventBridge.DART_PACKAGE ||
-            it.packageName == PluginDetectionEventBridge.FALCON_PACKAGE
+            it.packageName == PluginDetectionEventBridge.FALCON_PACKAGE ||
+            it.packageName == OpenVpnHostContract.PLUGIN_PACKAGE
     }
         .map { PluginMenuEntry.Installed(it) }
 

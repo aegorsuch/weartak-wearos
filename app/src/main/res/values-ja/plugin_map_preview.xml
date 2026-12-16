@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">プレビューを読み込み中</string>
+    <string name="plugin_map_preview_unavailable">プレビューを利用できません</string>
+    <string name="plugin_map_preview_tap">プレビューのみ - 地図をタップ</string>
+    <string name="plugin_map_preview_destination">%1$sの目的地をプレビュー中。コマンドは送信されていません</string>
+    <string name="plugin_map_preview_disabled">%1$sを利用できません</string>
+</resources>

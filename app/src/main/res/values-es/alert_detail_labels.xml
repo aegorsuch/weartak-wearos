@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bloodhound_radius_short">Proximity Radius</string>
+    <string name="bloodhound_vibration_short">Proximity Vibration</string>
+    <string name="bloodhound_intensity_short">Proximity Intensity</string>
+    <string name="immersion_short">Inmersión</string>
+</resources>

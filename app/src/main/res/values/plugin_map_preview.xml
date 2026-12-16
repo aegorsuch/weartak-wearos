@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">Loading preview</string>
+    <string name="plugin_map_preview_unavailable">Preview unavailable</string>
+    <string name="plugin_map_preview_tap">Preview only - tap map</string>
+    <string name="plugin_map_preview_destination">Preview %1$s destination; no command sent</string>
+    <string name="plugin_map_preview_disabled">%1$s unavailable</string>
+</resources>

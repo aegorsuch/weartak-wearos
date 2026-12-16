@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">연결 중: %1$s</string>
     <string name="connected_to_toast">연결됨: %1$s</string>
     <string name="connection_failed">연결 실패</string>
+    <string name="tak_status_failed">실패</string>
     <string name="tak_server_connections">TAK 서버 연결</string>
     <string name="tak_servers_title">TAK 서버</string>
     <string name="add_tak_server">TAK 서버 추가</string>
@@ -226,7 +227,7 @@
     <string name="uniform_pants_length_text">Uniform Pants Length</string>
     <string name="steps_per_100m_text">Steps Per 100m</string>
     <string name="loadout_weight_text">Loadout Weight</string>
-    <string name="medical_profile_batdok">Medical Profile (BATTAK)</string>
+    <string name="medical_profile_batdok">Medical Profile</string>
     <string name="gait_tracking">Gait Tracking</string>
     <string name="please_enter_a_value">Please enter a value</string>
     <string name="batdok">BATTAK</string>
@@ -247,7 +248,7 @@
     <string name="batdok_patient_sent">환자 업데이트를 TAK에 전송함</string>
     <string name="batdok_patient_failed">환자 공유 실패. 설정을 확인하세요.</string>
     <string name="batdok_patient_save_failed">BATTAK 설정을 저장하지 못했습니다. 이전 설정은 변경되지 않았습니다. 다시 시도하세요.</string>
-    <string name="tak_sa_multicast">TAK SA Multicast</string>
+    <string name="tak_sa_multicast">Multicast</string>
     <string name="tablet_command">Tablet Command</string>
     <string name="esri">ESRI</string>
     <string name="manage_outputs">Manage Outputs</string>
@@ -263,7 +264,7 @@
     <string name="enabled">Enabled</string>
     <string name="airplane_mode">Airplane Mode</string>
     <string name="immersion_alerts">Immersion Alerts</string>
-    <string name="atm_pressure_alerts">Atm Pressure Alerts</string>
+    <string name="atm_pressure_alerts">Pressure Alert</string>
     <string name="low_atm_pressure_alert">Low Pressure Alert</string>
     <string name="low_atm_pressure_threshold">Low Pressure Threshold (hPa)</string>
     <string name="high_atm_pressure_alert">High Pressure Alert</string>
@@ -319,15 +320,16 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
-    <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
+    <string name="stationary_reporting_interval">정지 간격</string>
+    <string name="on_foot_reporting_interval">도보 간격</string>
+    <string name="vehicle_reporting_interval">차량 간격</string>
+    <string name="while_alerting_reporting_interval">경보 간격</string>
+    <string name="constant_reporting_interval">상시 보고</string>
+    <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
+    <string name="passivity_alert">무동작 경보</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
     <string name="high_hr_threshold">High HR Threshold</string>
@@ -340,6 +342,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Bloodhound 진동</string>
     <string name="plugins">Plugins</string>
     <string name="group">Group</string>
     <string name="n_a">N/A</string>
@@ -370,7 +373,7 @@
     <string name="app_diagnostics_logs">로그</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Bloodhound 시작</string>
-    <string name="debug_while_charging">충전 중</string>
+    <string name="debug_while_charging">충전 디버그</string>
     <string name="debug_while_charging_description">절전 방지 및 무선 디버깅</string>
     <string name="debug_while_charging_needs_grant">무선 디버깅에는 adb 권한 부여가 필요합니다</string>
     <string name="debug_wireless_grant">신뢰할 수 있는 컴퓨터에서 한 번만 설정하세요:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n그런 다음 이 화면을 다시 여세요. 펌웨어가 무선 디버깅을 계속 차단할 수 있습니다.</string>
@@ -391,7 +394,7 @@
     <string name="invalid_managed_network_configuration">관리형 네트워크 구성이 잘못되었습니다. 설정을 적용하지 않았습니다. 관리자에게 문의하세요.</string>
     <string name="tak_status_no_server">구성된 서버 없음</string>
     <string name="tak_status_off">꺼짐</string>
-    <string name="tak_status_not_connected">연결 안 됨</string>
+    <string name="tak_status_not_connected">연결 끊김</string>
     <string name="tak_status_connected">연결됨</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK 활성 상태</string>
@@ -445,6 +448,10 @@
     <string name="mopp_save_error">개인 보호 장비 상태를 저장하지 못했습니다. 다시 시도하세요.</string>
     <string name="mopp_enable_to_edit">상태를 변경하려면 플러그인에서 MOPP를 활성화하세요.</string>
     <string name="data_sync">데이터 동기화</string>
+    <string name="data_sync_subscribed_count">%1$d개 구독 중</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="other">임무 %1$d개</item>
+    </plurals>
     <string name="data_sync_paused">일시중지됨; 구독 및 콘텐츠 유지</string>
     <string name="chat_preset_save">메시지 저장</string>
     <string name="chat_preset_save_error">메시지는 중복 없이 1~60자여야 하며 최대 20개까지 저장할 수 있습니다.</string>

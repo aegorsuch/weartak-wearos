@@ -1,0 +1,8 @@
+<resources>
+    <string name="sms_add_number">Numara ekle</string>
+    <string name="sms_phone_number">Telefon numarası</string>
+    <string name="sms_no_numbers">Yapılandırılmış numara yok</string>
+    <string name="sms_invalid_number">Geçerli bir telefon numarası girin</string>
+    <string name="sms_number_changed">Numara değişti. Geri dönüp tekrar deneyin.</string>
+    <string name="sms_remove_number">%1$s numarasını kaldır</string>
+</resources>

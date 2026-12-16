@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">Clear Map</string>
+    <string name="debug_clear_map_confirm">Clear Map?</string>
+    <string name="debug_clear_map_failed">Could not clear map</string>
+</resources>

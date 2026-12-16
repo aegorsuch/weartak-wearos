@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">Registro</string>
+    <string name="logging_update_failed">No se pudo actualizar el registro. Comprueba el almacenamiento y vuelve a intentarlo.</string>
+    <string name="logging_send">Enviar registros</string>
+    <string name="logging_clear">Borrar registros</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">清除地图</string>
+    <string name="debug_clear_map_confirm">清除地图？</string>
+    <string name="debug_clear_map_failed">无法清除地图</string>
+</resources>

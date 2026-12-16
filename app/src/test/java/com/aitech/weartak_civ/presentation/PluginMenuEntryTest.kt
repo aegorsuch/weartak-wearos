@@ -1,5 +1,6 @@
 package com.aitech.weartak_civ.presentation
 
+import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import com.aitech.weartak_civ.data.MoppStatus
@@ -11,10 +12,49 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PluginMenuEntryTest {
     @Test
+    fun builtInTitlesUseDevSuffixOnlyForDevHost() {
+        for (title in listOf("WearTAK Companion", "Commands", "TAKwerx Market", "Data Sync")) {
+            assertEquals("$title Dev", builtInMenuTitle(title, "com.weartak.wearos.dev"))
+            assertEquals(title, builtInMenuTitle(title, "com.weartak.wearos"))
+            assertEquals("$title Dev", builtInMenuTitle("$title Dev", "com.weartak.wearos.dev"))
+        }
+    }
+
+    @Test
+    fun pluginMenuShowsInstalledMatchingChannelAndKeepsThirdPartyPlugins() {
+        val release = pluginUi("com.weartak.plugin.example", "Release")
+        val dev = pluginUi("com.weartak.plugin.example.dev", "Dev")
+        val thirdParty = pluginUi("org.example.telemetry", "Telemetry")
+        val legacyRelease = pluginUi("com.aitech.weartak.openvpn", "OpenVPN")
+        val legacyDev = pluginUi("com.aitech.weartak.openvpn.dev", "OpenVPN Dev")
+        val notInstalled = pluginUi("org.example.absent", "Absent")
+            .copy(loadingStatus = PluginLoadingStatus.NOT_INSTALLED)
+        val plugins = listOf(release, dev, thirdParty, legacyRelease, legacyDev, notInstalled)
+
+        assertEquals(listOf(dev, thirdParty, legacyDev), plugins.forPluginMenu("com.weartak.wearos.dev"))
+        assertEquals(listOf(release, thirdParty, legacyRelease), plugins.forPluginMenu("com.weartak.wearos"))
+    }
+
+    @Test
+    fun uninstalledPluginPlaceholdersAreHiddenButInstalledDetectorsRemain() {
+        val entries = listOf(
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, "DART"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, "FALCON"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, "Everywhere"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.COMMANDS, "Commands"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, "OpenVPN"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.SENSOR_MANAGER, "Sensor Manager"),
+        )
+        val installed = listOf(pluginUi("com.weartak.plugin.dart", "DART"),
+            pluginUi("com.aitech.weartak.openvpn", "OpenVPN"))
+        assertEquals(listOf(entries[0], entries[3], entries[4]), entries.withoutUninstalledPlaceholders(installed))
+        assertEquals(listOf(entries[3]), entries.withoutUninstalledPlaceholders(emptyList()))
+    }
+
+    @Test
     fun sortsBuiltInsAndInstalledPluginsTogetherIgnoringCase() {
         val entries = listOf(
             PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, "Somewear Labs"),
-            PluginMenuEntry.BuiltIn(BuiltInPlugin.BATDOK, "BATTAK"),
             installed("zulu", "zulu"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.DITTO, "Ditto"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, "Everywhere Comms"),
@@ -26,15 +66,13 @@ class PluginMenuEntryTest {
             PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, "DART"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.DATA_SYNC, "Data Sync"),
             installed("com.weartak.plugin.crm", "CRM"),
-            PluginMenuEntry.BuiltIn(BuiltInPlugin.TABLET_COMMAND, "Tablet Command"),
             PluginMenuEntry.Market("TAKwerx Market"),
-            PluginMenuEntry.BuiltIn(BuiltInPlugin.ESRI, "ESRI"),
             installed("com.weartak.plugin.mopp", "MOPP"),
             PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, "OpenVPN"),
         )
 
         assertEquals(
-            listOf("alpha", "BATTAK", "Commands", "Companion Plugin", "CRM", "DART", "Data Sync", "Ditto", "ESRI", "Everywhere Comms", "FALCON", "MOPP", "OpenVPN", "Sensor Manager", "Somewear Labs", "Tablet Command", "TAKwerx Market", "zulu"),
+            listOf("alpha", "Commands", "Companion Plugin", "CRM", "DART", "Data Sync", "Ditto", "Everywhere Comms", "FALCON", "MOPP", "OpenVPN", "Sensor Manager", "Somewear Labs", "TAKwerx Market", "zulu"),
             entries.alphabetizedPluginEntries().map { it.title },
         )
         assertEquals("Somewear Labs", entries.first().title)
@@ -181,7 +219,7 @@ class PluginMenuEntryTest {
     @Test
     fun moppSubtitleUsesCurrentStatusWithoutChangingManifestFallback() {
         val plugin = pluginUi("com.weartak.plugin.mopp", "MOPP")
-            .copy(menuSubtitle = "Protective posture")
+            .copy(packageName = MoppPluginAvailability.PACKAGE, menuSubtitle = "Protective posture")
         assertEquals("Protective posture", plugin.menuLabel(null, "None"))
         assertEquals(
             listOf("None", "MOPP0", "MOPP1", "MOPP2", "MOPP3", "MOPP4"),
@@ -197,8 +235,17 @@ class PluginMenuEntryTest {
             .copy(packageName = "com.weartak.plugin.mopp.other", menuSubtitle = "Other status")
         assertEquals("Other status", plugin.menuLabel(MoppStatus.LEVEL_2, "None"))
         assertEquals(null, plugin.copy(pluginId = "com.weartak.plugin.gotenna").menuLabel(MoppStatus.NONE, "None"))
-        assertEquals("MOPP2", plugin.copy(packageName = "com.weartak.plugin.mopp", pluginId = "other-id")
+        assertEquals("MOPP2", plugin.copy(packageName = MoppPluginAvailability.PACKAGE, pluginId = "other-id")
             .menuLabel(MoppStatus.LEVEL_2, "None"))
+    }
+
+    @Test
+    fun oppositeChannelMoppKeepsManifestSubtitle() {
+        val oppositePackage = if (MoppPluginAvailability.PACKAGE == "com.weartak.plugin.mopp.dev")
+            "com.weartak.plugin.mopp" else "com.weartak.plugin.mopp.dev"
+        val plugin = pluginUi("com.weartak.plugin.mopp", "MOPP")
+            .copy(packageName = oppositePackage, menuSubtitle = "Protective posture")
+        assertEquals("Protective posture", plugin.menuLabel(MoppStatus.LEVEL_2, "None"))
     }
 
     @Test

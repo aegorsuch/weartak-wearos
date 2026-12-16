@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">توصيل إلى%1$s</string>
     <string name="connected_to_toast">متصل إلى%1$s</string>
     <string name="connection_failed">فشل الاتصال</string>
+    <string name="tak_status_failed">فشل</string>
     <string name="tak_server_connections">اتصالات خادم TAK</string>
     <string name="tak_servers_title">خوادم TAK</string>
     <string name="add_tak_server">إضافة خادم TAK</string>
@@ -226,7 +227,7 @@
     <string name="uniform_pants_length_text">Uniform Pants Length</string>
     <string name="steps_per_100m_text">Steps Per 100m</string>
     <string name="loadout_weight_text">Loadout Weight</string>
-    <string name="medical_profile_batdok">Medical Profile (BATTAK)</string>
+    <string name="medical_profile_batdok">Medical Profile</string>
     <string name="gait_tracking">Gait Tracking</string>
     <string name="please_enter_a_value">Please enter a value</string>
     <string name="batdok">BATTAK</string>
@@ -247,7 +248,7 @@
     <string name="batdok_patient_sent">تم إرسال تحديث المريض إلى TAK</string>
     <string name="batdok_patient_failed">فشلت مشاركة المريض. تحقق من الإعدادات.</string>
     <string name="batdok_patient_save_failed">تعذر حفظ إعداد BATTAK. لم يتغير الإعداد السابق. حاول مرة أخرى.</string>
-    <string name="tak_sa_multicast">TAK SA Multicast</string>
+    <string name="tak_sa_multicast">Multicast</string>
     <string name="tablet_command">Tablet Command</string>
     <string name="esri">ESRI</string>
     <string name="manage_outputs">Manage Outputs</string>
@@ -263,7 +264,7 @@
     <string name="enabled">Enabled</string>
     <string name="airplane_mode">Airplane Mode</string>
     <string name="immersion_alerts">Immersion Alerts</string>
-    <string name="atm_pressure_alerts">Atm Pressure Alerts</string>
+    <string name="atm_pressure_alerts">Pressure Alert</string>
     <string name="low_atm_pressure_alert">Low Pressure Alert</string>
     <string name="low_atm_pressure_threshold">Low Pressure Threshold (hPa)</string>
     <string name="high_atm_pressure_alert">High Pressure Alert</string>
@@ -320,15 +321,16 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
-    <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
+    <string name="stationary_reporting_interval">الفاصل عند الثبات</string>
+    <string name="on_foot_reporting_interval">الفاصل أثناء المشي</string>
+    <string name="vehicle_reporting_interval">الفاصل في المركبة</string>
+    <string name="while_alerting_reporting_interval">فاصل التنبيه</string>
+    <string name="constant_reporting_interval">الإبلاغ المستمر</string>
+    <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
+    <string name="passivity_alert">تنبيه عدم الحركة</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
     <string name="high_hr_threshold">High HR Threshold</string>
@@ -341,6 +343,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">اهتزاز Bloodhound</string>
     <string name="plugins">Plugins</string>
     <string name="n_a">N/A</string>
     <string name="male">Male</string>
@@ -370,7 +373,7 @@
     <string name="app_diagnostics_logs">السجلات</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">بدء Bloodhound</string>
-    <string name="debug_while_charging">أثناء الشحن</string>
+    <string name="debug_while_charging">تصحيح أثناء الشحن</string>
     <string name="debug_while_charging_description">إبقاء الساعة مستيقظة وتصحيح الأخطاء لاسلكيًا</string>
     <string name="debug_while_charging_needs_grant">يتطلب تصحيح الأخطاء لاسلكيًا منح إذن عبر adb</string>
     <string name="debug_wireless_grant">إعداد لمرة واحدة من كمبيوتر موثوق:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nثم أعد فتح هذه الشاشة. قد تظل البرامج الثابتة تمنع تصحيح الأخطاء لاسلكيًا.</string>
@@ -450,6 +453,15 @@
     <string name="mopp_save_error">تعذّر حفظ حالة معدات الحماية الشخصية. حاول مرة أخرى.</string>
     <string name="mopp_enable_to_edit">فعّل MOPP ضمن الإضافات لتغيير الحالة.</string>
     <string name="data_sync">مزامنة البيانات</string>
+    <string name="data_sync_subscribed_count">%1$d مشترك</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="zero">%1$d مهمة</item>
+        <item quantity="one">%1$d مهمة</item>
+        <item quantity="two">%1$d مهمتان</item>
+        <item quantity="few">%1$d مهمات</item>
+        <item quantity="many">%1$d مهمة</item>
+        <item quantity="other">%1$d مهمة</item>
+    </plurals>
     <string name="data_sync_paused">متوقفة مؤقتًا؛ مع الاحتفاظ بالاشتراكات والمحتوى</string>
     <string name="chat_preset_save">حفظ الرسالة</string>
     <string name="chat_preset_save_error">يجب أن تكون الرسالة غير مكررة وبطول 1–60 حرفًا؛ يمكن حفظ 20 رسالة كحد أقصى.</string>

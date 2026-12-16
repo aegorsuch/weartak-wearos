@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">지도 지우기</string>
+    <string name="debug_clear_map_confirm">지도를 지우시겠습니까?</string>
+    <string name="debug_clear_map_failed">지도를 지울 수 없습니다</string>
+</resources>

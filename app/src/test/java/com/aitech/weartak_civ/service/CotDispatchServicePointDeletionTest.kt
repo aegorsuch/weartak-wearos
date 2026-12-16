@@ -6,7 +6,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.cot.CotEndpointDispatcher
+import com.aitech.weartak_civ.cot.CotCompanionPayload
+import com.aitech.weartak_civ.cot.CotMessageKind
 import com.aitech.weartak_civ.cot.CotMessageParser
+import com.aitech.weartak_civ.cot.CotOutboundMessage
+import com.aitech.weartak_civ.cot.CotRoute
+import com.aitech.weartak_civ.cot.CotTestDispatch
 import com.aitech.weartak_civ.data.BloodhoundRepository
 import com.aitech.weartak_civ.data.CompanionAppRepository
 import com.aitech.weartak_civ.data.CompanionPointRevisions
@@ -58,6 +63,9 @@ class CotDispatchServicePointDeletionTest {
         init {
             MainActivity.Constants.bhRepo = bloodhounds
             val host = mockk<WearTakApplication>(relaxed = true)
+            every { host.getSharedPreferences(any(), any()) } answers {
+                app.getSharedPreferences(firstArg(), secondArg())
+            }
             every { host.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } answers { pluginAvailable }
             every { host.pluginManager.settingsCoordinator.outboundCotAvailable } answers { MutableStateFlow(pluginAvailable) }
             service = spyk(Robolectric.buildService(CotDispatchService::class.java).get())
@@ -93,10 +101,72 @@ class CotDispatchServicePointDeletionTest {
             bloodhounds.activate(uid)
         }
         suspend fun close() {
+            AdbTestControls.setEnabled(app, false)
             (field("serviceScope").get(service) as kotlinx.coroutines.CoroutineScope)
                 .coroutineContext[Job]?.cancel()
             bloodhounds.removeAllFromMenu()
         }
+
+        suspend fun authorize(route: CotRoute = CotRoute.COMPANION): CotTestDispatch {
+            AdbTestControls.setEnabled(app, true)
+            return CotTestDispatch("test-request", route,
+                requireNotNull(AdbTestControls.consumeRequest(app)),
+                android.os.SystemClock.elapsedRealtime() + 8_000)
+        }
+
+        suspend fun connectGateway(ready: Boolean) {
+            repo.storeEnableCompanionAppService(true)
+            repo.setCompanionAppConnected()
+            companion.gateway.negotiate(JSONObject("""{"version":1,"session":"test-session"}"""))
+            if (ready) companion.gateway.confirm("test-session")
+        }
+    }
+
+    @Test fun companionTestDeletionUsesNegotiatedGatewayWithoutOtherRoutes() = runBlocking {
+        val f = Fixture()
+        try {
+            f.connectGateway(ready = true)
+            val test = f.authorize()
+            val xml = com.aitech.weartak_civ.cot.CotMessageBuilder.ownedPointDeletion("test-point", null)
+            val message = CotOutboundMessage(xml, CotMessageKind.MARKER_CLEAR,
+                CotCompanionPayload.OwnedPointDeletion("test-point"))
+            assertEquals(true, callWithArguments(f.service, "dispatch", message, test))
+            val queued = f.companion.gatewayCotEvents.tryReceive().getOrThrow()
+            assertEquals(xml, queued.xml)
+            assertEquals(test, queued.testDispatch)
+            assertEquals("test-session", queued.token)
+            assertTrue(f.calls.isEmpty())
+            assertEquals(true, callWithArguments(f.service, "adbAlertRouteReady", test))
+            assertEquals(false, callWithArguments(f.service, "adbAlertRouteReady", test.copy(route = CotRoute.TAK)))
+
+            AdbTestControls.setEnabled(f.app, false)
+            assertEquals(false, callWithArguments(f.service, "dispatch", message, test))
+            assertFalse(f.companion.offerGatewayCot(xml, testDispatch = test))
+            assertTrue(f.companion.gatewayCotEvents.tryReceive().isFailure)
+        } finally { f.close() }
+    }
+
+    @Test fun companionTestsRejectLegacyAndUnreadyGatewayAndNeverFallBack() = runBlocking {
+        val f = Fixture()
+        try {
+            val test = f.authorize()
+            val message = CotOutboundMessage("<event uid='test-point' type='b-m-p-s-p-i'/>",
+                CotMessageKind.MARKER, CotCompanionPayload.Marker(mockk(relaxed = true)))
+            f.repo.storeEnableCompanionAppService(true)
+            f.repo.setCompanionAppConnected()
+            assertEquals(false, callWithArguments(f.service, "dispatch", message, test))
+            f.connectGateway(ready = false)
+            assertEquals(false, callWithArguments(f.service, "dispatch", message, test))
+            assertEquals(false, callWithArguments(f.service, "adbAlertRouteReady", test))
+            assertFalse(f.companion.offerGatewayCot(message.xml, testDispatch = test))
+            f.companion.gateway.confirm("test-session")
+            assertEquals(false, callWithArguments(f.service, "dispatch", message, test.copy(route = CotRoute.TAK)))
+            assertFalse(f.companion.offerGatewayCot(message.xml, testDispatch = test.copy(route = CotRoute.TAK)))
+            assertFalse(f.companion.offerGatewayCot(message.xml,
+                testDispatch = test.copy(deadlineElapsedMillis = android.os.SystemClock.elapsedRealtime())))
+            assertTrue(f.companion.gatewayCotEvents.tryReceive().isFailure)
+            assertTrue(f.calls.isEmpty())
+        } finally { f.close() }
     }
 
     @Test fun offlineAndLegacyCompanionRemoveLocallyWithoutExternalFallbackOrReconnectQueue() = runBlocking {
@@ -196,6 +266,12 @@ class CotDispatchServicePointDeletionTest {
     }
 
     companion object {
+        private suspend fun callWithArguments(service: CotDispatchService, name: String, vararg args: Any): Any? =
+            suspendCoroutineUninterceptedOrReturn { continuation ->
+                CotDispatchService::class.java.declaredMethods.single { it.name == name }
+                    .apply { isAccessible = true }.invoke(service, *args, continuation)
+            }
+
         private fun field(name: String) = CotDispatchService::class.java.getDeclaredField(name)
             .apply { isAccessible = true }
         private suspend fun call(service: CotDispatchService, name: String, uid: String? = null): Any? =

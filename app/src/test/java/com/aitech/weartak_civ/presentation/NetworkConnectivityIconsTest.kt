@@ -252,6 +252,11 @@ class NetworkConnectivityIconsTest {
                 compose.runOnIdle { bonded = false }
                 return@forEach
             }
+            if (route == "tak") {
+                compose.onNodeWithText("Bonded").assertDoesNotExist()
+                compose.onNode(isToggleable()).assertIsNotEnabled()
+                compose.runOnIdle { checked = true }
+            }
             val bondedText = compose.onNodeWithText("Bonded", useUnmergedTree = true)
             bondedText.assertIsDisplayed()
             if (label.second.isNotEmpty()) compose.onNodeWithText(label.second).assertDoesNotExist()

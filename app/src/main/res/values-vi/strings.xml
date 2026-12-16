@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">Đang kết nối với %1$s</string>
     <string name="connected_to_toast">Đã kết nối với %1$s</string>
     <string name="connection_failed">Kết nối thất bại</string>
+    <string name="tak_status_failed">Thất bại</string>
     <string name="tak_server_connections">Kết nối đến Máy chủ TAK</string>
     <string name="tak_servers_title">Máy chủ TAK</string>
     <string name="add_tak_server">Thêm máy chủ TAK</string>
@@ -226,7 +227,7 @@
     <string name="uniform_pants_length_text">Uniform Pants Length</string>
     <string name="steps_per_100m_text">Steps Per 100m</string>
     <string name="loadout_weight_text">Loadout Weight</string>
-    <string name="medical_profile_batdok">Medical Profile (BATTAK)</string>
+    <string name="medical_profile_batdok">Medical Profile</string>
     <string name="gait_tracking">Gait Tracking</string>
     <string name="please_enter_a_value">Please enter a value</string>
     <string name="batdok">BATTAK</string>
@@ -247,7 +248,7 @@
     <string name="batdok_patient_sent">Đã gửi cập nhật bệnh nhân đến TAK</string>
     <string name="batdok_patient_failed">Chia sẻ bệnh nhân thất bại. Kiểm tra cấu hình.</string>
     <string name="batdok_patient_save_failed">Không thể lưu cài đặt BATTAK. Cài đặt trước không thay đổi. Hãy thử lại.</string>
-    <string name="tak_sa_multicast">TAK SA Multicast</string>
+    <string name="tak_sa_multicast">Multicast</string>
     <string name="tablet_command">Tablet Command</string>
     <string name="esri">ESRI</string>
     <string name="manage_outputs">Manage Outputs</string>
@@ -263,7 +264,7 @@
     <string name="enabled">Enabled</string>
     <string name="airplane_mode">Airplane Mode</string>
     <string name="immersion_alerts">Immersion Alerts</string>
-    <string name="atm_pressure_alerts">Atm Pressure Alerts</string>
+    <string name="atm_pressure_alerts">Pressure Alert</string>
     <string name="low_atm_pressure_alert">Low Pressure Alert</string>
     <string name="low_atm_pressure_threshold">Low Pressure Threshold (hPa)</string>
     <string name="high_atm_pressure_alert">High Pressure Alert</string>
@@ -320,15 +321,16 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
-    <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
+    <string name="stationary_reporting_interval">Khoảng khi đứng yên</string>
+    <string name="on_foot_reporting_interval">Khoảng khi đi bộ</string>
+    <string name="vehicle_reporting_interval">Khoảng khi đi xe</string>
+    <string name="while_alerting_reporting_interval">Khoảng thời gian cảnh báo</string>
+    <string name="constant_reporting_interval">Báo cáo liên tục</string>
+    <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
+    <string name="passivity_alert">Cảnh báo bất động</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
     <string name="high_hr_threshold">High HR Threshold</string>
@@ -341,6 +343,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Rung Bloodhound</string>
     <string name="plugins">Plugins</string>
     <string name="n_a">N/A</string>
     <string name="male">Male</string>
@@ -370,7 +373,7 @@
     <string name="app_diagnostics_logs">Nhật ký</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Bắt đầu Bloodhound</string>
-    <string name="debug_while_charging">Khi đang sạc</string>
+    <string name="debug_while_charging">Gỡ lỗi khi sạc</string>
     <string name="debug_while_charging_description">Giữ thức và gỡ lỗi không dây</string>
     <string name="debug_while_charging_needs_grant">Gỡ lỗi không dây cần cấp quyền qua adb</string>
     <string name="debug_wireless_grant">Thiết lập một lần từ máy tính đáng tin cậy:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nSau đó mở lại màn hình này. Phần sụn vẫn có thể chặn gỡ lỗi không dây.</string>
@@ -391,7 +394,7 @@
     <string name="invalid_managed_network_configuration">Cấu hình mạng được quản lý không hợp lệ. Chưa áp dụng cài đặt. Hãy liên hệ quản trị viên.</string>
     <string name="tak_status_no_server">Chưa cấu hình máy chủ</string>
     <string name="tak_status_off">Đã tắt</string>
-    <string name="tak_status_not_connected">Chưa kết nối</string>
+    <string name="tak_status_not_connected">Đã ngắt kết nối</string>
     <string name="tak_status_connected">Đã kết nối</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK đang hoạt động</string>
@@ -445,6 +448,10 @@
     <string name="mopp_save_error">Không thể lưu trạng thái trang bị bảo hộ. Hãy thử lại.</string>
     <string name="mopp_enable_to_edit">Bật MOPP trong Tiện ích để thay đổi trạng thái.</string>
     <string name="data_sync">Đồng bộ dữ liệu</string>
+    <string name="data_sync_subscribed_count">%1$d đã đăng ký</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="other">%1$d nhiệm vụ</item>
+    </plurals>
     <string name="data_sync_paused">Đã tạm dừng; vẫn giữ đăng ký và nội dung</string>
     <string name="chat_preset_save">Lưu tin nhắn</string>
     <string name="chat_preset_save_error">Tin nhắn phải không trùng lặp, dài 1–60 ký tự; lưu tối đa 20 tin.</string>

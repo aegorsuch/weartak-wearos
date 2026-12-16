@@ -13,6 +13,9 @@ import com.aitech.weartak_civ.cot.CotTestDispatch
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.data.takserver.TakServerCaTrust
 import com.aitech.weartak_civ.presentation.MainActivity
+import com.aitech.weartak_civ.presentation.HOME_SHORTCUT_PREFERENCES
+import com.aitech.weartak_civ.presentation.HomeGridTransfer
+import com.aitech.weartak_civ.presentation.HomeShortcutPreferences
 import java.util.UUID
 import java.util.Base64
 import kotlinx.coroutines.CoroutineScope
@@ -217,7 +220,7 @@ class AdbTestControlReceiver : BroadcastReceiver() {
                 }
                 val test = CotTestDispatch(id, null, generation, deadline)
                 if (name == "profile-set") {
-                    val result = AdbTestControls.whileProfileActive(context, test) {
+                    val result = AdbTestControls.whileSettingsWriteActive(context, test) {
                         repo.applyAdbProfile(values) { AdbTestControls.isActive(context, test) }
                     }
                     when (result) {
@@ -233,6 +236,30 @@ class AdbTestControlReceiver : BroadcastReceiver() {
                         true
                     } ?: false
                     if (!reported) Log.w(TAG, "request=$id rejected=disabled_or_expired")
+                }
+            }
+            "grid-import" -> {
+                val grid = requireNotNull(HomeGridTransfer.parse(Base64.getDecoder().decode(command.arguments.getValue("grid"))))
+                val test = CotTestDispatch(id, null, generation, deadline)
+                val applied = AdbTestControls.whileSettingsWriteActive(context, test) {
+                    val store = HomeShortcutPreferences(context.getSharedPreferences(HOME_SHORTCUT_PREFERENCES, Context.MODE_PRIVATE))
+                    val available = (context as WearTakApplication).pluginRepository.plugins.value
+                        .filter { it.loadingStatus != com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus.NOT_INSTALLED }
+                        .map { it.packageName }.toSet()
+                    if (!AdbTestControls.isActive(context, test)) return@whileSettingsWriteActive false
+                    val unresolved = store.importGridIfAvailable(grid, available)
+                    if (unresolved == 0) Log.i(TAG, "request=$id result=applied")
+                    else Log.w(TAG, "request=$id rejected=grid_unresolved_plugins count=$unresolved")
+                    true
+                } ?: false
+                if (!applied) Log.w(TAG, "request=$id rejected=disabled_or_expired")
+            }
+            "grid-export" -> {
+                val test = CotTestDispatch(id, null, generation, deadline)
+                if (AdbTestControls.grantGridExport(context, command.arguments.getValue("token"), test)) {
+                    Log.i(TAG, "request=$id result=grid_ready")
+                } else {
+                    Log.w(TAG, "request=$id rejected=disabled_or_expired")
                 }
             }
             "server-remove" -> {
@@ -291,7 +318,8 @@ class AdbTestControlReceiver : BroadcastReceiver() {
         internal fun isSupportedCommand(name: String): Boolean =
             name in setOf("status", "tak-endpoint-status", "server-status", "server-remove", "server-enroll",
                 "pli-status", "pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove",
-                "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check")
+                "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check",
+                "grid-import", "grid-export")
 
         internal fun serverStatusResult(
             id: String,

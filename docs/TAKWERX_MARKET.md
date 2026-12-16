@@ -191,9 +191,9 @@ WearTAK Pages publishes two signed catalogs in one deployment:
 - [Plugin catalog](https://aegorsuch.github.io/weartak-wearos/catalog.json):
   approved plugins only. Keep this URL available for deployed watches already
   configured to use it.
-- [Stable catalog](https://aegorsuch.github.io/weartak-wearos/stable/catalog.json):
+- [Release catalog](https://aegorsuch.github.io/weartak-wearos/stable/catalog.json):
   the same plugins plus the official `com.weartak.wearos` host update. Use this
-  URL for new stock Stable builds, not for legacy packages or Dev.
+  URL for new stock Release builds, not for legacy packages or Dev.
 
 Configure GitHub Pages on the WearTAK mirror to deploy from GitHub Actions.
 The `github-pages-dual-feed` environment allows `main` only. Keep the legacy
@@ -201,12 +201,29 @@ The `github-pages-dual-feed` environment allows `main` only. Keep the legacy
 cannot replace the dual-feed site. Both feeds use the existing signing key.
 
 Set `WEARTAK_MARKET_CATALOG_URL` in the TAK.gov stock release-build environment
-to the Stable catalog URL and keep `WEARTAK_MARKET_CATALOG_PUBLIC_KEY` set to the
+to the Release catalog URL and keep `WEARTAK_MARKET_CATALOG_PUBLIC_KEY` set to the
 same public key. These are public values; the private key stays in the GitHub
 Actions secret. Leave empty and custom catalog configurations unchanged. Gradle
 also accepts the corresponding `weartakMarketCatalogUrl` and
 `weartakMarketCatalogPublicKey` properties. Until these values are configured,
 Market remains unavailable and makes no catalog request.
+
+## Dev host updates and bootstrap
+
+Dev builds default to the signed
+[Dev catalog](https://aegorsuch.github.io/weartak-takwerx-market/catalog.json)
+and retain the existing pinned public key. Explicit configuration takes
+precedence; Release uses its separately configured catalog.
+Dev plugin services using the Dev bind permission must have a `.dev` package,
+match the Dev host signature, and use the pinned Dev certificate. Release
+plugin discovery and permissions are unchanged.
+
+Existing clients reject duplicate package records. A single official Dev host
+entry must therefore reference a verified APK compatible with both supported
+watch and emulator ABIs. The APK must have the installed Dev package and signer,
+fit the 250 MiB limit, and have a newer version code. Android's installation
+confirmation remains required. A universal Dev APK and its publication
+workflow have not yet been verified.
 
 ## Publisher and curation flow
 

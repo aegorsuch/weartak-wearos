@@ -102,16 +102,36 @@ class CompanionAppRepository(private val context: Context) {
     }
 
     val gateway = com.aitech.weartak_civ.cot.CompanionGatewaySession()
-    data class GatewayCot(val token: String, val xml: String, val laceGeneration: Long?)
+    data class GatewayCot(
+        val token: String, val xml: String, val laceGeneration: Long?, val reportingGeneration: Long?,
+        val testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
+    )
     val gatewayCotEvents = kotlinx.coroutines.channels.Channel<GatewayCot>(64)
 
-    fun offerGatewayCot(xml: String, laceGeneration: Long? = null): Boolean {
+    fun offerGatewayCot(
+        xml: String, laceGeneration: Long? = null, reportingGeneration: Long? = null,
+        testDispatch: com.aitech.weartak_civ.cot.CotTestDispatch? = null,
+    ): Boolean {
+        if (testDispatch != null &&
+            (testDispatch.route != com.aitech.weartak_civ.cot.CotRoute.COMPANION || !gateway.ready ||
+                !com.aitech.weartak_civ.service.AdbTestControls.isActive(context, testDispatch))) {
+            Log.w("WearTAK-AdbTest", "request=${testDispatch.requestId} rejected=gateway_unavailable_or_inactive")
+            return false
+        }
         if (com.aitech.weartak_civ.command.SensitiveEnrollment.containsSensitiveXml(xml)) {
             Log.w(TAG, "Sensitive enrollment command excluded from gateway queue")
             return false
         }
         val token = gateway.session ?: return false
-        return gatewayCotEvents.trySend(GatewayCot(token, xml, laceGeneration)).isSuccess
+        val parser = com.aitech.weartak_civ.cot.CotMessageParser
+        val isSelfPli = reportingGeneration != null ||
+            (parser.eventUidOrNull(xml) == repo.androidDeviceUid &&
+                parser.eventTypeOrNull(xml)?.let(parser::isUserPositionType) == true)
+        if (isSelfPli && (reportingGeneration == null ||
+                !kotlinx.coroutines.runBlocking { repo.selfPliReportingState.first().permits(reportingGeneration) }))
+            return false
+        return gatewayCotEvents.trySend(GatewayCot(token, xml, laceGeneration,
+            reportingGeneration.takeIf { isSelfPli }, testDispatch)).isSuccess
     }
 
     data class Envelope<T>(
@@ -152,7 +172,8 @@ class CompanionAppRepository(private val context: Context) {
     }
 
     suspend fun enqueuePliSnapshotForBle(snapshot: DataRepository.PliSnapshot) {
-        _outboundBleCotEvents.emit(OutboundCotEvent.Pli(snapshot))
+        if (repo.selfPliReportingState.first().permits(snapshot.reportingGeneration))
+            _outboundBleCotEvents.emit(OutboundCotEvent.Pli(snapshot))
     }
 
     suspend fun enqueueReportIntForBle(interval: Int) {

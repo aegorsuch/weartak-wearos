@@ -3,6 +3,7 @@ package com.aitech.weartak_civ.data
 import android.app.Application
 import com.aitech.weartak_civ.cot.CotMapShape
 import com.aitech.weartak_civ.presentation.MainActivity
+import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +25,15 @@ class ImportedMapShapePersistenceTest {
     fun setup() {
         MainActivity.device_uid = "watch"
         app.getSharedPreferences("imported-map-shapes-v1", 0).edit().clear().commit()
+    }
+
+    @Test
+    fun clearMapRemovesImportedShapesPermanentlyFromWatch() = runBlocking {
+        val repo = DataRepository(app)
+        repo.replaceImportedMapShapes(source, listOf(record("area", polygon, null, null)))
+        repo.clearMapLocally(mockk(relaxed = true))
+        assertTrue(repo.receivedMarkerList.value.isEmpty())
+        assertTrue(DataRepository(app).receivedMarkerList.value.isEmpty())
     }
 
     @Test

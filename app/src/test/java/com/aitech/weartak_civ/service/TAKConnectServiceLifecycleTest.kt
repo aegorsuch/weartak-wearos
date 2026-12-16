@@ -77,7 +77,6 @@ class TAKConnectServiceLifecycleTest {
     private var previousStopping = false
     private var previousRunning = false
     private val companionConnected = MutableStateFlow(false)
-    private val companionGraceActive = MutableStateFlow(false)
     private val takEnabled = MutableStateFlow(true)
     private val wifiNetwork = MutableStateFlow<Network?>(null)
     private val wifiLinkProperties = MutableStateFlow<LinkProperties?>(null)
@@ -103,25 +102,20 @@ class TAKConnectServiceLifecycleTest {
                 "user", "password", "", "", serverId,
             )
         )
-        every { repository.getEnableEsriEndpoint } returns flowOf(false)
         every { repository.getEnableTakEndpoint } returns takEnabled
         every { repository.latestDeviceWornObservation } returns worn
         every { repository.chargingState } returns charging
         every { repository.dockType } returns dock
         every { repository.stayConnectedOffWrist } returns stayConnectedOffWrist
-        every { repository.getEsriEndpoint } returns flowOf("")
         every { repository.takServerConfigurationRefreshes } returns emptyFlow()
         every { repository.geofenceServiceEnabled } returns MutableStateFlow(false)
         every { repository.multicastEnabled } returns MutableStateFlow(false)
         every { repository.multicastAddress } returns MutableStateFlow(null)
         every { repository.multicastPort } returns MutableStateFlow(null)
         every { repository.isCompanionConnected } returns companionConnected
-        every { repository.companionDisconnectGraceActive } returns companionGraceActive
-        every { repository.watchTransportSuppressed } returns combine(
-            companionConnected, companionGraceActive
-        ) { connected, graceActive -> connected || graceActive }
+        every { repository.watchTransportSuppressed } returns companionConnected
         every { repository.shouldSuppressWatchTransportNow() } answers {
-            companionConnected.value || companionGraceActive.value
+            companionConnected.value
         }
         every { repository.takChannels } returns MutableStateFlow(emptyList())
         every { repository.networkSettingsLocked } returns flowOf(false)
@@ -322,12 +316,10 @@ class TAKConnectServiceLifecycleTest {
         TAKConnectService.takEndpointEnabled = true
         TAKConnectService.getClientCertificateAndConnect(detail)
         assertNull(detail.runtime.currentAttempt)
-        companionGraceActive.value = true
+        detail.runtime.terminated = true
         companionConnected.value = false
         TAKConnectService.getClientCertificateAndConnect(detail)
         assertNull(detail.runtime.currentAttempt)
-        detail.runtime.terminated = true
-        companionGraceActive.value = false
         TAKConnectService.getClientCertificateAndConnect(detail)
         assertNull(detail.runtime.currentAttempt)
         controller.destroy()
@@ -511,7 +503,7 @@ class TAKConnectServiceLifecycleTest {
         every {
             TAKConnectService.sendData(
                 any(), any(), isNotPli = false, currTime = any(),
-                allowFinalExpiryDuringCompanionGrace = true,
+                allowFinalExpiryDuringCompanionGrace = true, eligible = any(),
             )
         } returns true
 
@@ -520,13 +512,13 @@ class TAKConnectServiceLifecycleTest {
         verify(exactly = 1) {
             TAKConnectService.sendData(
                 first, "<event/>", isNotPli = false, currTime = any(),
-                allowFinalExpiryDuringCompanionGrace = true,
+                allowFinalExpiryDuringCompanionGrace = true, eligible = any(),
             )
         }
         verify(exactly = 1) {
             TAKConnectService.sendData(
                 second, "<event/>", isNotPli = false, currTime = any(),
-                allowFinalExpiryDuringCompanionGrace = true,
+                allowFinalExpiryDuringCompanionGrace = true, eligible = any(),
             )
         }
     }

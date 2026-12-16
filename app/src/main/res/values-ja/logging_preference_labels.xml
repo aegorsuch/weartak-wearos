@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">ログ記録</string>
+    <string name="logging_update_failed">ログ設定を更新できませんでした。ストレージを確認して再試行してください。</string>
+    <string name="logging_send">ログを送信</string>
+    <string name="logging_clear">ログを消去</string>
+</resources>

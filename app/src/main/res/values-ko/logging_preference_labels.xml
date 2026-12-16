@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">로깅</string>
+    <string name="logging_update_failed">로깅을 변경할 수 없습니다. 저장 공간을 확인하고 다시 시도하세요.</string>
+    <string name="logging_send">로그 보내기</string>
+    <string name="logging_clear">로그 지우기</string>
+</resources>

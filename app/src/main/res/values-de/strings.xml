@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">Verbindung zu %1$s</string>
     <string name="connected_to_toast">Verbunden mit %1$s</string>
     <string name="connection_failed">Verbindung fehlgeschlagen</string>
+    <string name="tak_status_failed">Fehlgeschlagen</string>
     <string name="tak_server_connections">TAK-Server-Verbindungen</string>
     <string name="tak_servers_title">TAK-Server</string>
     <string name="add_tak_server">TAK-Server hinzufügen</string>
@@ -226,7 +227,7 @@
     <string name="uniform_pants_length_text">Uniform Pants Length</string>
     <string name="steps_per_100m_text">Steps Per 100m</string>
     <string name="loadout_weight_text">Loadout Weight</string>
-    <string name="medical_profile_batdok">Medical Profile (BATTAK)</string>
+    <string name="medical_profile_batdok">Medical Profile</string>
     <string name="gait_tracking">Gait Tracking</string>
     <string name="please_enter_a_value">Please enter a value</string>
     <string name="batdok">BATTAK</string>
@@ -247,7 +248,7 @@
     <string name="batdok_patient_sent">Patientenaktualisierung an TAK gesendet</string>
     <string name="batdok_patient_failed">Patientenfreigabe fehlgeschlagen. Konfiguration prüfen.</string>
     <string name="batdok_patient_save_failed">BATTAK-Einstellung konnte nicht gespeichert werden. Bisherige Einstellung unverändert. Erneut versuchen.</string>
-    <string name="tak_sa_multicast">TAK SA Multicast</string>
+    <string name="tak_sa_multicast">Multicast</string>
     <string name="tablet_command">Tablet Command</string>
     <string name="esri">ESRI</string>
     <string name="manage_outputs">Manage Outputs</string>
@@ -263,7 +264,7 @@
     <string name="enabled">Enabled</string>
     <string name="airplane_mode">Airplane Mode</string>
     <string name="immersion_alerts">Immersion Alerts</string>
-    <string name="atm_pressure_alerts">Atm Pressure Alerts</string>
+    <string name="atm_pressure_alerts">Pressure Alert</string>
     <string name="low_atm_pressure_alert">Low Pressure Alert</string>
     <string name="low_atm_pressure_threshold">Low Pressure Threshold (hPa)</string>
     <string name="high_atm_pressure_alert">High Pressure Alert</string>
@@ -320,15 +321,16 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
-    <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
+    <string name="stationary_reporting_interval">Intervall im Stillstand</string>
+    <string name="on_foot_reporting_interval">Intervall zu Fuß</string>
+    <string name="vehicle_reporting_interval">Intervall im Fahrzeug</string>
+    <string name="while_alerting_reporting_interval">Alarmintervall</string>
+    <string name="constant_reporting_interval">Konstante Meldung</string>
+    <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
+    <string name="passivity_alert">Inaktivitätsalarm</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
     <string name="high_hr_threshold">High HR Threshold</string>
@@ -341,6 +343,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Bloodhound-Vibration</string>
     <string name="plugins">Plugins</string>
     <string name="n_a">N/A</string>
     <string name="male">Male</string>
@@ -370,7 +373,7 @@
     <string name="app_diagnostics_logs">Protokolle</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Bloodhound starten</string>
-    <string name="debug_while_charging">Beim Laden</string>
+    <string name="debug_while_charging">Lade-Debugging</string>
     <string name="debug_while_charging_description">Wach bleiben und drahtloses Debugging</string>
     <string name="debug_while_charging_needs_grant">Drahtloses Debugging benötigt eine adb-Berechtigung</string>
     <string name="debug_wireless_grant">Einmalige Einrichtung über einen vertrauenswürdigen Computer:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nDiesen Bildschirm danach erneut öffnen. Die Firmware kann drahtloses Debugging weiterhin blockieren.</string>
@@ -391,7 +394,7 @@
     <string name="invalid_managed_network_configuration">Ungültige verwaltete Netzwerkkonfiguration. Die Einstellungen wurden nicht angewendet. Wenden Sie sich an Ihre Administration.</string>
     <string name="tak_status_no_server">Kein Server konfiguriert</string>
     <string name="tak_status_off">Ausgeschaltet</string>
-    <string name="tak_status_not_connected">Nicht verbunden</string>
+    <string name="tak_status_not_connected">Getrennt</string>
     <string name="tak_status_connected">Verbunden</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK aktiv</string>
@@ -446,6 +449,11 @@
     <string name="mopp_save_error">PSA-Status konnte nicht gespeichert werden. Erneut versuchen.</string>
     <string name="mopp_enable_to_edit">MOPP unter Plugins aktivieren, um den Status zu ändern.</string>
     <string name="data_sync">Datensynchronisierung</string>
+    <string name="data_sync_subscribed_count">%1$d abonniert</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="one">%1$d Mission</item>
+        <item quantity="other">%1$d Missionen</item>
+    </plurals>
     <string name="data_sync_paused">Pausiert; Abonnements und Inhalte bleiben erhalten</string>
     <string name="chat_preset_save">Nachricht speichern</string>
     <string name="chat_preset_save_error">Die Nachricht muss eindeutig und 1–60 Zeichen lang sein; maximal 20 gespeicherte Nachrichten.</string>

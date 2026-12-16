@@ -34,6 +34,30 @@ import org.robolectric.shadows.ShadowSensorManager
 class HeadingSensorDemandTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
+    @Test fun headingDemandChangesDoNotClosePassivityButServiceDestructionDoes() {
+        val fixture = Fixture()
+        val monitor = mockk<PassivityMonitor>(relaxed = true)
+        setField(fixture.service, "passivityMonitor", monitor)
+        try {
+            fixture.start()
+            fixture.idle()
+            fixture.slots.setActive(7, true)
+            fixture.screen(true)
+            fixture.screen(false)
+            fixture.screen(true)
+            fixture.slots.setActive(7, false)
+            fixture.idle()
+            verify(exactly = 0) { monitor.close() }
+            assertSame(monitor, field(fixture.service, "passivityMonitor"))
+
+            fixture.service.onDestroy()
+            verify(exactly = 1) { monitor.close() }
+            assertNull(field(fixture.service, "passivityMonitor"))
+        } finally {
+            fixture.close()
+        }
+    }
+
     @Test fun complicationSlotsSurviveProcessRestartAndOnlyTheirOwnerCanRemoveThem() {
         val preferences = app.getSharedPreferences("heading-demand-test", Context.MODE_PRIVATE)
         preferences.edit().clear().commit()

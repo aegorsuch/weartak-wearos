@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">Önizleme yükleniyor</string>
+    <string name="plugin_map_preview_unavailable">Önizleme kullanılamıyor</string>
+    <string name="plugin_map_preview_tap">Yalnızca önizleme - haritaya dokunun</string>
+    <string name="plugin_map_preview_destination">%1$s hedefinin önizlemesi; komut gönderilmedi</string>
+    <string name="plugin_map_preview_disabled">%1$s kullanılamıyor</string>
+</resources>

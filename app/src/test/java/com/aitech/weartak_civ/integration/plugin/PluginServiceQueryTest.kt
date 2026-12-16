@@ -128,7 +128,7 @@ class PluginServiceQueryTest {
 
     @Test
     fun discoverDevLaceOnlyForMatchingHostPermissionAndSigner() {
-        val service = resolveInfo(LacePluginPolicy.DEV_PACKAGE, ".Service", LacePluginPolicy.DEV_PERMISSION)
+        val service = resolveInfo(LacePluginPolicy.DEV_PACKAGE, ".Service", DevPluginPolicy.PERMISSION)
         val pm = packageManager(service)
         val bytes = requireNotNull(javaClass.classLoader!!.getResourceAsStream("weartak-dev-public-cert.der"))
             .use { it.readBytes() }
@@ -142,5 +142,37 @@ class PluginServiceQueryTest {
         assertTrue(PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.PRODUCTION_HOST).isEmpty())
         every { signing.apkContentsSigners } returns arrayOf(Signature(byteArrayOf(1, 2, 3)))
         assertTrue(PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.DEV_HOST).isEmpty())
+    }
+
+    @Test
+    fun discoverDevPluginsRequiresMatchingDevHostPackageAndPinnedSigner() {
+        val plugin = "com.weartak.plugin.mopp.dev"
+        val service = resolveInfo(plugin, ".Service", DevPluginPolicy.PERMISSION)
+        val pm = packageManager(service)
+        val bytes = requireNotNull(javaClass.classLoader!!.getResourceAsStream("weartak-dev-public-cert.der"))
+            .use { it.readBytes() }
+        val signing = mockk<SigningInfo>()
+        every { signing.apkContentsSigners } returns arrayOf(Signature(bytes))
+        every { pm.checkSignatures(DevPluginPolicy.HOST, plugin) } returns PackageManager.SIGNATURE_MATCH
+        every { pm.getPackageInfo(plugin, any<PackageManager.PackageInfoFlags>()) } returns
+            PackageInfo().apply { signingInfo = signing }
+        assertEquals(listOf(plugin),
+            PluginServiceQuery.discoverPluginComponents(pm, DevPluginPolicy.HOST).map { it.packageName })
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.PRODUCTION_HOST).isEmpty())
+        every { pm.checkSignatures(DevPluginPolicy.HOST, plugin) } returns PackageManager.SIGNATURE_NO_MATCH
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, DevPluginPolicy.HOST).isEmpty())
+        every { pm.checkSignatures(DevPluginPolicy.HOST, plugin) } returns PackageManager.SIGNATURE_MATCH
+        every { signing.apkContentsSigners } returns arrayOf(Signature(bytes), Signature(bytes))
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, DevPluginPolicy.HOST).isEmpty())
+        every { signing.apkContentsSigners } returns arrayOf(Signature(byteArrayOf(1, 2, 3)))
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, DevPluginPolicy.HOST).isEmpty())
+    }
+
+    @Test
+    fun discoverDevPermissionRejectsReleaseNamedPluginAndHost() {
+        val service = resolveInfo("com.weartak.plugin.mopp", ".Service", DevPluginPolicy.PERMISSION)
+        val pm = packageManager(service)
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, DevPluginPolicy.HOST).isEmpty())
+        assertTrue(PluginServiceQuery.discoverPluginComponents(pm, LacePluginPolicy.PRODUCTION_HOST).isEmpty())
     }
 }

@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">%1$sに接続中</string>
     <string name="connected_to_toast">%1$sに接続</string>
     <string name="connection_failed">接続失敗</string>
+    <string name="tak_status_failed">失敗</string>
     <string name="tak_server_connections">TAKサーバー接続</string>
     <string name="tak_servers_title">TAKサーバー</string>
     <string name="add_tak_server">TAKサーバーを追加</string>
@@ -226,7 +227,7 @@
     <string name="uniform_pants_length_text">Uniform Pants Length</string>
     <string name="steps_per_100m_text">Steps Per 100m</string>
     <string name="loadout_weight_text">Loadout Weight</string>
-    <string name="medical_profile_batdok">Medical Profile (BATTAK)</string>
+    <string name="medical_profile_batdok">Medical Profile</string>
     <string name="gait_tracking">Gait Tracking</string>
     <string name="please_enter_a_value">Please enter a value</string>
     <string name="batdok">BATTAK</string>
@@ -247,7 +248,7 @@
     <string name="batdok_patient_sent">患者情報の更新を TAK に送信しました</string>
     <string name="batdok_patient_failed">患者共有に失敗しました。設定を確認してください。</string>
     <string name="batdok_patient_save_failed">BATTAK 設定を保存できませんでした。以前の設定は変更されていません。再試行してください。</string>
-    <string name="tak_sa_multicast">TAK SA Multicast</string>
+    <string name="tak_sa_multicast">Multicast</string>
     <string name="tablet_command">Tablet Command</string>
     <string name="esri">ESRI</string>
     <string name="manage_outputs">Manage Outputs</string>
@@ -263,7 +264,7 @@
     <string name="enabled">Enabled</string>
     <string name="airplane_mode">Airplane Mode</string>
     <string name="immersion_alerts">Immersion Alerts</string>
-    <string name="atm_pressure_alerts">Atm Pressure Alerts</string>
+    <string name="atm_pressure_alerts">Pressure Alert</string>
     <string name="low_atm_pressure_alert">Low Pressure Alert</string>
     <string name="low_atm_pressure_threshold">Low Pressure Threshold (hPa)</string>
     <string name="high_atm_pressure_alert">High Pressure Alert</string>
@@ -320,15 +321,16 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
-    <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
+    <string name="stationary_reporting_interval">静止時の間隔</string>
+    <string name="on_foot_reporting_interval">徒歩時の間隔</string>
+    <string name="vehicle_reporting_interval">車両移動時の間隔</string>
+    <string name="while_alerting_reporting_interval">警報間隔</string>
+    <string name="constant_reporting_interval">常時報告</string>
+    <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
+    <string name="passivity_alert">無動作アラート</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
     <string name="high_hr_threshold">High HR Threshold</string>
@@ -341,6 +343,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Bloodhound の振動</string>
     <string name="plugins">Plugins</string>
     <string name="n_a">N/A</string>
     <string name="male">Male</string>
@@ -370,7 +373,7 @@
     <string name="app_diagnostics_logs">ログ</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">Bloodhoundを開始</string>
-    <string name="debug_while_charging">充電中</string>
+    <string name="debug_while_charging">充電デバッグ</string>
     <string name="debug_while_charging_description">スリープ防止とワイヤレスデバッグ</string>
     <string name="debug_while_charging_needs_grant">ワイヤレスデバッグにはadbでの権限付与が必要です</string>
     <string name="debug_wireless_grant">信頼できるコンピューターで一度だけ設定してください:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nその後、この画面を開き直してください。ファームウェアによってはワイヤレスデバッグが引き続きブロックされる場合があります。</string>
@@ -445,6 +448,10 @@
     <string name="mopp_save_error">個人用保護具の状態を保存できませんでした。再試行してください。</string>
     <string name="mopp_enable_to_edit">状態を変更するにはプラグインでMOPPを有効にしてください。</string>
     <string name="data_sync">データ同期</string>
+    <string name="data_sync_subscribed_count">%1$d 件購読中</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="other">%1$d 件のミッション</item>
+    </plurals>
     <string name="data_sync_paused">一時停止中・購読とコンテンツは保持</string>
     <string name="chat_preset_save">メッセージを保存</string>
     <string name="chat_preset_save_error">メッセージは重複しない1～60文字にしてください。最大20件保存できます。</string>

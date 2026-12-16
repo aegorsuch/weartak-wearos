@@ -15,7 +15,7 @@
     <string name="chat_select_map">地図からユーザーを選択</string>
     <string name="chat_no_users">接続中のユーザーはいません</string>
     <string name="companion_bloodhound_sync_failed">Bloodhound の追跡をスマートフォンと同期できませんでした。コンパニオンアプリの接続を確認してください。</string>
-    <string name="debug_stay_awake">画面を常にオン</string>
+    <string name="debug_stay_awake">Wi-Fiを維持</string>
     <string name="debug_stay_awake_warning">バッテリー消費が増加します。時計が熱くなる場合があります。</string>
     <string name="debug_stay_awake_active">手動で無効にするまで設定を保持します。Android が許可する場合、更新や再起動後に再開します。</string>
     <string name="debug_stay_awake_channel">デバッグ：画面を常にオン</string>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">Karte leeren</string>
+    <string name="debug_clear_map_confirm">Karte leeren?</string>
+    <string name="debug_clear_map_failed">Karte konnte nicht geleert werden</string>
+</resources>

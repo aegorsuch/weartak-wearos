@@ -126,6 +126,12 @@
             android:name=".service.AdbTestControlReceiver"
             android:enabled="false"
             android:exported="true" />
+        <provider
+            android:name=".service.AdbGridExportProvider"
+            android:authorities="${applicationId}.adb-grid"
+            android:exported="true"
+            android:readPermission="android.permission.DUMP"
+            android:writePermission="android.permission.DUMP" />
         <!-- Prevent dependency receivers from starting the WearTAK process at boot or after
              time/power changes. Their runtime APIs remain available after manual launch. -->
         <receiver

@@ -1,0 +1,33 @@
+<resources>
+    <string name="home_shortcut_add_button">إضافة زر</string>
+    <string name="home_shortcut_alphabetize">ترتيب أبجدي</string>
+    <string name="home_shortcut_indicators">الحالات</string>
+    <string name="home_shortcut_battery_level">البطارية: %1$d%%</string>
+    <string name="home_shortcuts">اختصارات الشاشة الرئيسية</string>
+    <string name="home_shortcut_slot">الزر %1$d</string>
+    <string name="home_shortcut_unassigned">غير معين</string>
+    <string name="home_shortcut_edit">تغيير الاختصار</string>
+    <string name="home_shortcut_add_slot">إضافة خانة</string>
+    <string name="home_shortcut_add_right">إضافة خانة إلى اليمين</string>
+    <string name="home_shortcut_add_below">إضافة خانة بالأسفل</string>
+    <string name="home_shortcut_not_enough_width">المساحة غير كافية</string>
+    <string name="home_shortcut_remove_slot">إزالة الخانة</string>
+    <string name="home_shortcut_status">المقياس</string>
+    <string name="home_shortcut_marker">إضافة 2525D</string>
+    <string name="home_shortcut_manual_alert">تنبيه يدوي</string>
+    <string name="home_shortcut_plugin_launch_unavailable">تعذر فتح المكون الإضافي</string>
+    <string name="home_shortcut_settings">الإعدادات</string>
+    <string name="home_shortcut_edit_hint">اضغط مطولاً للتغيير</string>
+    <string name="home_shortcut_connected">متصل</string>
+    <string name="home_shortcut_disconnected">غير متصل</string>
+    <string name="home_shortcut_selected">في هذا الموضع</string>
+    <string name="home_shortcut_unread">رسائل جديدة</string>
+    <string name="home_layout">الشاشة الرئيسية</string>
+    <string name="home_layout_dashboard">لوحة المعلومات</string>
+    <string name="home_layout_grid">الشبكة</string>
+    <string name="home_shortcut_in_use">في موضع آخر</string>
+    <string name="home_shortcut_time_local">الوقت (محلي)</string>
+    <string name="home_shortcut_time_local_short">محلي</string>
+    <string name="home_shortcut_time_utc">الوقت (UTC)</string>
+    <string name="home_shortcut_time_utc_short">UTC</string>
+</resources>

@@ -21,6 +21,9 @@ import com.aitech.weartak_civ.cot.CotMarkerEvent
 import com.aitech.weartak_civ.cot.CotMarkerMapItem
 import com.aitech.weartak_civ.cot.CotMessageParser
 import com.aitech.weartak_civ.cot.CotPoint
+import com.aitech.weartak_civ.data.model.TakRoute
+import com.aitech.weartak_civ.data.model.TakRoutePoint
+import com.aitech.weartak_civ.presentation.MainActivity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -58,6 +61,32 @@ class BloodhoundRemoteAlertTest {
     }
 
     private fun newRepository() = BloodhoundRepository(context, dataStore)
+
+    @Test
+    @org.robolectric.annotation.Config(application = android.app.Application::class, sdk = [34])
+    fun clearMapPreservesAlertSharingRouteTargetUid() = runBlocking {
+        MainActivity.device_uid = SELF_UID
+        val repository = newRepository()
+        val data = DataRepository(context)
+        val route = TakRoute("route", "Route", listOf(TakRoutePoint(0.0, 0.0)), "server")
+        data.upsertTakRoute(route)
+        val routeTargetUid = RouteFollowSession(
+            route, RouteFollow.start(route.points, RouteFollow.StartMode.BEGINNING), null
+        ).uid
+        val now = System.currentTimeMillis()
+        assertTrue(repository.applyEmergencyEvent(
+            alert(routeTargetUid, now), "TAK", sourceServerId = SERVER_A, deviceUid = SELF_UID
+        ))
+        withTimeout(3_000) { repository.remoteAlerts.first { routeTargetUid in it } }
+        assertTrue(repository.startRoute(route, RouteFollow.StartMode.BEGINNING, null))
+
+        data.clearMapLocally(repository)
+
+        assertNull(repository.routeFollow.value)
+        assertEquals(routeTargetUid, repository.activeUid.value)
+        withTimeout(3_000) { repository.remoteAlerts.first { routeTargetUid in it } }
+        assertTrue(data.takRouteCopies.isEmpty())
+    }
 
     @Test
     fun newFreshRemoteAlertNotifiesOnceAcrossRefreshesSourcesAndCancellation() = runBlocking {
@@ -222,13 +251,14 @@ class BloodhoundRemoteAlertTest {
     }
 
     @Test
-    fun cancellationDoesNotRemoveAnOrdinaryTargetWithTheSameUid() = runBlocking {
+    fun cancellationDoesNotRemoveAnOrdinaryTargetWithTheSameUid(): Unit = runBlocking {
         val repository = newRepository()
         val now = System.currentTimeMillis()
         val uid = "shared-uid"
         repository.upsertFromEvent(pointEvent(uid, now - 1_000L))
         repository.applyEmergencyEvent(alert(uid, now, stale = now + 60_000L), "TAK", deviceUid = SELF_UID)
         assertNotNull(repository.bloodhoundMap.value[uid]?.bhEvent?.remoteAlert)
+        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { items -> items.any { it.uid == uid } } }
 
         repository.applyEmergencyEvent(
             alert(uid, now + 1L).copy(cancelled = true), "TAK", deviceUid = SELF_UID
@@ -237,7 +267,8 @@ class BloodhoundRemoteAlertTest {
         val ordinary = repository.bloodhoundMap.value[uid]
         assertNotNull(ordinary)
         assertNull(ordinary?.bhEvent?.remoteAlert)
-        assertTrue(repository.remoteEmergencyMapItems.value.none { it.uid == uid })
+        assertFalse(repository.remoteAlerts.value.containsKey(uid))
+        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { items -> items.none { it.uid == uid } } }
     }
 
     @Test

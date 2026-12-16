@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">مسح الخريطة</string>
+    <string name="debug_clear_map_confirm">مسح الخريطة؟</string>
+    <string name="debug_clear_map_failed">تعذر مسح الخريطة</string>
+</resources>

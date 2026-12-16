@@ -63,6 +63,7 @@ class MovementDetectionService : Service(), SensorEventListener {
     private var rotationStartedNanos = 0L
     private var receiverRegistered = false
     private var complicationProjection: Job? = null
+    private var passivityMonitor: PassivityMonitor? = null
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             updateInteractive()
@@ -103,6 +104,7 @@ class MovementDetectionService : Service(), SensorEventListener {
         receiverRegistered = true
         updateInteractive()
         collectHeadingDemand((applicationContext as WearTakApplication).bhRepo.activeUid)
+        passivityMonitor = PassivityMonitor(this, repo).also { it.start() }
 
         // Initial state
         isUserMoving = false
@@ -302,6 +304,8 @@ class MovementDetectionService : Service(), SensorEventListener {
         if (receiverRegistered) unregisterReceiver(screenReceiver)
         receiverRegistered = false
         complicationProjection?.cancel()
+        passivityMonitor?.close()
+        passivityMonitor = null
         if (rotationRegistered) setRotationDemand(false) else sensorManager.unregisterListener(this)
         repo.updateMagAzimuthTrue(null)
         scope.coroutineContext.cancel()

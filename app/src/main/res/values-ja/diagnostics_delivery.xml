@@ -1,0 +1,12 @@
+<resources>
+    <string name="diagnostics_delivery_no_local_recipient">ローカルWi-Fiに利用可能な連絡先がありません。</string>
+    <string name="diagnostics_delivery_select">ログの送信先</string>
+    <string name="diagnostics_delivery_no_recipient">このサーバーに利用可能な連絡先がありません。</string>
+    <string name="diagnostics_delivery_uploading">ログをアップロード中…</string>
+    <string name="diagnostics_delivery_waiting">送信要求済み。受信者の応答を待っています…</string>
+    <string name="diagnostics_delivery_received">受信者からログ受信の報告がありました。</string>
+    <string name="diagnostics_delivery_rejected">受信者はログを受信できませんでした。</string>
+    <string name="diagnostics_delivery_unconfirmed">受信応答がありません。配信は未確認です。</string>
+    <string name="diagnostics_delivery_failed">送信失敗。接続を確認して再試行してください。</string>
+    <string name="diagnostics_delivery_privacy">ログには機密性の高い位置履歴が含まれる場合があります。ローカル送信には暗号化されていないWi-Fiを使用します。サーバーにアップロードしたファイルは他の人がアクセスできる場合があります。</string>
+</resources>

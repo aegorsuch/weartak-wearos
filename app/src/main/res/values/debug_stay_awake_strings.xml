@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="adb_test_controls">ADB Test Controls</string>
+    <string name="adb_test_controls">ADB Controls</string>
     <string name="adb_test_controls_description">Allow ADB shell test commands while enabled</string>
     <string name="adb_test_controls_failed">Could not change ADB Test Controls</string>
-    <string name="debug_stay_awake">Stay awake</string>
-    <string name="debug_stay_awake_screen" translatable="false">Keep screen awake</string>
+    <string name="debug_stay_awake">Wi-Fi Awake</string>
+    <string name="debug_stay_awake_screen" translatable="false">Screen Awake</string>
     <string name="debug_stay_awake_screen_description" translatable="false">Keep display on during stay awake</string>
-    <string name="debug_while_charging">While charging</string>
+    <string name="debug_while_charging">Charging Debug</string>
     <string name="debug_while_charging_description">Stay awake and wireless debugging</string>
     <string name="debug_while_charging_needs_grant">Wireless debugging needs adb grant</string>
     <string name="debug_wireless_grant">One-time setup from a trusted computer:\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\nThen reopen this screen. Firmware may still block wireless debugging.</string>

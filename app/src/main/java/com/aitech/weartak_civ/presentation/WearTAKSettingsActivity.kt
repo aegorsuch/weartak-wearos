@@ -23,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +42,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +53,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.rounded.Clear
@@ -91,6 +95,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -112,6 +117,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -143,6 +149,7 @@ import androidx.wear.compose.material.CircularProgressIndicator
 import androidx.wear.compose.material.ExperimentalWearMaterialApi
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
+import androidx.wear.compose.material.LocalTextStyle
 import androidx.wear.compose.material.MaterialTheme.colors
 import androidx.wear.compose.material.Picker
 import androidx.wear.compose.material.PickerState
@@ -204,7 +211,6 @@ import com.aitech.weartak_civ.presentation.WearTAKSettingsActivity.Constants.blo
 import com.aitech.weartak_civ.presentation.WearTAKSettingsActivity.Constants.bloodhoundIntensityOptions
 import com.aitech.weartak_civ.presentation.WearTAKSettingsActivity.Constants.bloodhoundIntensityOptionsDataRepo
 import com.aitech.weartak_civ.presentation.WearTAKSettingsActivity.Constants.outputProtocolList
-import com.aitech.weartak_civ.presentation.WearTAKSettingsActivity.Constants.reportingStrategyOptions
 import com.aitech.weartak_civ.presentation.WearTAKSettingsActivity.Constants.sexOptionsList
 import com.aitech.weartak_civ.data.ProfileUnit
 import com.aitech.weartak_civ.presentation.theme.WearTAKCIVTheme
@@ -275,9 +281,6 @@ class WearTAKSettingsActivity : ComponentActivity() {
             BLOODHOUND_PROXIMITY_INTENSITY_ESCALATED,
             BLOODHOUND_PROXIMITY_INTENSITY_PERSISTENT
         )
-        val reportingStrategyOptions = listOf(
-            (R.string.constant_reporting),
-            (R.string.dynamic_reporting))
         val outputProtocolList = listOf(
             (R.string.udp))
 
@@ -367,6 +370,7 @@ fun WearTAKSettingsNav(
     val savedLoadoutWeight by settingsVm.savedLoadoutWeight.collectAsState()
 
     val enableDynamicReporting by settingsVm.savedEnableDynamicReporting.collectAsState()
+    val selfPliReportingEnabled by settingsVm.savedSelfPliReportingEnabled.collectAsState()
     val constantReportingInterval by settingsVm.savedConstantReportingInterval.collectAsState()
     val stationaryReportingInterval by settingsVm.savedStationaryReportingInterval.collectAsState()
     val onFootReportingInterval by settingsVm.savedOnFootReportingInterval.collectAsState()
@@ -383,11 +387,6 @@ fun WearTAKSettingsNav(
     val wifiSsidList by settingsVm.savedWifiSsidList.collectAsState()
 
     val enablePhysiologicalServices by settingsVm.savedEnablePhysiologicalServices.collectAsState()
-    val enableBatdokCot by settingsVm.savedEnableBatdokCot.collectAsState()
-    val batdokSharingConsent by settingsVm.savedBatdokSharingConsent.collectAsState()
-    val batdokPatientStatus by settingsVm.batdokPatientStatus.collectAsState()
-    val batdokPatientFailureCode by settingsVm.batdokPatientFailureCode.collectAsState()
-    val batdokSharingSaveFailed by settingsVm.batdokSharingSaveFailed.collectAsState()
     val takServerList by settingsVm.savedTakServerList.collectAsState()
 
     val enableMulticast by settingsVm.savedEnableMulticast.collectAsState()
@@ -418,14 +417,10 @@ fun WearTAKSettingsNav(
     }
     val enableSmsAlerts by settingsVm.savedEnableSmsForAlerts.collectAsState()
     val smsNumberList by settingsVm.savedSmsNumbersList.collectAsState()
-    val enableTabletCommandEndpoint by settingsVm.savedEnableTabletCommandEndpoint.collectAsState()
-    val tabletCommandEndpoint by settingsVm.savedTabletCommandEndpoint.collectAsState()
-    val tabletCommandAPIKey by settingsVm.savedTabletCommandApikey.collectAsState()
-    val enableEsriEndpoint by settingsVm.savedEnableEsriEndpoint.collectAsState()
-    val esriEndpoint by settingsVm.savedEsriEndpoint.collectAsState()
 
     val enableBatteryAlerts by settingsVm.savedEnableBatteryAlerts.collectAsState()
     val enablePhysioAlerts by settingsVm.savedEnablePhysiologicalAlerts.collectAsState()
+    val enablePassivityAlert by settingsVm.savedEnablePassivityAlert.collectAsState()
     val enableEnvironmentalAlerts by settingsVm.savedEnableEnvironmentalAlerts.collectAsState()
     val highHrThreshold by settingsVm.savedRestingHrHighAlertBpmThreshold.collectAsState()
     val highHrWarningLength by settingsVm.savedHighRestingHrWarningThresholdLength.collectAsState()
@@ -559,7 +554,7 @@ fun WearTAKSettingsNav(
             SwipeToDismissBox(state = rootSwipeState) { isBackground ->
                 if (!isBackground) {
                     WearTAKPageWithBackArrow(
-                        stringResource(R.string.weartak_preferences),
+                        stringResource(R.string.main_prefs_title),
                         {
                             itemsIndexed(entries) { _, (route, title) ->
                                 if (route == "network_preferences" && networkPreferencesLocked) {
@@ -580,6 +575,7 @@ fun WearTAKSettingsNav(
                                     WearTAKTitleChip(
                                         title = title,
                                         route = route,
+                                        fitTitle = route == "callsign_and_device_preferences",
                                         enabled = if (route == "admin_preferences" || route == "debug_tools") isDevMode else true,
                                         navController = navController
                                     )
@@ -603,7 +599,8 @@ fun WearTAKSettingsNav(
         //Callsign and Device Settings vvv
         composable("callsign_and_device_preferences") {
             WearTAKPageWithBackArrow(
-                stringResource(R.string.callsign_and_device_preferences),
+                stringResource(R.string.main_callsign_device_prefs),
+                singleLineTitle = true,
                 columnContent = {
                     item {
                         if (phoneManagedSettings) {
@@ -682,11 +679,17 @@ fun WearTAKSettingsNav(
                         navController = navController
                     )}
                     item {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        thickness = 1.dp,
-                        color = Color.White
-                    )}
+                        HomeShortcutLayoutToggle()
+                    }
+                    item {
+                        WearTAKToggleChip(
+                            testTag = "settings_physiological_services",
+                            checkedLive = enablePhysiologicalServices,
+                            onCheckedChange = { settingsVm.storeEnablePhysiologicalServices(it) },
+                            title = stringResource(R.string.physiological_monitoring),
+                            singleLineTitle = true,
+                        )
+                    }
                     item {
                         if (phoneManagedSettings) {
                             WearTAKLockedTitleChip(
@@ -702,25 +705,18 @@ fun WearTAKSettingsNav(
                             )
                         }
                     }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "save_batt_on_wifi",
-                            title = stringResource(R.string.save_battery_on_wifi),
-                            navController = navController,
-                            state = displaySecondaryText,
-                        )
-                    }
-                    item {
-                        WearTAKToggleChip(
-                            testTag = "settings_physiological_services",
-                            checkedLive = enablePhysiologicalServices,
-                            onCheckedChange = { settingsVm.storeEnablePhysiologicalServices(it) },
-                            title = stringResource(R.string.physiological_monitoring),
-                            description = stringResource(R.string.on_off)
-                        )
+                    if (phoneManagedSettings) {
+                        item {
+                            WearTAKTitleChipWithState(
+                                route = "save_batt_on_wifi",
+                                title = stringResource(R.string.wifi_interval_label),
+                                navController = navController,
+                                state = displaySecondaryText,
+                            )
+                        }
                     }
                 },
-                navController,
+                navController = navController,
             )
         }
         composable("my_callsign") {
@@ -863,19 +859,8 @@ fun WearTAKSettingsNav(
             WearTAKPageWithBackArrow(
                 stringResource(R.string.my_user_metrics),
                 columnContent = {
-                    item {
-                        WearTAKTitleChip(
-                            route = "medical_profile_batdok",
-                            title = stringResource(R.string.medical_profile_batdok),
-                            navController = navController
-                        )
-                    }
-                    item {
-                        WearTAKTitleChip(
-                            route = "gait_tracking",
-                            title = stringResource(R.string.gait_tracking),
-                            navController = navController
-                        )
+                    userMetricsEntries(context).forEach { (route, title) ->
+                        item { WearTAKTitleChip(route = route, title = title, navController = navController) }
                     }
                 },
                 navController,
@@ -885,68 +870,35 @@ fun WearTAKSettingsNav(
             WearTAKPageWithBackArrow(
                 stringResource(R.string.medical_profile_batdok),
                 columnContent = {
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "birth_year",
-                            title = stringResource(R.string.birth_year),
-                            state = savedBirthYear,
-                            navController = navController
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "height",
-                            title = stringResource(R.string.height),
-                            state = savedHeightFeet,
-                            navController = navController,
-                            formatState = { "${savedHeightFeet ?: 0}'" + savedHeightInches + "''" }
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "weight",
-                            title = stringResource(R.string.weight),
-                            state = savedWeight,
-                            navController = navController,
-                            formatState = { value -> "${value ?: 0} lbs" }
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "sex",
-                            title = stringResource(R.string.sex),
-                            state = savedSex,
-                            navController = navController
-                        )
-                    }
-                    item{
-                    WearTAKTitleChipWithState(
-                        route = "blood_type",
-                        title = stringResource(R.string.blood_type),
-                        state = savedBloodType,
-                        navController = navController
-                    )
-                        }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "allergies",
-                            title = stringResource(R.string.allergies),
-                            state = savedAllergies,
-                            navController = navController,
-                            formatState = { value ->
-                                value.takeIf { it!!.isNotEmpty() }?.joinToString(", ") { it }
-                                    ?: "None"
+                    medicalProfileEntries(context).forEach { (route, title) ->
+                        item {
+                            when (route) {
+                                "birth_year" -> WearTAKTitleChipWithState(
+                                    route, title, savedBirthYear, navController = navController)
+                                "height" -> WearTAKTitleChipWithState(
+                                    route, title, savedHeightFeet, navController = navController,
+                                    formatState = { "${savedHeightFeet ?: 0}'" + savedHeightInches + "''" })
+                                "weight" -> WearTAKTitleChipWithState(
+                                    route, title, savedWeight, navController = navController,
+                                    formatState = { value -> "${value ?: 0} lbs" })
+                                "sex" -> WearTAKTitleChipWithState(
+                                    route, title, savedSex, navController = navController)
+                                "blood_type" -> WearTAKTitleChipWithState(
+                                    route, title, savedBloodType, navController = navController)
+                                "allergies" -> WearTAKTitleChipWithState(
+                                    route, title, savedAllergies, navController = navController,
+                                    formatState = { value ->
+                                        value.takeIf { it!!.isNotEmpty() }?.joinToString(", ") { it }
+                                            ?: "None"
+                                    })
+                                "user_type" -> WearTAKTitleChipWithState(
+                                    route, title,
+                                    ProfileUnit.fromStored(savedUserType)?.let { stringResource(it.labelRes) }
+                                        ?: stringResource(R.string.unit_legacy_value, savedUserType),
+                                    navController = navController)
+                                else -> error("Unknown medical profile route: $route")
                             }
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "user_type",
-                            title = stringResource(R.string.user_type),
-                            state = ProfileUnit.fromStored(savedUserType)?.let { stringResource(it.labelRes) }
-                                ?: stringResource(R.string.unit_legacy_value, savedUserType),
-                            navController = navController
-                        )
+                        }
                     }
                 },
                 navController,
@@ -1036,41 +988,22 @@ fun WearTAKSettingsNav(
             WearTAKPageWithBackArrow(
                 stringResource(R.string.gait_tracking),
                 columnContent = {
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "uniform_waist_size",
-                            title = stringResource(R.string.uniform_waist_size),
-                            state = savedUniformWaistSize,
-                            navController = navController,
-                            formatState = { value -> "${value ?: 0}''" }
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "stride_length",
-                            title = stringResource(R.string.stride_length),
-                            state = savedStrideLength,
-                            navController = navController,
-                            formatState = { value -> "${value ?: 0}''" }
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "uniform_pants_length",
-                            title = stringResource(R.string.uniform_pants_length),
-                            state = savedUniformPantsLength,
-                            navController = navController,
-                            formatState = { value -> "${value ?: 0}''" }
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "loadout_weight",
-                            title = stringResource(R.string.loadout_weight),
-                            state = savedLoadoutWeight,
-                            navController = navController,
-                            formatState = { value -> "${value ?: 0} lbs" }
-                        )
+                    gaitTrackingEntries(context).forEach { (route, title) ->
+                        val value = when (route) {
+                            "uniform_waist_size" -> savedUniformWaistSize
+                            "stride_length" -> savedStrideLength
+                            "uniform_pants_length" -> savedUniformPantsLength
+                            "loadout_weight" -> savedLoadoutWeight
+                            else -> error("Unknown gait tracking route: $route")
+                        }
+                        item {
+                            WearTAKTitleChipWithState(
+                                route = route, title = title, state = value, navController = navController,
+                                formatState = { number ->
+                                    if (route == "loadout_weight") "${number ?: 0} lbs" else "${number ?: 0}''"
+                                },
+                            )
+                        }
                     }
                 },
                 navController,
@@ -1122,6 +1055,7 @@ fun WearTAKSettingsNav(
         }
 
         composable("reporting_strategy") {
+            val reportingLocale = LocalConfiguration.current.locales[0]
             WearTAKPageWithBackArrow(
                 stringResource(R.string.reporting_strategy),
                 columnContent = {
@@ -1145,11 +1079,12 @@ fun WearTAKSettingsNav(
                             )
                         }
                     }
+                    item { ReportingLoggingSetting(onShowDetails = { navController.navigate("reporting_logging") }) }
                     if (phoneManagedSettings) {
                         item {
                             WearTAKLockedTitleChip(
-                                title = stringResource(R.string.reporting_strategy),
-                                lockedState = "${constantReportingInterval}s • ${stringResource(R.string.phone_managed)}",
+                                title = stringResource(R.string.reporting_strategy_choice),
+                                lockedState = "${if (selfPliReportingEnabled) formatReportingInterval(constantReportingInterval, reportingLocale) else stringResource(R.string.disabled)} • ${stringResource(R.string.phone_managed)}",
                                 onClick = showPhoneManagedNotice
                             )
                         }
@@ -1157,14 +1092,16 @@ fun WearTAKSettingsNav(
                         item {
                             WearTAKTitleChipWithState(
                                 route = "reporting_strategy_select",
-                                title = stringResource(R.string.reporting_strategy),
+                                title = stringResource(R.string.reporting_strategy_choice),
                                 navController = navController,
-                                state = enableDynamicReporting,
+                                state = selfPliReportingEnabled,
                                 formatState = {
-                                    if (enableDynamicReporting) {
-                                        stringResource(R.string.dynamic_reporting)
+                                    if (!selfPliReportingEnabled) {
+                                        stringResource(R.string.disabled)
+                                    } else if (enableDynamicReporting) {
+                                        stringResource(R.string.reporting_dynamic_short)
                                     } else {
-                                        stringResource(R.string.constant_reporting)
+                                        stringResource(R.string.reporting_constant_short)
                                     }
                                 }
                             )
@@ -1172,38 +1109,46 @@ fun WearTAKSettingsNav(
                         item {
                             Spacer(Modifier.height(5.dp))
                         }
-                        if (enableDynamicReporting) {
-                            item { WearTAKTitleChipWithState(
-                                route = "stationary_reporting_interval_screen",
-                                title = stringResource(R.string.stationary_reporting_interval),
-                                state = stationaryReportingInterval, navController = navController,
-                            ) }
-                            item { WearTAKTitleChipWithState(
-                                route = "on_foot_reporting_interval_screen",
-                                title = stringResource(R.string.on_foot_reporting_interval),
-                                state = onFootReportingInterval, navController = navController,
-                            ) }
-                            item { WearTAKTitleChipWithState(
-                                route = "vehicle_reporting_interval_screen",
-                                title = stringResource(R.string.vehicle_reporting_interval),
-                                state = vehicleReportingInterval, navController = navController,
-                            ) }
-                            item { WearTAKTitleChipWithState(
-                                route = "while_alerting_reporting_interval_screen",
-                                title = stringResource(R.string.while_alerting_reporting_interval),
-                                state = whileAlertingReportingInterval, navController = navController,
-                            ) }
-                        } else {
+                        if (selfPliReportingEnabled && enableDynamicReporting) {
+                            reportingIntervalEntries(context).forEach { (route, title) ->
+                                val interval = when (route) {
+                                    "while_alerting_reporting_interval_screen" -> whileAlertingReportingInterval
+                                    "on_foot_reporting_interval_screen" -> onFootReportingInterval
+                                    "stationary_reporting_interval_screen" -> stationaryReportingInterval
+                                    "vehicle_reporting_interval_screen" -> vehicleReportingInterval
+                                    else -> error("Unknown reporting interval route: $route")
+                                }
+                                item { WearTAKTitleChipWithState(
+                                    route = route, title = title, state = interval, navController = navController,
+                                    secondaryMaxLines = 4,
+                                    formatState = { formatReportingInterval(it ?: 0, reportingLocale) },
+                                ) }
+                            }
+                        } else if (selfPliReportingEnabled) {
                             item { WearTAKTitleChipWithState(
                                 route = "constant_reporting_interval_screen",
                                 title = stringResource(R.string.constant_reporting_interval),
                                 state = constantReportingInterval, navController = navController,
+                                secondaryMaxLines = 4,
+                                formatState = { formatReportingInterval(it ?: 0, reportingLocale) },
                             ) }
                         }
+                    }
+                    item {
+                        WifiBatteryOptimizationChip(
+                            enabled = enableWifi,
+                            allNetworks = enableAllWifi,
+                            networkNames = wifiSsidList.map { it.name },
+                            onCheckedChange = settingsVm::storeEnableWifiBatteryOptimization,
+                            onClick = { navController.navigate("save_batt_on_wifi") },
+                        )
                     }
                 },
                 navController,
             )
+        }
+        composable("reporting_logging") {
+            LoggingScreen(navController)
         }
         composable("location_input") {
             if (phoneManagedSettings) {
@@ -1220,77 +1165,52 @@ fun WearTAKSettingsNav(
             }
         }
         composable("reporting_strategy_select") {
-            val reportingStrategyList = reportingStrategyOptions.map { stringResource(id = it) }
-
-            WearTAKSelectionPage(
-                settingsVm.findRadioIndex(
-                    if (enableDynamicReporting){ stringResource(R.string.dynamic_reporting)} else {stringResource(R.string.constant_reporting)},
-                    reportingStrategyList
-                ),
-                stringResource(R.string.reporting_strategy),
-                navController,
-                reportingStrategyList,
-                { settingsVm.storeEnableDynamicReporting(it == getString(context, R.string.dynamic_reporting)) }
-            )
+            ReportingStrategySelectionPage(navController, selfPliReportingEnabled, enableDynamicReporting,
+                settingsVm::storeReportingStrategy)
         }
         composable(
             "constant_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 constantReportingInterval,
                 stringResource(R.string.constant_reporting_interval),
-                1000000,
-                1,
-                context,
-                { settingsVm.storeConstantReportingInterval(it) }
+                confirmFunction = { settingsVm.storeConstantReportingInterval(it) }
             )
         }
         composable(
             "stationary_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 stationaryReportingInterval,
                 stringResource(R.string.stationary_reporting_interval),
-                1000000,
-                1,
-                context,
-                { settingsVm.storeStationaryReportingInterval(it) }
+                confirmFunction = { settingsVm.storeStationaryReportingInterval(it) }
             )
         }
         composable(
             "on_foot_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 onFootReportingInterval,
                 stringResource(R.string.on_foot_reporting_interval),
-                1000000,
-                1,
-                context,
-                { settingsVm.storeOnFootReportingInterval(it) }
+                confirmFunction = { settingsVm.storeOnFootReportingInterval(it) }
             )
         }
         composable(
             "vehicle_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 vehicleReportingInterval,
                 stringResource(R.string.vehicle_reporting_interval),
-                1000000,
-                1,
-                context,
-                { settingsVm.storeVehicleReportingInterval(it) }
+                confirmFunction = { settingsVm.storeVehicleReportingInterval(it) }
             )
         }
         composable(
             "while_alerting_reporting_interval_screen") {
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController,
                 whileAlertingReportingInterval,
                 stringResource(R.string.while_alerting_reporting_interval),
-                1000000,
-                1,
-                context,
-                { settingsVm.storeWhileAlertingReportingInterval(it) }
+                confirmFunction = { settingsVm.storeWhileAlertingReportingInterval(it) }
             )
         }
         composable(
@@ -1303,7 +1223,7 @@ fun WearTAKSettingsNav(
             val scope = rememberCoroutineScope()
 
             WearTAKPageWithBackArrow(
-                title = stringResource(R.string.save_battery_on_wifi),
+                title = stringResource(R.string.wifi_interval_label),
                 columnContent = {
                     item {
                         Text(
@@ -1370,6 +1290,13 @@ fun WearTAKSettingsNav(
         ) {
             WearTAKPageWithBackArrow(
                 title = stringResource(R.string.enabled_wifi_connections),
+                titleAction = {
+                    WearTAKTitleAddButton(
+                        contentDescription = stringResource(R.string.add_network),
+                        modifier = Modifier.testTag("wifi_network_add"),
+                        onClick = { navController.navigate("new_wifi_ssid_setting_screen") { launchSingleTop = true } },
+                    )
+                },
                 columnContent = {
                     item {
                         LazyColumn(
@@ -1401,15 +1328,6 @@ fun WearTAKSettingsNav(
                                 )
                             }
 
-                            item {
-                                Spacer(Modifier.height(10.dp))
-                                WearTAKTitleChip(
-                                    icon = { Icon(Icons.Filled.Add, contentDescription = "Add") },
-                                    title = stringResource(R.string.add_network),
-                                    route = "new_wifi_ssid_setting_screen",
-                                    navController = navController
-                                )
-                            }
 
                         }
                     }
@@ -1457,20 +1375,17 @@ fun WearTAKSettingsNav(
 
         //Network Settings vvv
         composable("network_preferences") {
-            val checklistEnabled by dataRepository.networkPreferencesChecklistEnabled
-                .collectAsStateWithLifecycle(initialValue = false)
             val runtimeDetails by settingsVm.takServerRuntimeDetails.collectAsStateWithLifecycle()
             val offBodyWaiting by TAKConnectService.offBodyTakWaiting.collectAsStateWithLifecycle()
             val statuses = runtimeDetails.associate { detail ->
                 val status by detail.connectionStatusLiveData.observeAsState(TAK_SERVER_DISCONNECTED_STRING)
                 detail.serverId to status
             }
-            val connected = statuses.filterValues { it == TAK_SERVER_CONNECTED_STRING }.keys
-            val takStatusOverride = takNetworkStatusOverride(enableTakEndpoint,
-                takServerList.filter { it.isEnabled }.map {
-                    statuses[it.serverId] ?: TAK_SERVER_DISCONNECTED_STRING
-                }, offBodyWaiting)
-            val takSubtitleOverride = takStatusOverride?.let { stringResource(it) }
+            val takSummary = takServerCountSummary(context, takServerCounts(
+                enableTakEndpoint,
+                takServerList.map { it.isEnabled to (statuses[it.serverId] ?: TAK_SERVER_DISCONNECTED_STRING) },
+                offBodyWaiting,
+            ), enableTakEndpoint)
             val pluginToggles by pluginVm.connectivityToggles.collectAsStateWithLifecycle()
             val dittoNetworkEnabled by pluginVm.dittoNetworkEnabled.collectAsStateWithLifecycle()
             val dittoPolicyLoaded by pluginVm.dittoNetworkPolicyLoaded.collectAsStateWithLifecycle()
@@ -1482,31 +1397,11 @@ fun WearTAKSettingsNav(
             val takIndicator = TakServerIndicator.resolve(
                 hasServer = takServerList.isNotEmpty(),
                 masterEnabled = enableTakEndpoint,
-                anyConnected = takServerList.any { it.isEnabled && it.serverId in connected }
+                anyConnected = takServerList.any {
+                    it.isEnabled && statuses[it.serverId] == TAK_SERVER_CONNECTED_STRING
+                },
             )
-            val takConnectedCount = if (enableTakEndpoint) takServerList.count { it.isEnabled && it.serverId in connected } else 0
-            val rows = (listOf(
-                NetworkConnectivityRow("tak", stringResource(R.string.tak_servers),
-                    takSubtitleOverride ?: stringResource(R.string.network_server_ratio, takConnectedCount, takServerList.size),
-                    enableTakEndpoint, settingsVm::storeEnableTakEndpoint,
-                    statusDescription = stringResource(R.string.tak_status_with_count,
-                        takSubtitleOverride ?: stringResource(takIndicator.label),
-                        androidx.compose.ui.res.pluralStringResource(R.plurals.network_server_count,
-                            takServerList.size, takConnectedCount, takServerList.size)),
-                    iconRes = takIndicator.drawable),
-                NetworkConnectivityRow("multicast", stringResource(R.string.tak_sa_multicast),
-                    "", enableMulticast, settingsVm::storeEnableMulticast),
-                NetworkConnectivityRow("sitx", stringResource(R.string.sitx_tak),
-                    when {
-                        sitxGroupStatus == SitxGroupStatus.CONNECTED && sitxGroup != null ->
-                            stringResource(R.string.network_connected_group, sitxGroup!!.name)
-                        sitxGroup != null -> stringResource(R.string.network_disconnected_group, sitxGroup!!.name)
-                        else -> stringResource(R.string.network_no_group)
-                    }, enableSitx, settingsVm::storeEnableSitx),
-                NetworkConnectivityRow("companion", stringResource(R.string.companion_app),
-                    "", enableCompanionAppService, settingsVm::storeEnableCompanionAppService,
-                    statusDescription = companionStatus)
-            ) + pluginList.mapNotNull { plugin ->
+            val pluginRows = pluginList.mapNotNull { plugin ->
                val isDitto = plugin.packageName == TrustedCommunityPlugin.PACKAGE
                if (!plugin.isLoaded && !(isDitto && plugin.isEnabled)) return@mapNotNull null
                 val toggle = pluginToggles[plugin.packageName]
@@ -1537,78 +1432,43 @@ fun WearTAKSettingsNav(
                     ), enabled,
                     { if (toggle != null) pluginVm.setConnectivityEnabled(plugin.packageName, toggle, it) },
                     pluginIcon = plugin.icon, toggleAvailable = toggle != null)
-            }).alphabetizedConnections(LocalConfiguration.current.locales[0])
+            }
+            val entries = (listOf(
+                NetworkConnectivityRow("tak", stringResource(takServerSettingsTitle(takServerList.size)), takSummary,
+                    enableTakEndpoint, settingsVm::storeEnableTakEndpoint, iconRes = takIndicator.drawable),
+                NetworkConnectivityRow("multicast", stringResource(R.string.tak_sa_multicast), "", enableMulticast, {}),
+                NetworkConnectivityRow("sitx", stringResource(R.string.sitx_tak),
+                    sitxMainNetworkStatus(enableSitx)?.let { stringResource(it) }.orEmpty(),
+                    enableSitx, settingsVm::storeEnableSitx),
+                NetworkConnectivityRow("companion", stringResource(R.string.companion_app), "",
+                    enableCompanionAppService, settingsVm::storeEnableCompanionAppService,
+                    statusDescription = companionStatus),
+            ) + pluginRows).alphabetizedConnections(LocalConfiguration.current.locales[0])
             WearTAKPageWithBackArrow(
-                "Network Preferences",
+                stringResource(R.string.main_network_prefs),
                 columnContent = {
-                    networkPreferencesChecklist(checklistEnabled, rows) { row ->
-                        NetworkConnectivityChip(
-                            row = row,
-                            networkPreferencesLocked = networkPreferencesLocked,
-                            phoneManagedSettings = phoneManagedSettings,
-                            navigate = { navController.navigate(it) },
-                            showPhoneManagedNotice = showPhoneManagedNotice,
-                            showNetworkLockedNotice = {
-                                Toast.makeText(context, networkLockedNotice, Toast.LENGTH_SHORT).show()
+                    entries.forEach { row ->
+                        item(key = row.key) {
+                            when (row.key) {
+                                "multicast" -> MulticastNetworkPreference(
+                                    enabled = enableMulticast,
+                                    phoneManagedSettings = phoneManagedSettings,
+                                    networkPreferencesLocked = networkPreferencesLocked,
+                                    onCheckedChange = settingsVm::storeEnableMulticast,
+                                    navController = navController,
+                                    showPhoneManagedNotice = showPhoneManagedNotice
+                                )
+                                else -> NetworkConnectivityChip(
+                                    row = row,
+                                    networkPreferencesLocked = networkPreferencesLocked,
+                                    phoneManagedSettings = phoneManagedSettings,
+                                    navigate = { navController.navigate(it) },
+                                    showPhoneManagedNotice = showPhoneManagedNotice,
+                                    showNetworkLockedNotice = {
+                                        Toast.makeText(context, networkLockedNotice, Toast.LENGTH_SHORT).show()
+                                    }
+                                )
                             }
-                        )
-                    }
-                    item {
-                        if (phoneManagedSettings) {
-                            WearTAKLockedTitleChip(
-                                title = stringResource(R.string.tak_servers),
-                                lockedState = stringResource(R.string.network_control_bonded),
-                                onClick = showPhoneManagedNotice
-                            )
-                        } else {
-                            WearTAKTitleChipWithState(
-                                route = "tak_servers",
-                                title = stringResource(R.string.tak_servers),
-                                state = takSubtitleOverride.orEmpty(),
-                                navController = navController
-                            )
-                        }
-                    }
-                    item {
-                        MulticastNetworkPreference(
-                            enabled = enableMulticast,
-                            phoneManagedSettings = phoneManagedSettings,
-                            navController = navController,
-                            showPhoneManagedNotice = showPhoneManagedNotice
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "sitx_tak_screen",
-                            title = stringResource(R.string.sitx_tak),
-                            icon = { SitxBrandIcon(contentDescription = null) },
-                            state = enableSitx,
-                            navController = navController,
-                            formatState = {
-                                if (enableSitx) {
-                                    stringResource(R.string.enabled)
-                                } else {
-                                    stringResource(R.string.disabled)
-                                }
-                            }
-                        )
-                    }
-                    item {
-                    WearTAKToggleChip(
-                    testTag = "settings_sms_alerts",
-                    checkedLive = enableSmsAlerts,
-                    onCheckedChange = { settingsVm.storeEnableSmsForAlerts(it) },
-                    title = stringResource(R.string.send_sms_over_alerts),
-                    description = stringResource(R.string.on_off)
-                    )
-                        }
-                    if (enableSmsAlerts){
-                        item {
-                            WearTAKTitleChip(
-                                route = "sms_number_list",
-                                title = stringResource(R.string.sms_recipients),
-                                navController = navController
-                            )
                         }
                     }
                 },
@@ -1620,18 +1480,8 @@ fun WearTAKSettingsNav(
             val offBodyWaiting by TAKConnectService.offBodyTakWaiting.collectAsStateWithLifecycle()
             val disconnectedStatus = remember { androidx.lifecycle.MutableLiveData(TAK_SERVER_DISCONNECTED_STRING) }
             WearTAKPageWithBackArrow(
-                stringResource(R.string.tak_servers_title),
+                stringResource(takServerSettingsTitle(takServerList.size)),
                 {
-                    item {
-                        WearTAKToggleChip(
-                            testTag = "settings_tak_servers",
-                            checkedLive = enableTakEndpoint,
-                            onCheckedChange = settingsVm::storeEnableTakEndpoint,
-                            title = stringResource(R.string.tak_servers),
-                            description = networkControlSubtitle("", phoneManagedSettings),
-                            enabled = !networkPreferencesLocked && !phoneManagedSettings
-                        )
-                    }
                     itemsIndexed(
                         takServerList.alphabetizedServerEntries { it.name },
                         key = { _, entry -> entry.value.serverId ?: entry.index }
@@ -1682,15 +1532,20 @@ fun WearTAKSettingsNav(
                                             ) else if (takServerStatus == TAK_SERVER_CONNECTING_STRING) painterResource(
                                                 R.drawable.tak_server_connecting
                                             ) else painterResource(R.drawable.tak_server_disconnected),
-                                            contentDescription = null,
+                                            contentDescription = takServerRowIconDescription(
+                                                takServerChecked, enableTakEndpoint, takServerStatus, offBodyWaiting
+                                            )?.let { stringResource(it) },
                                             modifier = Modifier
-                                                .size(22.dp)
+                                                .size(16.dp)
                                                 .padding(end = 2.dp),
                                         )
                                     },
                                     title = takServerItem.name,
-                                    label = stringResource(takServerStatusLabel(
-                                        enableTakEndpoint && takServerChecked, takServerStatus, offBodyWaiting)),
+                                    fitOrWrapTitle = true,
+                                    minTitleFontSize = 7.sp,
+                                    label = takServerRowStatusLabel(
+                                        takServerChecked, enableTakEndpoint, takServerStatus, offBodyWaiting
+                                    )?.let { stringResource(it) },
                                     checked = takServerChecked,
                                     modifier = Modifier.testTag("${serverTag}_toggle"),
                                     onCheckedChange = {
@@ -1711,7 +1566,7 @@ fun WearTAKSettingsNav(
                                             )
                                         }, EVENT_SEND_DELAY_MS)
                                     },
-                                    onClick = { it.first.launch { it.second.animateTo(targetValue = RevealValue.RightRevealing) } },
+                                    onClick = { navController.navigate("edit_server_screen/$index") },
                                 )
                             },
                         )
@@ -1926,6 +1781,26 @@ fun WearTAKSettingsNav(
             WearTAKPageWithConfirmCancel(
                 screenTag = "tak_server_edit_form",
                 title = stringResource(R.string.edit_server),
+                titleAction = {
+                    if (savedServer != null) {
+                        TakServerDeleteAction(
+                            serverName = savedServer.name,
+                            enabled = !phoneManagedSettings && !networkPreferencesLocked,
+                            onDelete = {
+                                val currentIndex = takServerList.indexOfFirst {
+                                    if (savedServer.serverId != null) it.serverId == savedServer.serverId
+                                    else it == savedServer
+                                }
+                                if (currentIndex >= 0 && !phoneManagedSettings && !networkPreferencesLocked) {
+                                    settingsVm.removeTakServerItem(takServerList[currentIndex]) {
+                                        EventBus.getDefault().post(MessageEvent(SERVER_REMOVED, currentIndex))
+                                    }
+                                    navController.popBackStack()
+                                }
+                            },
+                        )
+                    }
+                },
                 columnContent = {
                     // Compose recovery before offscreen form fields so its review opens immediately.
                     if (importCa) item { caTrustSettings() }
@@ -2139,26 +2014,10 @@ fun WearTAKSettingsNav(
                 title = stringResource(R.string.tak_sa_multicast),
                 columnContent = {
                     item {
-                        MulticastNetworkToggle(
-                            enabled = enableMulticast,
-                            phoneManagedSettings = phoneManagedSettings,
-                            networkPreferencesLocked = networkPreferencesLocked,
-                            onCheckedChange = settingsVm::storeEnableMulticast
-                        )
-                    }
-                    item {
                         WearTAKTitleChipWithState(
                             route = "multicast_address",
                             title = stringResource(R.string.address),
                             state = multicastAddress,
-                            navController = navController
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "multicast_protocol",
-                            title =  stringResource(R.string.output_protocol),
-                            state = multicastProtocol,
                             navController = navController
                         )
                     }
@@ -2212,15 +2071,6 @@ fun WearTAKSettingsNav(
             WearTAKPageWithBackArrow(
                 title = stringResource(R.string.sitx_tak),
                 columnContent = {
-                    item {
-                        WearTAKToggleChip(
-                            testTag = "settings_sitx",
-                            checkedLive = enableSitx,
-                            onCheckedChange = { settingsVm.storeEnableSitx(it) },
-                            title = stringResource(R.string.sitx_tak),
-                            description = stringResource(R.string.service_on_off)
-                        )
-                    }
                     item {
                         WearTAKTitleChipWithState(
                             route = "sitx_tak_url_screen",
@@ -2433,102 +2283,61 @@ fun WearTAKSettingsNav(
             )
         }
 
-        composable("sms_number_list"){
-            val focusManager = LocalFocusManager.current
-            var textfield = ""
+        composable("sms_number_list") {
+            SmsRecipientsPage(
+                numbers = smsNumberList,
+                navController = navController,
+                onRemove = { index ->
+                    settingsVm.replaceSmsNumbersIfUnchanged(
+                        smsNumberList,
+                        smsNumberList.toMutableList().apply { removeAt(index) },
+                    ) { error -> Toast.makeText(context, error, Toast.LENGTH_LONG).show() }
+                },
+                onEdit = { index -> navController.navigate("edit_sms_number/$index") },
+                onAdd = { navController.navigate("new_sms_number") { launchSingleTop = true } },
+            )
+        }
+        composable("new_sms_number") {
+            val invalidNumber = stringResource(R.string.sms_invalid_number)
             WearTAKStringEntryPage(
                 navController = navController,
-                item = settingsVm.convertSmsNumbersListToStringWithSeparator(smsNumberList, ","),
-                label =  stringResource(R.string.sms_recipients),
+                item = "",
+                label = stringResource(R.string.sms_phone_number),
+                keyboardType = KeyboardType.Phone,
+                validate = { if (isValidSmsNumber(it)) null else invalidNumber },
                 confirmFunction = {
-                    textfield = it
-                    if (it != settingsVm.convertSmsNumbersListToStringWithSeparator(smsNumberList, ",")) {
-                        val smsNumbersListConversion: List<DataRepository.SmsNumber> =
-                            it.split(",")
-                                .map { it.trim() } // Trim whitespace from each SSID
-                                .filter { it.isNotEmpty() } // Remove any empty values
-                                .map { DataRepository.SmsNumber(it) }
-                        Log.d(TAG, "Storing smsNumbersList ${smsNumbersListConversion}")
-                        settingsVm.storeSmsNumbersList(smsNumbersListConversion)
-                    }
-                },
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (textfield.contains("[A-Za-z!\"#$%&'()*./:;\\\\<=>?@^_`{|}~]".toRegex())) {
-                            Toast.makeText(
-                                mainActivity,
-                                getString(context, R.string.invalid_characters),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else {
-                            focusManager.clearFocus()
-                        }
-                    }
-                )
+                    settingsVm.replaceSmsNumbersIfUnchanged(
+                        smsNumberList, smsNumberList + DataRepository.SmsNumber(it.trim())
+                    ) { error -> Toast.makeText(context, error, Toast.LENGTH_LONG).show() }
+                }
             )
         }
-        composable("tablet_command"){
-            WearTAKPageWithBackArrow(
-                title =  stringResource(R.string.tablet_command),
-                columnContent = {
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "tablet_command_api_key",
-                            title =  stringResource(R.string.api_key),
-                            state = tabletCommandAPIKey,
-                            navController = navController
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "tablet_command_endpoint",
-                            title =  stringResource(R.string.endpoint),
-                            state = tabletCommandEndpoint,
-                            navController = navController
-                        )
-                    }
-                },
-                navController = navController,
-            )
-        }
-        composable("tablet_command_endpoint"){
+        composable(
+            "edit_sms_number/{index}",
+            arguments = listOf(navArgument("index") { type = NavType.IntType })
+        ) { entry ->
+            val index = entry.arguments?.getInt("index") ?: -1
+            val number = remember(entry) { smsNumberList.getOrNull(index) }
+            val numberChanged = stringResource(R.string.sms_number_changed)
+            val invalidNumber = stringResource(R.string.sms_invalid_number)
             WearTAKStringEntryPage(
                 navController = navController,
-                item = tabletCommandEndpoint,
-                label =  stringResource(R.string.endpoint),
-                confirmFunction = { settingsVm.storeTabletCommandEndpoint(it) }
-            )
-        }
-        composable("tablet_command_api_key"){
-            WearTAKStringEntryPage(
-                navController = navController,
-                item = tabletCommandAPIKey,
-                label =  stringResource(R.string.api_key),
-                confirmFunction = { settingsVm.storeTabletCommandApikey(it) }
-            )
-        }
-        composable("esri"){
-            WearTAKPageWithBackArrow(
-                title =  stringResource(R.string.esri),
-                columnContent = {
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "esri_endpoint",
-                            title =  stringResource(R.string.endpoint),
-                            state = esriEndpoint,
-                            navController = navController
-                        )
+                item = number?.telephoneNumber.orEmpty(),
+                label = stringResource(R.string.sms_phone_number),
+                keyboardType = KeyboardType.Phone,
+                validate = {
+                    when {
+                        number == null || smsNumberList.getOrNull(index) != number -> numberChanged
+                        !isValidSmsNumber(it) -> invalidNumber
+                        else -> null
                     }
                 },
-                navController = navController,
-            )
-        }
-        composable("esri_endpoint"){
-            WearTAKStringEntryPage(
-                navController = navController,
-                item = esriEndpoint,
-                label =  stringResource(R.string.endpoint),
-                confirmFunction = { settingsVm.storeEsriEndpoint(it) }
+                confirmFunction = { value ->
+                    settingsVm.replaceSmsNumbersIfUnchanged(
+                        smsNumberList,
+                        smsNumberList.toMutableList().apply { this[index] = DataRepository.SmsNumber(value.trim()) }
+                    ) { error -> Toast.makeText(context, error, Toast.LENGTH_LONG).show() }
+                }
             )
         }
         //Network Settings ^^^
@@ -2536,18 +2345,48 @@ fun WearTAKSettingsNav(
         //Alerting Settings vvv
         composable("alerting_preferences") {
             val entries = alertPreferenceEntries(context, "alerting_preferences")
+            val store = remember(context.applicationContext) {
+                (context.applicationContext as com.aitech.weartak_civ.WearTakApplication).manualAlertPreferences
+            }
+            val preferences by produceState<AlertPreferencesState>(AlertPreferencesState.Loading, store) {
+                try {
+                    store.preferences.collect { value = AlertPreferencesState.Ready(it) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("WearTAKSettings", "Failed to load alert preferences", e)
+                    value = AlertPreferencesState.Error
+                }
+            }
             WearTAKPageWithBackArrow(
-                stringResource(R.string.alerting_preferences),
+                stringResource(R.string.main_alerting_prefs),
                 columnContent = {
                     items(entries.size) { index ->
                         val (route, label) = entries[index]
-                        if (route == "battery_alerts") {
+                        if (route == "manual_alert_profiles") {
+                            val status = when (val current = preferences) {
+                                AlertPreferencesState.Loading -> stringResource(R.string.loading)
+                                AlertPreferencesState.Error -> stringResource(R.string.manual_alert_load_error)
+                                is AlertPreferencesState.Ready -> stringResource(
+                                    if (current.preferences.profile == com.aitech.weartak_civ.data.ManualAlertProfile.FIRE)
+                                        R.string.manual_alert_profile_fire else R.string.manual_alert_profile_general
+                                )
+                            }
+                            WearTAKTitleChipWithState(route = route, title = label, state = status, navController = navController)
+                        } else if (route == "sms_alerts") {
+                            SmsAlertControl(
+                                enabled = enableSmsAlerts,
+                                numbers = smsNumberList,
+                                onToggle = settingsVm::storeEnableSmsForAlerts,
+                                onClick = { navController.navigate("sms_number_list") }
+                            )
+                        } else if (route == "battery_alerts") {
                             WearTAKToggleChip(
                                 testTag = "settings_battery_alerts",
                                 checkedLive = enableBatteryAlerts,
                                 onCheckedChange = { settingsVm.storeEnableBatteryAlerts(it) },
                                 title = label,
-                                description = stringResource(R.string.on_off)
+                                singleLineTitle = true,
                             )
                         } else if (route == "incoming_alert_vibration") {
                             WearTAKToggleChip(
@@ -2555,7 +2394,23 @@ fun WearTAKSettingsNav(
                                 checkedLive = vibrateIncomingAlerts,
                                 onCheckedChange = settingsVm::storeVibrateIncomingAlerts,
                                 title = label,
-                                description = stringResource(R.string.on_off),
+                                singleLineTitle = true,
+                            )
+                        } else if (route == "environmental_alerts") {
+                            SettingsGroupControl(
+                                title = label,
+                                route = route,
+                                enabled = enableEnvironmentalAlerts,
+                                onToggle = settingsVm::storeEnableEnvironmentalAlerts,
+                                onClick = { navController.navigate(route) },
+                            )
+                        } else if (route == "physiological_alerts") {
+                            SettingsGroupControl(
+                                title = label,
+                                route = route,
+                                enabled = enablePhysioAlerts,
+                                onToggle = settingsVm::storeEnablePhysiologicalAlerts,
+                                onClick = { navController.navigate(route) },
                             )
                         } else {
                             WearTAKTitleChip(route = route, title = label, navController = navController)
@@ -2565,30 +2420,52 @@ fun WearTAKSettingsNav(
                 navController,
             )
         }
+        composable("manual_alert_profiles") {
+            val store = remember(context.applicationContext) {
+                (context.applicationContext as com.aitech.weartak_civ.WearTakApplication).manualAlertPreferences
+            }
+            var retry by remember { mutableStateOf(0) }
+            val preferences by produceState<AlertPreferencesState>(AlertPreferencesState.Loading, store, retry) {
+                value = AlertPreferencesState.Loading
+                try {
+                    store.preferences.collect { value = AlertPreferencesState.Ready(it) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("WearTAKSettings", "Failed to load alert preferences", e)
+                    value = AlertPreferencesState.Error
+                }
+            }
+            when (val current = preferences) {
+                is AlertPreferencesState.Ready -> ManualAlertListScreen(
+                    builtInAlerts = emptyList(),
+                    savedAlerts = emptyList(),
+                    onAlertSelected = {},
+                    onAddAlert = { false },
+                    onDeleteAlert = {},
+                    onCancel = { navController.popBackStack() },
+                    profilePreferences = current.preferences,
+                    onSelectProfile = store::selectProfile,
+                    onSaveProfile = store::saveProfile,
+                    profilesOnly = true,
+                )
+                else -> AlertPreferencesStatus(
+                    error = current is AlertPreferencesState.Error,
+                    onRetry = { retry++ },
+                    onBack = { navController.popBackStack() },
+                )
+            }
+        }
         composable("physiological_alerts") {
-            val entries = alertPreferenceEntries(context, "physiological_alerts")
-            WearTAKPageWithBackArrow(
-                stringResource(R.string.physiological_alerts),
-                columnContent = {
-                    item {
-                        WearTAKToggleChip(
-                            testTag = "settings_physiological_alerts",
-                            checkedLive = enablePhysioAlerts,
-                            onCheckedChange = settingsVm::storeEnablePhysiologicalAlerts,
-                            title = stringResource(R.string.physiological_alerts),
-                            description = stringResource(R.string.on_off)
-                        )
-                    }
-                    items(entries.size) { index ->
-                        val (route, label) = entries[index]
-                        WearTAKTitleChip(route = route, title = label, navController = navController)
-                    }
-                },
-                navController,
+            AlertGroupDetailsPage(
+                "physiological_alerts", navController, enableEnvironmentalAlerts,
+                enableImmersionAlerts, settingsVm::storeEnableImmersionAlerts,
+                enablePassivityAlert, settingsVm::storeEnablePassivityAlert,
             )
         }
 
         composable("heart_rate_alerts") {
+            val durationLocale = LocalConfiguration.current.locales[0]
             WearTAKPageWithBackArrow(
                 stringResource(R.string.heart_rate_alerts),
                 columnContent = {
@@ -2599,16 +2476,6 @@ fun WearTAKSettingsNav(
 //                        state =
 //                        navController = navController
 //                    )
-                    item {
-                        Text(
-                            text = stringResource(R.string.high_resting_heart_rate),
-                            textAlign = TextAlign.Left,
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .padding(bottom = 3.dp)
-                                .padding(horizontal = 10.dp)
-                        )
-                    }
                     item {
                         WearTAKTitleChipWithState(
                             route = "high_resting_hr_threshold",
@@ -2624,7 +2491,7 @@ fun WearTAKSettingsNav(
                             title = stringResource(R.string.warning_length),
                             state = highHrWarningLength,
                             navController = navController,
-                            formatState = { value -> "${value ?: 0} " + stringResource(R.string.minutes) }
+                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
                         )
                     }
                     item {
@@ -2633,21 +2500,11 @@ fun WearTAKSettingsNav(
                             title = stringResource(R.string.alert_length),
                             state = highHrAlertLength,
                             navController = navController,
-                            formatState = { value -> "${value ?: 0} " + stringResource(R.string.minutes) }
+                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
                         )
                     }
                     item {
                         Spacer(Modifier.height(10.dp))
-                    }
-                    item {
-                        Text(
-                            text = stringResource(R.string.low_resting_heart_rate),
-                            textAlign = TextAlign.Left,
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .padding(bottom = 3.dp)
-                                .padding(horizontal = 10.dp)
-                        )
                     }
                     item {
                         WearTAKTitleChipWithState(
@@ -2664,7 +2521,7 @@ fun WearTAKSettingsNav(
                         title = stringResource(R.string.warning_length),
                         state = lowHrWarningLength,
                             navController = navController,
-                        formatState = { value -> "${value ?: 0} " + stringResource(R.string.minutes) }
+                        formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
                     )}
                     item {
                         WearTAKTitleChipWithState(
@@ -2672,7 +2529,7 @@ fun WearTAKSettingsNav(
                             title = stringResource(R.string.alert_length),
                             state = lowHrAlertLength,
                             navController = navController,
-                            formatState = { value -> "${value ?: 0} " + stringResource(R.string.minutes) }
+                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
                         )
                     }
                 },
@@ -2691,24 +2548,26 @@ fun WearTAKSettingsNav(
             )
         }
         composable("high_resting_hr_warning_length"){
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController = navController,
                 item = highHrWarningLength,
                 label = stringResource(R.string.warning_length),
-                maximum = 300,
-                minimum = 0,
-                context = context,
+                maximumSeconds = 18000,
+                minimumSeconds = 0,
+                stepSeconds = 60,
+                storedUnitSeconds = 60,
                 confirmFunction = {settingsVm.storeHighRestingHrWarningThresholdLength(it)}
             )
         }
         composable("high_resting_hr_alert_length"){
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController = navController,
                 item = highHrAlertLength,
                 label = stringResource(R.string.alert_length),
-                maximum = 300,
-                minimum = 0,
-                context = context,
+                maximumSeconds = 18000,
+                minimumSeconds = 0,
+                stepSeconds = 60,
+                storedUnitSeconds = 60,
                 confirmFunction = {settingsVm.storeHighRestingHrAlertThresholdLength(it)}
             )
         }
@@ -2724,28 +2583,31 @@ fun WearTAKSettingsNav(
             )
         }
         composable("low_resting_hr_warning_length"){
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController = navController,
                 item = lowHrWarningLength,
                 label = stringResource(R.string.warning_length),
-                maximum = 300,
-                minimum = 0,
-                context = context,
+                maximumSeconds = 18000,
+                minimumSeconds = 0,
+                stepSeconds = 60,
+                storedUnitSeconds = 60,
                 confirmFunction = {settingsVm.storeLowRestingHrWarningThresholdLength(it)}
             )
         }
         composable("low_resting_hr_alert_length"){
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController = navController,
                 item = lowHrAlertLength,
                 label = stringResource(R.string.alert_length),
-                maximum = 300,
-                minimum = 0,
-                context = context,
+                maximumSeconds = 18000,
+                minimumSeconds = 0,
+                stepSeconds = 60,
+                storedUnitSeconds = 60,
                 confirmFunction = {settingsVm.storeLowRestingHrAlertThresholdLength(it)}
             )
         }
         composable("exertion_alerts") {
+            val durationLocale = LocalConfiguration.current.locales[0]
             WearTAKPageWithBackArrow(
                 stringResource(R.string.exertion_alerts),
                 columnContent = {
@@ -2764,7 +2626,7 @@ fun WearTAKSettingsNav(
                             title = stringResource(R.string.warning_length),
                             state = exertionWarningLength,
                             navController = navController,
-                            formatState = { value -> "${value ?: 0} " + stringResource(R.string.seconds) }
+                            formatState = { value -> formatReportingInterval(value ?: 0, durationLocale) }
                         )
                     }
                     item {
@@ -2784,7 +2646,7 @@ fun WearTAKSettingsNav(
                             title = stringResource(R.string.alert_length),
                             state = exertionAlertLength,
                             navController = navController,
-                            formatState = { value -> "${value ?: 0}" + stringResource(R.string.seconds) }
+                            formatState = { value -> formatReportingInterval(value ?: 0, durationLocale) }
                         )
                     }
                 },
@@ -2803,13 +2665,12 @@ fun WearTAKSettingsNav(
             )
         }
         composable("exertion_warning_length"){
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController = navController,
                 item = exertionWarningLength,
                 label = stringResource(R.string.warning_length),
-                maximum = 1201,
-                minimum = 0,
-                context = context,
+                maximumSeconds = 1201,
+                minimumSeconds = 0,
                 confirmFunction = {settingsVm.storeExertionWarningThresholdLength(it)}
             )
         }
@@ -2825,36 +2686,49 @@ fun WearTAKSettingsNav(
             )
         }
         composable("exertion_alert_length"){
-            WearTAKIntEntryPage(
+            ReportingIntervalEntryPage(
                 navController = navController,
                 item = exertionAlertLength,
                 label = stringResource(R.string.alert_length),
-                maximum = 1201,
-                minimum = 0,
-                context = context,
+                maximumSeconds = 1201,
+                minimumSeconds = 0,
                 confirmFunction = {settingsVm.storeExertionAlertThresholdLength(it)}
             )
         }
         composable("environmental_alerts") {
             val entries = alertPreferenceEntries(context, "environmental_alerts")
             WearTAKPageWithBackArrow(
-                stringResource(R.string.environmental_alerts),
+                title = stringResource(R.string.environment_alerts_short),
                 columnContent = {
-                    item {
-                        WearTAKToggleChip(
-                            testTag = "settings_environmental_alerts",
-                            checkedLive = enableEnvironmentalAlerts,
-                            onCheckedChange = settingsVm::storeEnableEnvironmentalAlerts,
-                            title = stringResource(R.string.environmental_alerts),
-                            description = stringResource(R.string.on_off)
-                        )
-                    }
                     items(entries.size) { index ->
                         val (route, label) = entries[index]
-                        WearTAKTitleChip(route = route, title = label, navController = navController)
+                        when (route) {
+                            "high_pressure_threshold" -> PressureAlertSettingsChip(
+                                testTag = "settings_high_pressure_alerts",
+                                title = label,
+                                threshold = "$highAtmPressureAlertThreshold hPa",
+                                checked = enableEnvironmentalAlerts && enableHighAtmPressureAlert,
+                                toggleEnabled = enableEnvironmentalAlerts,
+                                onCheckedChange = settingsVm::storeEnableHighAtmPressureAlert,
+                                onClick = { navController.navigate(route) },
+                            )
+                            "low_pressure_threshold" -> PressureAlertSettingsChip(
+                                testTag = "settings_low_pressure_alerts",
+                                title = label,
+                                threshold = "$lowAtmPressureAlertThreshold hPa",
+                                checked = enableEnvironmentalAlerts && enableLowAtmPressureAlert,
+                                toggleEnabled = enableEnvironmentalAlerts,
+                                onCheckedChange = settingsVm::storeEnableLowAtmPressureAlert,
+                                onClick = { navController.navigate(route) },
+                            )
+                            else -> EnvironmentalAlertEntry(
+                                route, label, navController, enableEnvironmentalAlerts,
+                                enableImmersionAlerts, settingsVm::storeEnableImmersionAlerts,
+                            )
+                        }
                     }
                 },
-                navController,
+                navController = navController,
             )
         }
         composable("immersion_alerts") {
@@ -2880,43 +2754,27 @@ fun WearTAKSettingsNav(
                 stringResource(R.string.atm_pressure_alerts),
                 columnContent = {
                     item {
-                        WearTAKToggleChip(
+                        PressureAlertSettingsChip(
                             testTag = "settings_low_pressure_alerts",
-                            checkedLive = enableEnvironmentalAlerts && enableLowAtmPressureAlert,
-                            enabled = enableEnvironmentalAlerts,
+                            checked = enableEnvironmentalAlerts && enableLowAtmPressureAlert,
+                            toggleEnabled = enableEnvironmentalAlerts,
                             onCheckedChange = { settingsVm.storeEnableLowAtmPressureAlert(it) },
                             title = stringResource(R.string.low_atm_pressure_alert),
-                            description = stringResource(R.string.on_off)
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "low_pressure_threshold",
-                            title = stringResource(R.string.low_atm_pressure_threshold),
-                            state = lowAtmPressureAlertThreshold,
-                            navController = navController,
-                            formatState = { value -> "${value ?: 0} hPa" }
+                            threshold = "${lowAtmPressureAlertThreshold ?: 0} hPa",
+                            onClick = { navController.navigate("low_pressure_threshold") }
                         )
                     }
                     item {
                     Spacer(Modifier.height(10.dp))}
                     item {
-                        WearTAKToggleChip(
+                        PressureAlertSettingsChip(
                             testTag = "settings_high_pressure_alerts",
-                            checkedLive = enableEnvironmentalAlerts && enableHighAtmPressureAlert,
-                            enabled = enableEnvironmentalAlerts,
+                            checked = enableEnvironmentalAlerts && enableHighAtmPressureAlert,
+                            toggleEnabled = enableEnvironmentalAlerts,
                             onCheckedChange = { settingsVm.storeEnableHighAtmPressureAlert(it) },
                             title = stringResource(R.string.high_atm_pressure_alert),
-                            description = stringResource(R.string.on_off)
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "high_pressure_threshold",
-                            title = stringResource(R.string.high_atm_pressure_threshold),
-                            state = highAtmPressureAlertThreshold,
-                            navController = navController,
-                            formatState = { value -> "${value ?: 0} hPa" }
+                            threshold = "${highAtmPressureAlertThreshold ?: 0} hPa",
+                            onClick = { navController.navigate("high_pressure_threshold") }
                         )
                     }
                 },
@@ -2950,13 +2808,16 @@ fun WearTAKSettingsNav(
         //Tool Settings vvv
         composable("tool_preferences") {
             WearTAKPageWithBackArrow(
-                stringResource(R.string.tool_preferences),
+                stringResource(R.string.main_tool_prefs),
                 columnContent = {
                     item {
-                        WearTAKTitleChip(
+                        SettingsGroupControl(
                             route = "bloodhound_compass",
-                            title = stringResource(R.string.bloodhound_compass),
-                            navController = navController
+                            title = stringResource(R.string.bloodhound_vibration),
+                            enabled = enableBloodhoundProximityVibration,
+                            onToggle = settingsVm::storeEnableBloodhoundProximityVibration,
+                            onClick = { navController.navigate("bloodhound_compass") },
+                            toggleDescription = stringResource(R.string.bloodhound_proximity_vibration),
                         )
                     }
                     item {
@@ -2997,6 +2858,9 @@ fun WearTAKSettingsNav(
                 navController,
             )
         }
+        composable("home_shortcuts") {
+            HomeShortcutSettingsPage(navController, pluginList)
+        }
         composable("display_units") {
             val unitPrefs = currentUnitPrefs()
             val options = listOf(
@@ -3022,43 +2886,32 @@ fun WearTAKSettingsNav(
             )
         }
         composable("bloodhound_compass") {
+            val entries = bloodhoundPreferenceEntries(context)
             WearTAKPageWithBackArrow(
                 stringResource(R.string.bloodhound_compass),
                 columnContent = {
-                    item {
-                        WearTAKToggleChip(
-                            testTag = "settings_bloodhound_vibration",
-                            checkedLive = enableBloodhoundProximityVibration,
-                            onCheckedChange = { settingsVm.storeEnableBloodhoundProximityVibration(it) },
-                            title = stringResource(R.string.bloodhound_proximity_vibration),
-                            description = stringResource(R.string.on_off)
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "bloodhound_proximity_radius",
-                            title = stringResource(R.string.bloodhound_proximity_radius),
-                            state = bloodhoundProximityRadius,
-                            formatState = { value ->
-                                UnitFormatter.shortDistance((value ?: 0).toDouble(), currentUnitPrefs())
-                            },
-                            navController = navController
-                        )
-                    }
-                    item {
-                        WearTAKTitleChipWithState(
-                            route = "bloodhound_proximity_intensity",
-                            title = stringResource(R.string.bloodhound_proximity_intensity),
-                            state = bloodhoundProximityIntensity,
-                            formatState = { when (bloodhoundProximityIntensity) {
-                                BLOODHOUND_PROXIMITY_INTENSITY_BASIC -> stringResource(R.string.bloodhound_proximity_intensity_basic)
-                                BLOODHOUND_PROXIMITY_INTENSITY_ESCALATED -> stringResource(R.string.bloodhound_proximity_intensity_escalated)
-                                BLOODHOUND_PROXIMITY_INTENSITY_PERSISTENT -> stringResource(R.string.bloodhound_proximity_intensity_persistent)
-                                else -> stringResource(R.string.error)
-                                }
-                            },
-                            navController = navController,
-                        )
+                    items(entries.size) { index ->
+                        val (route, label) = entries[index]
+                        when (route) {
+                            "bloodhound_proximity_radius" -> WearTAKTitleChipWithState(
+                                route = route, title = label, state = bloodhoundProximityRadius,
+                                formatState = { value ->
+                                    UnitFormatter.shortDistance((value ?: 0).toDouble(), currentUnitPrefs())
+                                },
+                                navController = navController,
+                            )
+                            "bloodhound_proximity_intensity" -> WearTAKTitleChipWithState(
+                                route = route, title = label, state = bloodhoundProximityIntensity,
+                                formatState = { when (bloodhoundProximityIntensity) {
+                                    BLOODHOUND_PROXIMITY_INTENSITY_BASIC -> stringResource(R.string.bloodhound_proximity_intensity_basic)
+                                    BLOODHOUND_PROXIMITY_INTENSITY_ESCALATED -> stringResource(R.string.bloodhound_proximity_intensity_escalated)
+                                    BLOODHOUND_PROXIMITY_INTENSITY_PERSISTENT -> stringResource(R.string.bloodhound_proximity_intensity_persistent)
+                                    else -> stringResource(R.string.error)
+                                } },
+                                navController = navController,
+                            )
+                            else -> error("Unknown Bloodhound preference route: $route")
+                        }
                     }
                 },
                 navController,
@@ -3142,24 +2995,23 @@ fun WearTAKSettingsNav(
             val moppStatus by dataRepository.getMoppStatus.collectAsStateWithLifecycle(initialValue = null)
             val companionStatus = companionPluginStatus(enableCompanionAppService)
             val enableDataSync by settingsVm.savedEnableDataSync.collectAsState()
+            val serverMissions by dataRepository.takMissions.collectAsStateWithLifecycle()
             val pluginMenuScope = rememberCoroutineScope()
+            val menuPlugins = pluginList.forPluginMenu(context.packageName)
             val menuEntries = (
                 listOf(
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.BATDOK, stringResource(R.string.batdok)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.COMMANDS, stringResource(R.string.chat_commands)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.COMPANION, stringResource(R.string.companion_app)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.COMMANDS, builtInMenuTitle(stringResource(R.string.chat_commands), context.packageName)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.COMPANION, builtInMenuTitle(stringResource(R.string.companion_app), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, stringResource(R.string.gunshot_detection)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.DATA_SYNC, stringResource(R.string.data_sync)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.ESRI, stringResource(R.string.esri)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.DATA_SYNC, builtInMenuTitle(stringResource(R.string.data_sync), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, stringResource(R.string.everywhere_comms)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, stringResource(R.string.uas_detection)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, stringResource(R.string.openvpn)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SENSOR_MANAGER, stringResource(R.string.sensor_manager)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, stringResource(R.string.somewear_labs)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.TABLET_COMMAND, stringResource(R.string.tablet_command)),
-                    PluginMenuEntry.Market(stringResource(R.string.takwerx_market_title)),
-                ) + pluginList.installedPluginMenuEntries()
-            ).withoutSomewearPlaceholder().alphabetizedPluginEntries()
+                    PluginMenuEntry.Market(builtInMenuTitle(stringResource(R.string.takwerx_market_title), context.packageName)),
+                ) + menuPlugins.installedPluginMenuEntries()
+            ).withoutSomewearPlaceholder().withoutUninstalledPlaceholders(menuPlugins).alphabetizedPluginEntries()
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -3203,19 +3055,12 @@ fun WearTAKSettingsNav(
                                 title = entry.title,
                                 route = "takwerx_market",
                                 navController = navController,
+                                fitTitle = true,
                             )
                             is PluginMenuEntry.BuiltIn -> when (entry.kind) {
-                                BuiltInPlugin.BATDOK -> {
-                                    BatdokPatientToggle(
-                                        consent = batdokSharingConsent,
-                                        status = batdokPatientStatus,
-                                        failureCode = batdokPatientFailureCode,
-                                        onToggle = settingsVm::storeEnableBatdokCot,
-                                        saveFailed = batdokSharingSaveFailed
-                                    )
-                                }
                                 BuiltInPlugin.COMPANION -> {
                                     CompanionPluginChip(
+                                        title = entry.title,
                                         enabled = enableCompanionAppService,
                                         status = companionStatus,
                                         onToggle = { settingsVm.storeEnableCompanionAppService(it) },
@@ -3223,12 +3068,12 @@ fun WearTAKSettingsNav(
                                     )
                                 }
                                 BuiltInPlugin.DATA_SYNC -> {
-                                    BuiltInPluginToggleChip(
-                                        kind = entry.kind,
-                                        phoneManagedSettings = phoneManagedSettings,
+                                    DataSyncPluginChip(
                                         title = entry.title,
-                                        label = stringResource(if (enableDataSync) R.string.enabled else R.string.data_sync_paused),
-                                        checked = enableDataSync,
+                                        servers = serverMissions,
+                                        configuredServerIds = takServerList.map { it.serverId }.toSet(),
+                                        phoneManagedSettings = phoneManagedSettings,
+                                        enabled = enableDataSync,
                                         onCheckedChange = settingsVm::storeEnableDataSync,
                                         onClick = { navController.navigate("data_sync") }
                                     )
@@ -3249,6 +3094,7 @@ fun WearTAKSettingsNav(
                                     title = entry.title,
                                     route = "openvpn_plugin",
                                     navController = navController,
+                                    fitTitle = true,
                                 )
                                 BuiltInPlugin.SENSOR_MANAGER -> {
                                     BuiltInPluginToggleChip(
@@ -3265,7 +3111,7 @@ fun WearTAKSettingsNav(
                                     val isDart = entry.kind == BuiltInPlugin.DART
                                     val packageName = if (isDart) PluginDetectionEventBridge.DART_PACKAGE
                                         else PluginDetectionEventBridge.FALCON_PACKAGE
-                                    val detector = pluginList.firstOrNull {
+                                    val detector = menuPlugins.firstOrNull {
                                         it.packageName == packageName
                                     }
                                     AudioDetectorPluginChip(
@@ -3300,28 +3146,6 @@ fun WearTAKSettingsNav(
                                                 showPopup.value = true
                                             }
                                         },
-                                    )
-                                }
-                                BuiltInPlugin.ESRI -> {
-                                    BuiltInPluginToggleChip(
-                                        kind = entry.kind,
-                                        phoneManagedSettings = phoneManagedSettings,
-                                        title = entry.title,
-                                        label = stringResource(if (enableEsriEndpoint) R.string.enabled else R.string.disabled),
-                                        checked = enableEsriEndpoint,
-                                        onCheckedChange = { settingsVm.storeEnableEsriEndpoint(it) },
-                                        onClick = { navController.navigate("esri") }
-                                    )
-                                }
-                                BuiltInPlugin.TABLET_COMMAND -> {
-                                    BuiltInPluginToggleChip(
-                                        kind = entry.kind,
-                                        phoneManagedSettings = phoneManagedSettings,
-                                        title = entry.title,
-                                        label = stringResource(if (enableTabletCommandEndpoint) R.string.enabled else R.string.disabled),
-                                        checked = enableTabletCommandEndpoint,
-                                        onCheckedChange = { settingsVm.storeEnableTabletCommandEndpoint(it) },
-                                        onClick = { navController.navigate("tablet_command") }
                                     )
                                 }
                                 BuiltInPlugin.EVERYWHERE_COMMS, BuiltInPlugin.SOMEWEAR_LABS -> {
@@ -3379,6 +3203,7 @@ fun WearTAKSettingsNav(
                                                 }
                                             },
                                             title = entry.title,
+                                            fitOrWrapTitle = true,
                                             label = menuLabel,
                                             modifier = Modifier.semantics {
                                                 if (menuLabel == null && item.desc.isNotBlank()) {
@@ -3407,6 +3232,10 @@ fun WearTAKSettingsNav(
                                                                 reveal.second.animateTo(targetValue = RevealValue.RightRevealing)
                                                             }
                                                         }
+                                                    } else if (pluginVm.supportsNativeMapOverlay(item.pluginId)) {
+                                                        context.startActivity(Intent(context, MapActivity::class.java).apply {
+                                                            putExtra(MapActivity.EXTRA_PLUGIN_MAP_PREVIEW, item.pluginId)
+                                                        })
                                                     } else if (pluginVm.supportsHostedMainUi(item.pluginId)) {
                                                         navController.navigate(hostedPluginMainUiRoute(item.pluginId))
                                                     } else if (!PluginActivityLauncher.launch(context, item.packageName)) {
@@ -3596,7 +3425,7 @@ fun WearTAKSettingsNav(
                     serverMissions.forEach { server ->
                         item {
                             Text(
-                                text = server.serverName,
+                                text = dataSyncServerHeading(server),
                                 modifier = Modifier.padding(8.dp)
                             )
                         }
@@ -3614,13 +3443,8 @@ fun WearTAKSettingsNav(
                             items = server.missions,
                             key = { _, missionState -> "${server.serverId}:${missionState.mission.name}" }
                         ) { _, missionState ->
-                            WearTAKSplitToggleChip(
+                            MissionSubscriptionChip(
                                 title = missionState.mission.name,
-                                label = if (missionState.subscribed) {
-                                    "Subscribed"
-                                } else {
-                                    "Not subscribed"
-                                },
                                 checked = missionState.subscribed,
                                 enabled = enableDataSync,
                                 onCheckedChange = { subscribed ->
@@ -3636,7 +3460,6 @@ fun WearTAKSettingsNav(
                                         )
                                     }
                                 },
-                                onClick = {}
                             )
                         }
                     }
@@ -3658,20 +3481,20 @@ fun WearTAKSettingsNav(
                 val marketScope = rememberCoroutineScope()
                 var marketSaving by remember { mutableStateOf(false) }
                 WearTAKPageWithBackArrow(
-                    stringResource(R.string.admin_preferences),
+                    stringResource(R.string.main_admin_prefs),
                     columnContent = {
                         item {
-                            WearTAKToggleChip(
+                            AdminLockToggle(
                                 testTag = "settings_network_lock",
-                                checkedLive = networkPreferencesLocked,
+                                checked = networkPreferencesLocked,
                                 onCheckedChange = { settingsVm.storeNetworkPreferencesLocked(it) },
-                                title = stringResource(R.string.network_settings_lock),
+                                title = stringResource(R.string.admin_network_lock_short),
                             )
                         }
                         item {
-                            WearTAKToggleChip(
+                            AdminLockToggle(
                                 testTag = "settings_market_lock",
-                                checkedLive = marketLocked,
+                                checked = marketLocked,
                                 enabled = !marketSaving,
                                 onCheckedChange = { locked ->
                                     marketSaving = true
@@ -3685,7 +3508,7 @@ fun WearTAKSettingsNav(
                                         }
                                     }
                                 },
-                                title = stringResource(R.string.market_admin_lock),
+                                title = stringResource(R.string.admin_update_lock_short),
                             )
                         }
                     },
@@ -3889,6 +3712,20 @@ fun WearTAKLoadingDialog(
     }
 }
 
+@Composable
+internal fun PassivityAlertToggle(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+) {
+    WearTAKToggleChip(
+        checkedLive = enabled,
+        onCheckedChange = onEnabledChange,
+        title = stringResource(R.string.passivity_alert),
+        testTag = "settings_passivity_toggle",
+        singleLineTitle = true
+    )
+}
+
 // Used for higher-level settings that direct you somewhere else, typically somewhere with multiple settings options
 @Composable
 fun WearTAKTitleChip(
@@ -3897,7 +3734,9 @@ fun WearTAKTitleChip(
     route: String, //where chip will direct to in navhost
     onClick: () -> Unit = {}, // Optional additional behavior when clicked
     navController: NavController, //Navcontroller passed from navhost
-    enabled: Boolean = true // When false the chip is shown greyed out and cannot be opened
+    enabled: Boolean = true, // When false the chip is shown greyed out and cannot be opened
+    fitTitle: Boolean = false,
+    singleLineLabel: Boolean = false,
 ){
     Chip(
         onClick = {
@@ -3905,7 +3744,17 @@ fun WearTAKTitleChip(
             navController.navigate(route)
         },
         enabled = enabled,
-        label = { Text(text = title) },
+        label = {
+            if (singleLineLabel) {
+                FittedTopMetricText(title, style = LocalTextStyle.current, minFontSize = 12.sp)
+            } else if (fitTitle) {
+                FittedOrWrappedSettingsText(title,
+                    style = MaterialTheme.typography.button.copy(fontSize = 14.sp),
+                    minFontSize = 8.sp)
+            } else {
+                Text(text = title)
+            }
+        },
         colors = ChipDefaults.chipColors(
             backgroundColor = Color.DarkGray,
             contentColor = Color.White,
@@ -3958,6 +3807,7 @@ fun <T> WearTAKTitleChipWithState(
     icon: @Composable () -> Unit = {}, //Optional icon
     onClick: () -> Unit = {}, // Optional additional behavior when clicked
     navController: NavController, //Navcontroller passed from navhost
+    secondaryMaxLines: Int = 1,
     formatState: @Composable (T?) -> String = { it?.toString() ?: "" } //Optional formatting of state text, necessary for non-string state values
 ) {
 
@@ -3970,7 +3820,7 @@ fun <T> WearTAKTitleChipWithState(
         secondaryLabel = {
             Text(
                 text = formatState(state),
-                maxLines = 1,
+                maxLines = secondaryMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
         },
@@ -4008,6 +3858,8 @@ fun WearTAKToggleChip(
     enabled: Boolean = true,
     statusDescription: String = "", //Accessibility-only status; announced after On/Off when it adds information beyond the visible description
     testTag: String? = null,
+    singleLineTitle: Boolean = true,
+    compactSwitch: Boolean = true,
 ) {
     val onLabel = stringResource(R.string.toggle_state_on)
     val offLabel = stringResource(R.string.toggle_state_off)
@@ -4020,7 +3872,13 @@ fun WearTAKToggleChip(
                 if (announced != null) Modifier.semantics { stateDescription = announced } else Modifier
             ),
 //            .padding(bottom = 7.dp),
-        label = { Text(title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        label = {
+            if (singleLineTitle && LocalDensity.current.fontScale < 1.3f) {
+                FittedTopMetricText(title, style = MaterialTheme.typography.body1.copy(fontSize = 14.sp), minFontSize = 8.sp)
+            } else {
+                Text(title, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        },
         secondaryLabel = if (description.isNotEmpty()) {
             { Text(description, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         } else null,
@@ -4035,6 +3893,8 @@ fun WearTAKToggleChip(
                 checked = checkedLive == true,
                 onCheckedChange = null,
                 enabled = enabled,
+                modifier = (if (compactSwitch) Modifier.size(24.dp) else Modifier)
+                    .then(if (testTag != null) Modifier.testTag("${testTag}_switch") else Modifier),
             )
         },
         onCheckedChange = onCheckedChange,
@@ -4075,7 +3935,70 @@ fun <T> WearTAKSelectableChip(
                 } else MaterialTheme.shapes.large
     )
 }
+@Composable
+internal fun PressureAlertSettingsChip(
+    testTag: String,
+    title: String,
+    threshold: String,
+    checked: Boolean,
+    toggleEnabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
+    val colors = ToggleChipDefaults.splitToggleChipColors()
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+            .clip(MaterialTheme.shapes.large)
+            .background(colors.backgroundColor(enabled = true).value),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                .testTag("${testTag}_threshold")
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+            FittedOrWrappedSettingsText(title,
+                style = MaterialTheme.typography.button.copy(
+                    color = colors.contentColor(enabled = true).value),
+                minFontSize = 8.sp)
+            Text(threshold, style = MaterialTheme.typography.caption2,
+                color = colors.secondaryContentColor(enabled = true).value)
+        }
+        Box(
+            Modifier.width(52.dp).fillMaxHeight().heightIn(min = 48.dp)
+                .testTag(testTag)
+                .background(colors.splitBackgroundOverlay(toggleEnabled, checked).value)
+                .semantics { contentDescription = title }
+                .toggleable(value = checked, enabled = toggleEnabled, role = Role.Switch,
+                    onValueChange = onCheckedChange),
+            contentAlignment = Alignment.Center
+        ) {
+            Switch(checked = checked, onCheckedChange = null, enabled = toggleEnabled,
+                modifier = Modifier.size(25.dp))
+        }
+    }
+}
 // Used for items that combine an enable toggle with a separate configuration action.
+@Composable
+internal fun MissionSubscriptionChip(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    WearTAKSplitToggleChip(
+        title = title,
+        label = null,
+        checked = checked,
+        enabled = enabled,
+        onCheckedChange = onCheckedChange,
+        onClick = {},
+        fitOrWrapTitle = true,
+        minTitleFontSize = 7.sp,
+    )
+}
+
 @Composable
 fun WearTAKSplitToggleChip(
     appIcon: @Composable () -> Unit = {}, //Optional icon
@@ -4086,15 +4009,34 @@ fun WearTAKSplitToggleChip(
     onClick: () -> Unit, //What happens when selectable side of chip is clicked
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    singleLineTitle: Boolean = false,
+    fitSingleLineTitle: Boolean = false,
+    fitOrWrapTitle: Boolean = false,
+    minTitleFontSize: TextUnit = 8.sp,
+    secondaryMaxLines: Int = 1,
+    toggleDescription: String? = null,
     ){
     SplitToggleChip(
         label = {
             appIcon()
-            Text(title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier
-                .align(Alignment.CenterVertically))
+            if (fitOrWrapTitle) {
+                FittedOrWrappedSettingsText(title,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.body1.copy(fontSize = 14.sp),
+                    minFontSize = minTitleFontSize)
+            } else if (fitSingleLineTitle && LocalDensity.current.fontScale < 1.3f) {
+                FittedTopMetricText(
+                    title, modifier = Modifier.align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.body1.copy(fontSize = 14.sp),
+                    minFontSize = minTitleFontSize,
+                )
+            } else {
+                Text(title, fontSize = 14.sp, maxLines = if (singleLineTitle) 1 else 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterVertically))
+            }
         },
         secondaryLabel = label?.let { label -> @Composable {
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, maxLines = secondaryMaxLines, overflow = TextOverflow.Ellipsis)
         } },
         checked = checked,
         toggleControl = {
@@ -4102,7 +4044,9 @@ fun WearTAKSplitToggleChip(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
-                modifier = Modifier.size(25.dp)
+                modifier = Modifier.size(24.dp).then(if (toggleDescription != null) Modifier.semantics {
+                        contentDescription = toggleDescription
+                    } else Modifier)
             )
         },
         onCheckedChange = onCheckedChange,
@@ -4310,7 +4254,8 @@ fun WearTAKStringEntryPage(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     validate: (String) -> String? = { null },
     confirmOnImeDone: Boolean = false,
-    autoFocus: Boolean = false
+    autoFocus: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Unspecified,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -4338,6 +4283,7 @@ fun WearTAKStringEntryPage(
         textField = WearTAKOutlinedTextField(
             item,
             label,
+            keyboardType = keyboardType,
             keyboardActions = if (confirmOnImeDone) KeyboardActions(onDone = { confirm() }) else keyboardActions,
             autoFocus = autoFocus
         )
@@ -4542,6 +4488,8 @@ fun WearTakScreenDimensions(
     reserveBottomSpace: Boolean = true,
     titleActionAtEnd: Boolean = false,
     screenTag: String = "settings_page",
+    titleActionCompact: Boolean = false,
+    singleLineTitle: Boolean = false,
 ) {
     WearTAKCIVTheme {
         val listState = rememberScalingLazyListState()
@@ -4570,7 +4518,18 @@ fun WearTakScreenDimensions(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     item {
-                        if (titleAction == null) {
+                        if (titleAction == null && singleLineTitle && LocalDensity.current.fontScale < 1.3f) {
+                            FittedTopMetricText(
+                                value = text,
+                                modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 8.dp),
+                                style = MaterialTheme.typography.body1.copy(
+                                    fontSize = 17.sp,
+                                    textAlign = TextAlign.Center,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                minFontSize = 8.sp,
+                            )
+                        } else if (titleAction == null) {
                             Text(
                                 text = text,
                                 fontSize = if (text.length!! < 20) 17.sp else 15.sp,
@@ -4587,19 +4546,27 @@ fun WearTakScreenDimensions(
                                 horizontalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .then(if (titleActionAtEnd) Modifier.fillMaxWidth() else Modifier)
-                                    .padding(horizontal = 10.dp)
+                                    .padding(horizontal = if (titleActionCompact) 0.dp else 10.dp)
                                     .padding(bottom = 8.dp)
                             ) {
-                                Text(
-                                    text = text,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = titleActionAtEnd)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                if (titleActionCompact) {
+                                    DeveloperMenuTitle(
+                                        text,
+                                        modifier = Modifier.weight(1f, fill = titleActionAtEnd),
+                                        textStyle = MaterialTheme.typography.body1.copy(fontWeight = FontWeight.SemiBold)
+                                    )
+                                } else {
+                                    Text(
+                                        text = text,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = titleActionAtEnd)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(if (titleActionCompact) 2.dp else 8.dp))
                                 titleAction()
                             }
                         }
@@ -4659,6 +4626,7 @@ fun WearTAKPageWithBackArrow(
     exitFunction: () -> Unit = {},
     titleAction: (@Composable () -> Unit)? = null,
     screenTag: String = "settings_page",
+    singleLineTitle: Boolean = false,
 ) {
     WearTakScreenDimensions(
         columnContent = { columnContent(it) },
@@ -4676,6 +4644,7 @@ fun WearTAKPageWithBackArrow(
         title,
         titleAction,
         screenTag = screenTag,
+        singleLineTitle = singleLineTitle,
     )
 }
 
@@ -4710,6 +4679,7 @@ fun WearTAKPageWithConfirmCancel(
     onClickCancel: () -> Unit = {}, //Optional Behavior when user cancels entry
     loadingDialogBehavior: @Composable () -> Unit = {},
     screenTag: String = "settings_form",
+    titleAction: (@Composable () -> Unit)? = null,
 ) {
     WearTakScreenDimensions(
         columnContent = { columnContent() },
@@ -4724,7 +4694,40 @@ fun WearTAKPageWithConfirmCancel(
             loadingDialogBehavior()
         },
         title,
+        titleAction = titleAction,
+        titleActionAtEnd = titleAction != null,
         screenTag = screenTag,
+    )
+}
+
+@Composable
+internal fun TakServerDeleteAction(serverName: String, enabled: Boolean, onDelete: () -> Unit) {
+    val showConfirmation = remember { mutableStateOf(false) }
+    val description = stringResource(R.string.preset_delete, serverName)
+    IconButton(
+        onClick = { showConfirmation.value = true },
+        enabled = enabled,
+        modifier = Modifier.size(40.dp).testTag("tak_server_delete"),
+    ) {
+        Icon(Icons.Outlined.Delete, contentDescription = description, modifier = Modifier.size(22.dp))
+    }
+    WearTAKAlertDialog(
+        shouldShowDialog = showConfirmation,
+        text = { Text(description, textAlign = TextAlign.Center) },
+        confirmButton = {
+            Button(onClick = {
+                showConfirmation.value = false
+                onDelete()
+            }, enabled = enabled, modifier = Modifier.testTag("tak_server_delete_confirm")) {
+                Text(stringResource(R.string.delete))
+            }
+        },
+        dismissButton = {
+            Button(onClick = { showConfirmation.value = false },
+                modifier = Modifier.testTag("tak_server_delete_cancel")) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
     )
 }
 
@@ -4750,6 +4753,32 @@ fun WearTAKUnitSelectionPage(
                 stringResource(R.string.unit_legacy_value, storedValue) else null
         )
     }
+}
+
+@Composable
+internal fun ReportingStrategySelectionPage(
+    navController: NavController,
+    enabled: Boolean,
+    dynamic: Boolean,
+    onSelected: (Boolean?) -> Unit,
+) {
+    val collator = java.text.Collator.getInstance(LocalConfiguration.current.locales[0])
+    val dynamicLabel = stringResource(R.string.reporting_dynamic_short)
+    val constantLabel = stringResource(R.string.reporting_constant_short)
+    val disabledLabel = stringResource(R.string.disabled)
+    val options = listOf(constantLabel, disabledLabel, dynamicLabel)
+        .sortedWith { left, right -> collator.compare(left, right) }
+    val selected = if (!enabled) disabledLabel else if (dynamic) dynamicLabel else constantLabel
+    WearTAKSelectionPage(
+        options.indexOf(selected),
+        stringResource(R.string.reporting_strategy_choice),
+        navController,
+        options,
+        {
+            onSelected(if (it == disabledLabel) null else it == dynamicLabel)
+            navController.popBackStack()
+        }
+    )
 }
 
 @Composable

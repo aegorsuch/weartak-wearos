@@ -1,0 +1,8 @@
+<resources>
+    <string name="sms_add_number">Nummer hinzufügen</string>
+    <string name="sms_phone_number">Telefonnummer</string>
+    <string name="sms_no_numbers">Keine Nummern eingerichtet</string>
+    <string name="sms_invalid_number">Gültige Telefonnummer eingeben</string>
+    <string name="sms_number_changed">Nummer geändert. Zurückgehen und erneut versuchen.</string>
+    <string name="sms_remove_number">%1$s entfernen</string>
+</resources>

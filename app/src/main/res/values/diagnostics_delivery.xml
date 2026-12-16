@@ -1,0 +1,12 @@
+<resources>
+    <string name="diagnostics_delivery_select">Send logs to</string>
+    <string name="diagnostics_delivery_no_recipient">No available contacts on this server.</string>
+    <string name="diagnostics_delivery_no_local_recipient">No available contacts on local Wi-Fi.</string>
+    <string name="diagnostics_delivery_uploading">Preparing logs…</string>
+    <string name="diagnostics_delivery_waiting">Offer sent. Waiting for recipient…</string>
+    <string name="diagnostics_delivery_received">Recipient reports logs received.</string>
+    <string name="diagnostics_delivery_rejected">Recipient could not receive logs.</string>
+    <string name="diagnostics_delivery_unconfirmed">No receipt received. Delivery unconfirmed.</string>
+    <string name="diagnostics_delivery_failed">Send failed. Check connection and retry.</string>
+    <string name="diagnostics_delivery_privacy">Logs may contain sensitive location history. Local delivery uses unencrypted Wi-Fi. Server uploads may be accessible to others.</string>
+</resources>

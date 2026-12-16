@@ -1,6 +1,5 @@
 package com.aitech.weartak_civ.cot
 
-import com.aitech.weartak_civ.Utils.PhysioUtils.convertFarenheitToCelsius
 import com.aitech.weartak_civ.data.DataRepository
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -15,7 +14,6 @@ object CotMessageBuilder {
         val callsign: String,
         val role: String,
         val team: String,
-        val includeBatdok: Boolean,
         val hailDetail: String,
         val dittoMetadata: CotDetailBuilder.DittoMetadata? = null,
     )
@@ -24,7 +22,6 @@ object CotMessageBuilder {
         val location = requireNotNull(snapshot.loc?.takeIf(EmergencyLocationPolicy::usable)) {
             "Position PLI requires a valid location fix"
         }
-        val physio = snapshot.physioData.data
         val time = snapshot.time
         val lat = location.lat
         val lon = location.lon
@@ -34,9 +31,6 @@ object CotMessageBuilder {
         val course = location.course?.toInt() ?: 0
         val speed = location.speed?.toInt() ?: 0
         val uid = snapshot.systemData.deviceId
-        val heartRate = rectifiedInt(physio.heartRateBpm)
-        val skinTemp = rectifiedNumber(physio.skinTempF, "%.1f", negIsInvalid = false, zeroIsInvalid = false)
-        val batdok = if (options.includeBatdok) batdokDetail(physio, time, heartRate, skinTemp) else ""
         val physiology = CotDetailBuilder.physiology(uid, snapshot.monitoredPhysio, snapshot.systemData.batteryPercent)
         val biometrics = CotDetailBuilder.biometrics(uid, snapshot.monitoredPhysio, snapshot.systemData.batteryPercent)
 
@@ -58,7 +52,7 @@ object CotMessageBuilder {
                     (location.takeIf { time.time - it.timeMillis > 3_000L }?.let {
                         CotXml.element("weartak_location", listOf("timeMillis" to it.timeMillis))
                     } ?: "") +
-                    "<remarks>${CotXml.escape(snapshot.remarks)}</remarks>$batdok$physiology$biometrics" +
+                    "<remarks>${CotXml.escape(snapshot.remarks)}</remarks>$physiology$biometrics" +
                     CotXml.element(
                         "contact",
                         listOf(
@@ -271,16 +265,6 @@ object CotMessageBuilder {
             "version" to "2.0", "uid" to CotXml.escape("GeoChat.$senderUid.${snapshot.roomUid}.$messageId"), "type" to "b-t-f",
             "time" to time, "start" to time, "stale" to stale, "how" to "h-g-i-g-o", "access" to "Undefined",
         ), point, detail)
-    }
-
-    private fun batdokDetail(physio: DataRepository.PhysioData, time: CotEventTime, heartRate: String, skinTemp: String): String {
-        val celsius = String.format(Locale.US, "%.1f", convertFarenheitToCelsius(physio.skinTempF)).removeSuffix(".0")
-        return when {
-            physio.heartRateBpm == -1 && physio.skinTempF == -1f -> ""
-            physio.heartRateBpm == -1 -> "<_atmist_ age=\"${physio.ageYears}\" timeOfIncident=\"${time.startCot}\"><vitalSign index=\"0\" timestamp=\"${time.startCot}\">(Temp,$skinTemp (F) $celsius (C),${time.time})</vitalSign></_atmist_>"
-            physio.skinTempF == -1f -> "<_atmist_ age=\"${physio.ageYears}\" timeOfIncident=\"${time.startCot}\"><vitalSign index=\"0\" timestamp=\"${time.startCot}\">(HR,$heartRate,${time.time})</vitalSign></_atmist_>"
-            else -> "<_atmist_ age=\"${physio.ageYears}\" timeOfIncident=\"${time.startCot}\"><vitalSign index=\"0\" timestamp=\"${time.startCot}\">(HR,$heartRate,${time.time})</vitalSign><vitalSign index=\"1\" timestamp=\"${time.startCot}\">(Temp,$skinTemp (F) $celsius (C),${time.time})</vitalSign></_atmist_>"
-        }
     }
 
     private fun rectifiedInt(value: Int?): String = if (value == null || value < 0) "N/A" else value.toString()

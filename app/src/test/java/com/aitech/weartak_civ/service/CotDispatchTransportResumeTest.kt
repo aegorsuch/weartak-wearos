@@ -34,6 +34,16 @@ class CotDispatchTransportResumeTest {
             val generation = MoppPluginAvailability.generation()
             val snapshot = mockk<DataRepository.PliSnapshot>()
             every { snapshot.moppGeneration } returns generation
+            every { snapshot.reportingGeneration } returns 0L
+            val repository = mockk<DataRepository>()
+            every { repository.selfPliReportingState } returns kotlinx.coroutines.flow.flowOf(
+                DataRepository.SelfPliReportingState(enabled = true, generation = 0L),
+            )
+            val service = CotDispatchService()
+            CotDispatchService::class.java.getDeclaredField("dataRepository").apply {
+                isAccessible = true
+                set(service, repository)
+            }
             val message = CotOutboundMessage("<event/>", CotMessageKind.PLI, CotCompanionPayload.Pli(snapshot))
             MoppPluginAvailability.release(lease)
             val method = CotDispatchService::class.java.getDeclaredMethod(
@@ -41,7 +51,7 @@ class CotDispatchTransportResumeTest {
                 kotlin.coroutines.Continuation::class.java,
             ).apply { isAccessible = true }
             val accepted = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Boolean> {
-                method.invoke(CotDispatchService(), message, null, it)
+                method.invoke(service, message, null, it)
             }
             assertFalse(accepted)
         } finally {
@@ -60,15 +70,9 @@ class CotDispatchTransportResumeTest {
     }
 
     @Test
-    fun routinePliKeepsGraceButChatAlertAndMarkerResumeDirectTransports() {
+    fun routineTrafficDoesNotResumeDittoButEmergencyStillDoes() {
         val repository = mockk<DataRepository>(relaxed = true)
-        var graceActive = true
         every { repository.isCompanionConnected } returns kotlinx.coroutines.flow.MutableStateFlow(false)
-        every { repository.resumeWatchTransportsImmediately() } answers {
-            if (!graceActive) return@answers false
-            graceActive = false
-            true
-        }
         val app = mockk<WearTakApplication>(relaxed = true)
         every { app.pluginManager.connectionFor(TrustedCommunityPlugin.PACKAGE) } returns null
         val service = spyk(CotDispatchService())
@@ -79,24 +83,12 @@ class CotDispatchTransportResumeTest {
         }
 
         service.resumeWatchTransportsForDispatch(CotMessageKind.PLI)
-        assertTrue(graceActive)
-        verify(exactly = 0) { repository.resumeWatchTransportsImmediately() }
         verify(exactly = 0) { app.pluginManager.connectionFor(any()) }
-        every { repository.shouldSuppressWatchTransportNow() } returns true
-        assertTrue(service.shouldDeferPliForTransportGrace(CotMessageKind.PLI))
 
         service.resumeWatchTransportsForDispatch(CotMessageKind.CHAT)
-        assertFalse(graceActive)
-        every { repository.shouldSuppressWatchTransportNow() } returns false
-        assertFalse(service.shouldDeferPliForTransportGrace(CotMessageKind.CHAT))
-        graceActive = true
         service.resumeWatchTransportsForDispatch(CotMessageKind.EMERGENCY)
-        assertFalse(graceActive)
         verify(exactly = 1) { app.pluginManager.connectionFor(TrustedCommunityPlugin.PACKAGE) }
-        graceActive = true
         service.resumeWatchTransportsForDispatch(CotMessageKind.MARKER)
-        assertFalse(graceActive)
-        verify(exactly = 3) { repository.resumeWatchTransportsImmediately() }
     }
 
 }

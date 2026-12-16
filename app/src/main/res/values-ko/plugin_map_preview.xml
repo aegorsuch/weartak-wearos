@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">미리보기 로드 중</string>
+    <string name="plugin_map_preview_unavailable">미리보기를 사용할 수 없음</string>
+    <string name="plugin_map_preview_tap">미리보기 전용 - 지도를 탭하세요</string>
+    <string name="plugin_map_preview_destination">%1$s 목적지 미리보기; 명령이 전송되지 않음</string>
+    <string name="plugin_map_preview_disabled">%1$s을(를) 사용할 수 없음</string>
+</resources>

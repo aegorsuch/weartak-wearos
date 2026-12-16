@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">Borrar mapa</string>
+    <string name="debug_clear_map_confirm">¿Borrar mapa?</string>
+    <string name="debug_clear_map_failed">No se pudo borrar el mapa</string>
+</resources>

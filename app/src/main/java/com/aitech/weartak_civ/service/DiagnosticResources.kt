@@ -10,7 +10,8 @@ internal enum class DiagnosticResource(val code: Long, val resourceClass: Long) 
     ENV_PRESSURE(12, 6), ENV_LIGHT(13, 6), ENV_HUMIDITY(14, 6),
     SAMSUNG_SKIN(15, 7), SAMSUNG_PPG(16, 7), SAMSUNG_SPO2(17, 7),
     SAMSUNG_HR(18, 7), ACTIVITY(19, 8), PASSIVE_HEALTH(20, 9),
-    LOCATION_NATIVE(21, 10), LOCATION_FUSED(22, 10)
+    LOCATION_NATIVE(21, 10), LOCATION_FUSED(22, 10),
+    PASSIVITY_MOTION(23, 6), PASSIVITY_CPU(24, 1)
 }
 
 internal enum class ResourceAction(val code: Long) {

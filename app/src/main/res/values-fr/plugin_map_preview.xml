@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">Chargement de l’aperçu</string>
+    <string name="plugin_map_preview_unavailable">Aperçu indisponible</string>
+    <string name="plugin_map_preview_tap">Aperçu uniquement - touchez la carte</string>
+    <string name="plugin_map_preview_destination">Aperçu de la destination %1$s ; aucune commande envoyée</string>
+    <string name="plugin_map_preview_disabled">%1$s indisponible</string>
+</resources>

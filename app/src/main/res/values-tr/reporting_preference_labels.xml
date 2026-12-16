@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reporting_dynamic_short">Dynamic</string>
+    <string name="reporting_constant_short">Constant</string>
+    <string name="wifi_interval_label">Wi-Fi aralığı (en fazla 6x)</string>
+    <string name="wifi_interval_all">Tümü</string>
+    <string name="reporting_strategy_choice">@string/reporting_strategy</string>
+</resources>

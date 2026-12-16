@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gait_uniform_waist_short">@string/uniform_waist_size</string>
+    <string name="gait_stride_short">@string/stride_length</string>
+    <string name="gait_uniform_pants_short">@string/uniform_pants_length</string>
+    <string name="gait_loadout_short">@string/loadout_weight</string>
+</resources>

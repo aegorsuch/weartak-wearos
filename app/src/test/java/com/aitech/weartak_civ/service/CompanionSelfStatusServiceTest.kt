@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.util.concurrent.atomic.AtomicLong
 
 @RunWith(RobolectricTestRunner::class)
@@ -66,6 +67,90 @@ class CompanionSelfStatusServiceTest {
         assertNull(sender.sendIfDue(generation, "watch", input, 1000, 0) { true })
         receive(1)
         assertEquals(true, sender.sendIfDue(generation, "watch", input, 1000, 0) { true })
+    }
+
+    @Test fun gatewayHelloLogsFixedTransportReasonsWithoutRelaxingReadiness() {
+        val service = CompanionAppService()
+        val companion = mockk<CompanionAppRepository>()
+        val ready = MutableStateFlow(true)
+        val gateway = CompanionGatewaySession()
+        every { companion.companionAppReady } returns ready
+        every { companion.gateway } returns gateway
+        setLazy(service, "capRepo", companion)
+        val peer = mockk<BluetoothDevice>()
+        every { peer.bondState } returns BluetoothDevice.BOND_BONDED
+        val server = mockk<BluetoothGattServer>()
+        set(service, "connectedDevice", peer)
+        set(service, "gattServer", server)
+        set(service, "txCharacteristic", mockk<BluetoothGattCharacteristic>())
+        set(service, "notificationsEnabled", true)
+        val hello = """{"msgType":"gateway_hello","version":1,"session":"private-session"}"""
+        fun rejected(reason: String) {
+            ShadowLog.clear()
+            receive(service, hello)
+            assertTrue(ShadowLog.getLogsForTag("WearTAK-CompanionAppService").any {
+                it.msg.contains("phase=gateway_hello_transport reason=$reason exception=IllegalArgumentException")
+            })
+            assertTrue(ShadowLog.getLogs().none { it.msg.contains("private-session") || it.throwable != null })
+            assertNull(gateway.session)
+            assertFalse(gateway.ready)
+        }
+        set(service, "connectedDevice", null)
+        rejected("no_peer")
+        set(service, "connectedDevice", peer)
+        set(service, "gattServer", null)
+        rejected("gatt_unavailable")
+        set(service, "gattServer", server)
+        set(service, "notificationsEnabled", false)
+        rejected("cccd_disabled")
+        set(service, "notificationsEnabled", true)
+        ready.value = false
+        rejected("app_not_ready")
+        ready.value = true
+        every { peer.bondState } returns BluetoothDevice.BOND_NONE
+        rejected("peer_not_bonded")
+    }
+
+    @Test fun gatewayHelloSeparatesProtocolRejectionFromTransportAndRedactsParserErrors() {
+        val service = CompanionAppService()
+        val companion = mockk<CompanionAppRepository>()
+        val gateway = CompanionGatewaySession()
+        every { companion.companionAppReady } returns MutableStateFlow(true)
+        every { companion.gateway } returns gateway
+        setLazy(service, "capRepo", companion)
+        val peer = mockk<BluetoothDevice>()
+        every { peer.bondState } returns BluetoothDevice.BOND_BONDED
+        set(service, "connectedDevice", peer)
+        set(service, "gattServer", mockk<BluetoothGattServer>())
+        set(service, "txCharacteristic", mockk<BluetoothGattCharacteristic>())
+        set(service, "notificationsEnabled", true)
+        for (hello in listOf(
+            """{"msgType":"gateway_hello","version":2,"session":"private-session"}""",
+            """{"msgType":"gateway_hello","version":1,"session":"private/session"}""",
+            """{"msgType":"gateway_hello","version":1,"session":{"secret":"private-payload"}}"""
+        )) {
+            ShadowLog.clear()
+            receive(service, hello)
+            assertTrue(ShadowLog.getLogsForTag("WearTAK-CompanionAppService").any {
+                it.msg.contains("phase=gateway_hello_protocol reason=protocol_validation_failed exception=")
+            })
+            assertTrue(ShadowLog.getLogs().none { it.msg.contains("private") || it.msg.contains("secret") || it.throwable != null })
+            assertNull(gateway.session)
+            assertFalse(gateway.ready)
+        }
+        ShadowLog.clear()
+        receive(service, """{"msgType":{"secret":"private-payload"}}""")
+        assertTrue(ShadowLog.getLogsForTag("WearTAK-CompanionAppService").any {
+            it.msg.contains("phase=envelope reason=invalid_envelope exception=")
+        })
+        assertTrue(ShadowLog.getLogs().none { it.msg.contains("private") || it.msg.contains("secret") || it.throwable != null })
+    }
+
+    private fun receive(service: CompanionAppService, json: String) {
+        CompanionAppService::class.java.getDeclaredMethod("handleCompanionLine", String::class.java).apply {
+            isAccessible = true
+            invoke(service, json)
+        }
     }
 
     @Test fun gatewayAdmitsOnlyCapabilityNegotiatedCurrentGenerationStatusNotOtherCommands() {
@@ -201,7 +286,7 @@ class CompanionSelfStatusServiceTest {
     private fun setLazy(service: CompanionAppService, name: String, value: Any) {
         set(service, "$name\$delegate", lazy { value })
     }
-    private fun set(service: CompanionAppService, name: String, value: Any) {
+    private fun set(service: CompanionAppService, name: String, value: Any?) {
         CompanionAppService::class.java.getDeclaredField(name).apply { isAccessible = true; set(service, value) }
     }
     private fun get(service: CompanionAppService, name: String): Any =

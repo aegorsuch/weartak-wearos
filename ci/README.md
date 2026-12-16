@@ -1,5 +1,14 @@
 # Rolling GitHub pipeline release
 
+## Dev Market catalog
+
+Debug builds default to the separately signed Dev catalog at
+`https://aegorsuch.github.io/weartak-takwerx-market/catalog.json`. Its public
+verification key is embedded in the debug build. Release builds retain their
+existing catalog configuration. Build-time `WEARTAK_MARKET_CATALOG_URL` and
+`WEARTAK_MARKET_CATALOG_PUBLIC_KEY` (or corresponding Gradle properties) override
+the default as a pair.
+
 ## Immutable plugin SDK source
 
 The SDK builder accepts credential-free HTTPS sources on `github.com` or the

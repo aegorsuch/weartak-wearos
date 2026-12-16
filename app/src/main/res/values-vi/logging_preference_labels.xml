@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logging_label">Ghi nhật ký</string>
+    <string name="logging_update_failed">Không thể cập nhật ghi nhật ký. Kiểm tra bộ nhớ rồi thử lại.</string>
+    <string name="logging_send">Gửi nhật ký</string>
+    <string name="logging_clear">Xóa nhật ký</string>
+</resources>

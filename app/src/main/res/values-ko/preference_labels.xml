@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_network_lock_short">네트워크 잠금</string>
+    <string name="admin_update_lock_short">업데이트 잠금</string>
+    <string name="main_prefs_title">WearTAK 설정</string>
+    <item type="string" name="main_admin_prefs">@string/admin_preferences</item>
+    <string name="main_alerting_prefs">알림 설정</string>
+    <string name="main_callsign_device_prefs">호출 부호 및 기기 설정</string>
+    <item type="string" name="main_dev_prefs">@string/developer_preferences</item>
+    <string name="main_network_prefs">네트워크 설정</string>
+    <string name="main_tool_prefs">도구 설정</string>
+    <string name="alert_vibration_short">알림 진동</string>
+    <string name="environment_alerts_short">Environment Alerts</string>
+    <string name="physiology_alerts_short">Physiology Alerts</string>
+</resources>

@@ -44,6 +44,18 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
 
     fun read(): State = synchronized(lock) { load() }
 
+    fun clearLocal(): Set<String> = synchronized(lock) {
+        val state = load()
+        check(!state.closed) { "Marker admission is closed" }
+        check(state.intents.none {
+            it.phase == Phase.DISPATCH_STARTED || it.phase == Phase.UNCERTAIN ||
+                it.otherRoutes == OtherRoutes.STARTED
+        }) { "Cannot clear map while a point delivery outcome is uncertain" }
+        val uids = state.effective.filterValues { it != null }.keys
+        save(state.copy(effective = emptyMap(), intents = emptyList()))
+        uids
+    }
+
     fun update(
         uid: String,
         fallback: DataRepository.DroppedMarker?,
@@ -335,7 +347,7 @@ internal class MarkerIntentJournal(private val preferences: SharedPreferences) {
                         runCatching { UUID.fromString(it).toString() == it }.getOrDefault(false)
                     })
                     val route = if (json.isNull("route")) null else CotRoute.valueOf(json.getString("route"))
-                    require(route == CotRoute.TAK || route == CotRoute.MULTICAST)
+                    require(route == CotRoute.TAK || route == CotRoute.MULTICAST || route == CotRoute.COMPANION)
                     CotTestDispatch(requestId, route, generation, number(json, "deadline"), processToken)
                 }
                 require(payloadDigest == digest(id, uid, payload, test)) { "Marker payload digest mismatch" }

@@ -106,7 +106,10 @@ internal fun companionPluginStatus(enabled: Boolean): String {
 }
 
 @Composable
-internal fun CompanionPluginChip(enabled: Boolean, status: String, onToggle: (Boolean) -> Unit, onDetails: () -> Unit) {
+internal fun CompanionPluginChip(
+    enabled: Boolean, status: String, onToggle: (Boolean) -> Unit, onDetails: () -> Unit,
+    title: String? = null,
+) {
     WearTAKSplitToggleChip(
         modifier = Modifier.testTag("settings_companion"),
         appIcon = {
@@ -116,11 +119,12 @@ internal fun CompanionPluginChip(enabled: Boolean, status: String, onToggle: (Bo
                 modifier = Modifier.padding(end = 4.dp).size(24.dp)
             )
         },
-        title = stringResource(R.string.companion_app),
-        label = status,
+        title = title ?: stringResource(R.string.companion_app),
+        label = if (enabled) status else null,
         checked = enabled,
         onCheckedChange = onToggle,
-        onClick = onDetails
+        onClick = onDetails,
+        fitSingleLineTitle = true,
     )
 }
 

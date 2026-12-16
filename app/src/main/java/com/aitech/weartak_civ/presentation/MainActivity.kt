@@ -80,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -149,6 +150,7 @@ import com.aitech.weartak_civ.data.takserver.TakServerEndpointIdentity
 import com.aitech.weartak_civ.data.takserver.TakServerManagedReconciler
 import com.aitech.weartak_civ.events.MessageEvent
 import com.aitech.weartak_civ.events.MessageEvent.Companion.CALLSIGN_TEAM_ROLE_CHANGED
+import com.aitech.weartak_civ.integration.plugin.PluginViewModel
 import com.aitech.weartak_civ.events.MessageEvent.Companion.CUSTOM_DEVELOPER_CONFIG_JSON_CHANGED
 import com.aitech.weartak_civ.events.MessageEvent.Companion.HR_ALERT_THRESHOLDS_CHANGED
 import com.aitech.weartak_civ.events.MessageEvent.Companion.LOCALIZATION_BEACONS_CHANGED
@@ -200,7 +202,6 @@ import com.aitech.weartak_civ.DEFAULT_BLOOD_TYPE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ACTIVITY_RECOGNITION_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BETA_FEATURES
-import com.aitech.weartak_civ.DEFAULT_ENABLE_BATDOK_COT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BATTERY_ALERTS
 import com.aitech.weartak_civ.DEFAULT_ENABLE_BLE_BEACON_SERVICE
 import com.aitech.weartak_civ.DEFAULT_BLOODHOUND_PROXIMITY_INTENSITY
@@ -211,7 +212,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_BLOODHOUND_PROXIMITY_VIBRATION
 import com.aitech.weartak_civ.DEFAULT_ENABLE_COMPANION_APP_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DITTO_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_DYNAMIC_REPORTING
-import com.aitech.weartak_civ.DEFAULT_ENABLE_ESRI_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_GEOFENCE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HEART_RATE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_HIGH_ATM_PRESSURE_ALERT
@@ -223,7 +223,6 @@ import com.aitech.weartak_civ.DEFAULT_ENABLE_PHYSIOLOGICAL_SERVICES
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SITX_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SKIN_TEMPERATURE_SERVICE
 import com.aitech.weartak_civ.DEFAULT_ENABLE_SMS_ALERTS
-import com.aitech.weartak_civ.DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_TAK_ENDPOINT
 import com.aitech.weartak_civ.DEFAULT_ENABLE_WIFI_BATTERY_OPTIMIZATION
 import com.aitech.weartak_civ.DEFAULT_EXERTION_ALERT_THRESHOLD_PRECENTAGE
@@ -337,7 +336,6 @@ class MainActivity : ComponentActivity() {
         var bloodhoundProximityRadiusMeters: Int = DEFAULT_BLOODHOUND_PROXIMITY_RADIUS_METERS
         var bloodhoundProximityIntensity: String = DEFAULT_BLOODHOUND_PROXIMITY_INTENSITY
         var enableBatteryAlerts: Boolean = DEFAULT_ENABLE_BATTERY_ALERTS
-        var enableBatdokCot: Boolean = DEFAULT_ENABLE_BATDOK_COT
         var enableSitxService: Boolean = DEFAULT_ENABLE_SITX_SERVICE
         var sitxTakUrl : String = ""
 
@@ -430,13 +428,6 @@ class MainActivity : ComponentActivity() {
         var enableAllWifiBatteryOptimization : Boolean = DEFAULT_ENABLE_ALL_WIFI_BATTERY_OPTIMIZATION
         var wifiSsidList : List<DataRepository.WifiSsidItem> = listOf()
         var enableTakEndpoint : Boolean = DEFAULT_ENABLE_TAK_ENDPOINT
-        var enableEsriEndpoint : Boolean = DEFAULT_ENABLE_ESRI_ENDPOINT
-        var esriEndpoint : String = ""
-        var esriReportingUpdateInterval : Int = DEFAULT_CONSTANT_REPORTING_INTERVAL
-        var enableTabletCommandEndpoint: Boolean = DEFAULT_ENABLE_TABLET_COMMAND_ENDPOINT
-        var tabletCommandEndpoint : String = ""
-        var tabletCommandApikey : String = ""
-        var tabletCommandReportingUpdateInterval : Int = DEFAULT_CONSTANT_REPORTING_INTERVAL
 
         var enableDynamicReportingStrategy = DEFAULT_ENABLE_DYNAMIC_REPORTING
         var constantReportingInterval = DEFAULT_CONSTANT_REPORTING_INTERVAL
@@ -799,7 +790,6 @@ class MainActivity : ComponentActivity() {
             enableCompanionAppService      = dataRepository.getEnableCompanionAppService.first()
             enableBatteryAlerts            = dataRepository.getEnableBatteryAlerts.first()
             enableSitxService              = dataRepository.getEnableSitxService.first()
-            enableBatdokCot                = dataRepository.getEnableBatdokCot.first()
             enableMulticastOnWifi          = dataRepository.getEnableMulticast.first()
             enableBloodhoundProximityVibration = dataRepository.getEnableBloodhoundProximityVibration.first()
             bloodhoundProximityRadiusMeters = dataRepository.getBloodhoundProximityRadiusMeters.first()
@@ -853,13 +843,6 @@ class MainActivity : ComponentActivity() {
 
             // --- External endpoints / integrations ---
             enableTakEndpoint              = dataRepository.getEnableTakEndpoint.first()
-            enableEsriEndpoint             = dataRepository.getEnableEsriEndpoint.first()
-            enableTabletCommandEndpoint    = dataRepository.getEnableTabletCommandEndpoint.first()
-            esriEndpoint                   = dataRepository.getEsriEndpoint.first()
-            esriReportingUpdateInterval    = dataRepository.getEsriReportingUpdateInterval.first()
-            tabletCommandEndpoint          = dataRepository.getTabletCommandEndpoint.first()
-            tabletCommandApikey            = dataRepository.getTabletCommandApikey.first()
-            tabletCommandReportingUpdateInterval = dataRepository.getTabletCommandReportingUpdateInterval.first()
 
             // --- Wi-Fi / battery optimization ---
             enableWifiBatteryOptimization      = dataRepository.getEnableWifiBatteryOptimization.first()
@@ -939,8 +922,6 @@ class MainActivity : ComponentActivity() {
 
                     ${String.format("%-25s %-30s", "Enable Tak Endpoint:", enableTakEndpoint)}
                     ${String.format("%-25s %-30s", "Enable Sit(x) Endpoint:", enableSitxService.toString())}
-                    ${String.format("%-25s %-30s", "Enable Esri Endpoint:", enableEsriEndpoint)}
-                    ${String.format("%-25s %-30s", "Enable Tablet Command Endpoint:", enableTabletCommandEndpoint)}
                     
                     === === TAK Server Settings === ===
                     ${String.format("%-25s %-30s", "Number of Servers:", takServerList.size)}
@@ -976,15 +957,6 @@ class MainActivity : ComponentActivity() {
                     ${String.format("%-25s %-30s", "Sitx TAK URL:", sitxTakUrl)}
                     ${String.format("%-25s %-30s", "Sitx TAK Client ID:", "${sitxTakClientId.take(3)}...(${sitxTakClientId.length})")}
                     
-                    === === ESRI Server Settings === ===
-                    ${String.format("%-25s %-30s", "ESRI Endpoint:", esriEndpoint)}
-                    ${String.format("%-25s %-30s", "ESRI Reporting Interval:", esriReportingUpdateInterval)}
-                    
-                    === === Tablet Command Server Settings === ===
-                    ${String.format("%-25s %-30s", "Tablet Command Endpoint:", tabletCommandEndpoint)}
-                    ${String.format("%-25s %-30s", "Tablet Command Apikey:", "${tabletCommandApikey.take(3)}...(${tabletCommandApikey.length})")}
-                    ${String.format("%-25s %-30s", "Tablet Command Reporting Interval:", tabletCommandReportingUpdateInterval)}
-                    
                     === === Service Settings === ===
                     ${String.format("%-25s %-30s", "License Key:", license)}
                     ${String.format("%-25s %-30s", "Ditto App Id:", dittoAppId)}
@@ -1015,7 +987,6 @@ class MainActivity : ComponentActivity() {
                     ${String.format("%-25s %-30s", "Enable High Atm Pressure Alert:", enableHighAtmPressureAlert.toString())}
                     ${String.format("%-25s %-30s", "High Atm Pressure Alert Threshold (hPa):", highAtmPressureAlertThreshold.toString())}
                     ${String.format("%-25s %-30s", "Enable Battery Alerts:", enableBatteryAlerts.toString())}
-                    ${String.format("%-25s %-30s", "Enable Batdok COT:", enableBatdokCot.toString())}
                     ${String.format("%-25s %-30s", "Enable Physiological Alerts:", enablePhysiologicalAlerts.toString())}
                     ${String.format("%-25s %-30s", "High Resting Heart Rate Threshold (bpm):", restingHrHighAlertBpmThreshold.toString())} 
                     ${String.format("%-25s %-30s", "High Resting Heart Rate Warning Threshold Length (minutes):", highRestingHrWarningThresholdLength.toString())}
@@ -1449,9 +1420,6 @@ class MainActivity : ComponentActivity() {
         val categoryRolesJsonStr = appRestrictions.getString("custom_roles", null)
 
         val enableTakEndpointConfigUpdate = managedNetwork.tak ?: enableTakEndpoint
-        val enableEsriEndpointConfigUpdate = managedNetwork.esri ?: enableEsriEndpoint
-        val enableTabletCommandEndpointConfigUpdate =
-            managedNetwork.tabletCommand ?: enableTabletCommandEndpoint
 
         var serverEnableTAKConnectService: Boolean? = null
         var serverName: String? = null
@@ -1504,15 +1472,6 @@ class MainActivity : ComponentActivity() {
         } else {
             Log.d(TAG, "tak_server_list is null or empty.")
         }
-
-        val esriEndpointConfigUpdate = appRestrictions.getString("esri_endpoint", null)
-        val esriReportingIntervalConfigUpdate = appRestrictions.getInt("esri_reporting_interval")
-        Log.d(TAG, "esriEndpoint($esriEndpointConfigUpdate), esriReportingInterval($esriReportingIntervalConfigUpdate)")
-
-        val tabletCommandEndpointConfigUpdate = appRestrictions.getString("tabletcommand_endpoint", null)
-        val tabletCommandApikeyConfigUpdate = appRestrictions.getString("tabletcommand_apikey", null)
-        val tabletCommandReportingIntervalConfigUpdate = appRestrictions.getInt("tabletcommand_reporting_interval", tabletCommandReportingUpdateInterval)
-        Log.d(TAG, "tabletCommandEndpoint($tabletCommandEndpointConfigUpdate), tabletCommandApikey($tabletCommandApikeyConfigUpdate), tabletCommandReportingInterval($tabletCommandReportingIntervalConfigUpdate)")
 
         val sitxTakUrlConfigUpdate = appRestrictions.getString("sitx_tak_url", null)
         val sitxTakClientIdConfigUpdate = appRestrictions.getString("sitx_tak_client_id", null)
@@ -1607,7 +1566,6 @@ class MainActivity : ComponentActivity() {
         val enableHighAtmPressureAlertConfigUpdate = appRestrictions.getBoolean("enable_high_atm_pressure_alert", enableHighAtmPressureAlert)
         val lowAtmPressureAlertThresholdConfigUpdate = appRestrictions.getInt("low_atm_pressure_alert_threshold", lowAtmPressureAlertThreshold)
         val highAtmPressureAlertThresholdConfigUpdate = appRestrictions.getInt("high_atm_pressure_alert_threshold", highAtmPressureAlertThreshold)
-        val enableBatdokCotConfigUpdate = appRestrictions.getBoolean("batdok_enabled", enableBatdokCot)
         val enableMulticastConfigUpdate = managedNetwork.multicast ?: enableMulticastOnWifi
         val enableGeofenceServiceConfigUpdate = appRestrictions.getBoolean("geofence_service_enabled", enableGeofenceService)
 
@@ -1800,40 +1758,6 @@ class MainActivity : ComponentActivity() {
                 serverParcels != null
             )
 
-            if ((null != esriEndpointConfigUpdate) && (esriEndpoint != esriEndpointConfigUpdate)) {
-                esriEndpoint = esriEndpointConfigUpdate
-                dataRepository.storeEsriEndpoint(esriEndpointConfigUpdate)
-            }
-            if ((0 != esriReportingIntervalConfigUpdate) && (esriReportingUpdateInterval != esriReportingIntervalConfigUpdate)) {
-                esriReportingUpdateInterval = esriReportingIntervalConfigUpdate
-                dataRepository.storeEsriReportingUpdateInterval(esriReportingIntervalConfigUpdate)
-            }
-            if (managedNetwork.esri != null && enableEsriEndpointConfigUpdate != enableEsriEndpoint) {
-                enableEsriEndpoint = enableEsriEndpointConfigUpdate
-                dataRepository.storeEnableEsriEndpoint(enableEsriEndpointConfigUpdate)
-            }
-
-            if ((null != tabletCommandEndpointConfigUpdate) && (tabletCommandEndpoint != tabletCommandEndpointConfigUpdate)) {
-                tabletCommandEndpoint = tabletCommandEndpointConfigUpdate
-                dataRepository.storeTabletCommandEndpoint(tabletCommandEndpointConfigUpdate)
-            }
-            if ((null != tabletCommandApikeyConfigUpdate) && (tabletCommandApikey != tabletCommandApikeyConfigUpdate)) {
-                tabletCommandApikey = tabletCommandApikeyConfigUpdate
-                dataRepository.storeTabletCommandApikey(tabletCommandApikeyConfigUpdate)
-            }
-            if ((0 != tabletCommandReportingIntervalConfigUpdate) && (tabletCommandReportingUpdateInterval != tabletCommandReportingIntervalConfigUpdate)) {
-                tabletCommandReportingUpdateInterval = tabletCommandReportingIntervalConfigUpdate
-                dataRepository.storeTabletCommandReportingUpdateInterval(
-                    tabletCommandReportingIntervalConfigUpdate
-                )
-            }
-            if (managedNetwork.tabletCommand != null && enableTabletCommandEndpointConfigUpdate != enableTabletCommandEndpoint) {
-                enableTabletCommandEndpoint = enableTabletCommandEndpointConfigUpdate
-                dataRepository.storeEnableTabletCommandEndpoint(
-                    enableTabletCommandEndpointConfigUpdate
-                )
-            }
-
             if (enableTakEndpointConfigUpdate != enableTakEndpoint) {
                 enableTakEndpoint = enableTakEndpointConfigUpdate
             }
@@ -1951,7 +1875,6 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { Log.w(TAG, "Ignoring invalid managed ${UnitPrefs.KEY_RANGE_UNITS}") }
             }
             dataRepository.storeBloodhoundProximityIntensity(bloodhoundProximityIntensityConfigUpdate)
-            dataRepository.storeEnableBatdokCot(enableBatdokCotConfigUpdate)
             dataRepository.storeEnableSmsForAlerts(enableSmsForAlertsConfigUpdate)
             dataRepository.storeSmsNumbersList(smsNumbersListConfigUpdate)
             dataRepository.storeEnableBatteryAlerts(enableBatteryAlertsConfigUpdate)
@@ -2120,7 +2043,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
             enableSitxService = enableSitxServiceConfigUpdate
-            enableBatdokCot = enableBatdokCotConfigUpdate
             enableMulticastOnWifi = enableMulticastConfigUpdate
 
             enableSmsForAlerts = enableSmsForAlertsConfigUpdate
@@ -2491,6 +2413,10 @@ fun MainScreen(
 
     // Get the repo for gunshots
     val context = LocalContext.current
+    val app = context.applicationContext as WearTakApplication
+    val installedPlugins by app.pluginRepository.plugins.collectAsStateWithLifecycle()
+    val pluginViewModel: PluginViewModel = viewModel()
+    val coroutineScope = rememberCoroutineScope()
     val gunshotDetectionRepo = remember(context.applicationContext) {
         try {
             (context.applicationContext as WearTakApplication).gunshotDetectionRepo
@@ -2527,6 +2453,7 @@ fun MainScreen(
     val physioEnabled by settingsVm.savedEnablePhysiologicalServices.collectAsStateWithLifecycle()
     val physioAlertsEnabled by settingsVm.savedEnablePhysiologicalAlerts.collectAsStateWithLifecycle()
     val physioAlerts by dataRepository.physioAndAutoGenAlertList.collectAsStateWithLifecycle()
+    val topMetricKey by settingsVm.savedSelectedPhysioMetric.collectAsState()
     val physioState = physioAlerts.alertChipState(physioEnabled && physioAlertsEnabled)
     val physioAlert = if (physioEnabled && physioAlertsEnabled &&
         physioAlerts.any { it.alertState == DataRepository.AlertState.ALERT }) alertText(physioAlerts) else null
@@ -2537,6 +2464,12 @@ fun MainScreen(
     }
     LaunchedEffect(activeItem, hasUnreadBloodhounds) {
         requestBloodhoundComplicationUpdate(context)
+    }
+    LaunchedEffect(hasUnreadMessages) {
+        requestChatComplicationUpdate(context)
+    }
+    LaunchedEffect(physioState, physioAlert, topMetricKey) {
+        requestPhysioStatusAndAlertingComplicationUpdate(context)
     }
 
     WearTAKCIVTheme {
@@ -2579,88 +2512,81 @@ fun MainScreen(
                     .padding(5.dp)
                     .unswipeable()
             ) {
-                OrientationAware()
-                val topMetricKey by settingsVm.savedSelectedPhysioMetric.collectAsState()
-                HomeDashboardColumn {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(if (com.aitech.weartak_civ.data.TopDisplayMetric.fromKey(topMetricKey).physiological) 1f else 1.5f)
-                            .padding(vertical = 0.dp)
-                    ) {
-                        requestPhysioStatusAndAlertingComplicationUpdate(context)
-                        HeartRate(context, settingsVm, physioState, physioAlert, warnings, onReviewWarnings)
-                    }
-//                    Spacer(
-//                        modifier = Modifier.height(10.dp)
-//                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-//                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        SOSButton(context, isAlerting)
-                        Spacer(
-                            modifier = Modifier.width(10.dp)
-                        )
-                        MarkerDropButton(dataRepository = dataRepository, context = context)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        requestChatComplicationUpdate(context)
-                        FilledIconButton(
-                            onClick = { context.startActivity(Intent(context, ChatActivity::class.java))
-                            },
-                            modifier = Modifier.size(45.dp),
-                            colors = IconButtonColors(
-                                containerColor = Color.DarkGray,
-                                contentColor = Color.Unspecified,
-                                disabledContentColor = Color.Gray,
-                                disabledContainerColor = Color.Black
-                            ),
+                val (homeLayout) = rememberHomeLayout()
+                if (homeLayout == HomeLayout.CLASSIC) {
+                    OrientationAware()
+                    HomeDashboardColumn {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .weight(if (com.aitech.weartak_civ.data.TopDisplayMetric.fromKey(topMetricKey).physiological) 1f else 1.5f)
+                                .padding(vertical = 0.dp)
                         ) {
-                            if (hasUnreadMessages) {
-                                requestChatComplicationUpdate(context)
+                            HeartRate(context, settingsVm, physioState, physioAlert, warnings, onReviewWarnings)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            SOSButton(context, isAlerting)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            MarkerDropButton(dataRepository = dataRepository, context = context)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 5.dp),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            FilledIconButton(
+                                onClick = { context.startActivity(Intent(context, ChatActivity::class.java)) },
+                                modifier = Modifier.size(45.dp),
+                                colors = IconButtonColors(
+                                    containerColor = Color.DarkGray,
+                                    contentColor = Color.Unspecified,
+                                    disabledContentColor = Color.Gray,
+                                    disabledContainerColor = Color.Black
+                                ),
+                            ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.chat_newmessage),
+                                    painter = painterResource(if (hasUnreadMessages) R.drawable.chat_newmessage else R.drawable.chat_nomessage),
                                     contentDescription = "Favorite icon",
                                     tint = Color.Unspecified,
                                     modifier = Modifier.size(25.dp),
                                 )
-                            } else {
-                                requestChatComplicationUpdate(context)
-                                Icon(
-                                    painter = painterResource(R.drawable.chat_nomessage),
-                                    contentDescription = "Favorite icon",
-                                    tint = Color.Unspecified,
-                                    modifier = Modifier.size(25.dp),
-                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Callsign(context, callsignState)
                         }
-                        }
-                        Spacer(
-                            modifier = Modifier.width(10.dp)
-                        )
-                        Callsign(context, callsignState)
+                        HomeNavigationRow(activeItem, northBearing, hasUnreadBloodhounds,
+                            onBloodhound = { context.startActivity(Intent(context, BloodhoundActivity::class.java)) },
+                            onMap = { context.startActivity(Intent(context, MapActivity::class.java)) },
+                            modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
-                    HomeNavigationRow(activeItem, northBearing, hasUnreadBloodhounds,
-                        onBloodhound = { context.startActivity(Intent(context, BloodhoundActivity::class.java)) },
-                        onMap = { context.startActivity(Intent(context, MapActivity::class.java)) },
-                        modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp))
-                    Spacer(modifier = Modifier.height(4.dp))
+                    TroubleshootingIcons(sitxVm, settingsVm)
+                    TimeWithSecondsAware(context)
+                } else {
+                    HomeShortcutGrid(
+                        warnings = warnings,
+                        onReviewWarnings = onReviewWarnings,
+                        metricTitle = selectedMetricTitleFromKey(topMetricKey),
+                        metricValue = selectedMetricValueFromKey(topMetricKey),
+                        metricIcon = selectedMetricIconFromKey(topMetricKey),
+                        metric = com.aitech.weartak_civ.data.TopDisplayMetric.fromKey(topMetricKey),
+                        onStatusClick = openPhysio,
+                        hasUnreadMessages = hasUnreadMessages,
+                        isAlerting = isAlerting == true,
+                        hasUnreadBloodhounds = hasUnreadBloodhounds,
+                        installedPlugins = installedPlugins,
+                        onOpenPlugin = { plugin ->
+                            coroutineScope.launch {
+                                openInstalledHomeShortcut(context, plugin, pluginViewModel)
+                            }
+                        },
+                        devStatusBar = { TroubleshootingIcons(sitxVm, settingsVm, compact = true, gridTile = true) },
+                        callsign = callsignState,
+                        activeBloodhound = activeItem,
+                        northBearing = northBearing,
+                    )
                 }
-                TroubleshootingIcons(sitxVm, settingsVm)
-
-                TimeWithSecondsAware(context)
-
             }
         }
         }
@@ -2760,7 +2686,6 @@ fun displayServerDialogs(
     Log.d(TAG, "Exiting displayServerDialogs: isNetworkConnected=$isNetworkConnected, loadingDialog=$loadingDialog, shouldShowLoadingDialog=${shouldShowLoadingDialog.value}, shouldShowConfirmDialog=${shouldShowConfirmDialog.value}, isServerConnected=${isServerConnected.value}")
 }
 
-@Composable
 fun alertChipColors(state: Utils.AlertChipState): Color = when (state) {
     Utils.AlertChipState.Emergency ->
         Color.Red
@@ -3072,8 +2997,13 @@ fun chatComplicationString() {
 }
 
 @Composable
-fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewModel) {
-    val iconSizeSmall= 20.dp
+fun TroubleshootingIcons(
+    sitxVm: SitxViewModel,
+    settingsVm: WearTAKSettingsViewModel,
+    compact: Boolean = false,
+    gridTile: Boolean = false,
+) {
+    val iconSizeSmall = if (compact) 16.dp else 20.dp
     val context = LocalContext.current
     val openNetworkPreferences = {
         context.startActivity(
@@ -3087,8 +3017,7 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
 
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(70.dp),
+            .then(if (gridTile) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(if (compact) 40.dp else 70.dp)),
             contentAlignment = Alignment.TopCenter
     ) {
         val locationCheckedLive by settingsVm.savedEnableLocationService.collectAsState()
@@ -3121,21 +3050,13 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
         val candidates = buildList {
             if (companionConnected) add(HomeConnectionStatus("companion", R.drawable.tak_companion_app_connected,
                 R.string.companion_app, R.string.phone_uplink_active))
-            if (anyTakServerConnected == true) {
-                val partial = takServerSettingList.size > 1 && anyTakServerDisconnected
-                add(HomeConnectionStatus("tak",
-                    if (partial) R.drawable.tak_server_some_connected else R.drawable.tak_server_connected,
-                    R.string.tak_servers, if (partial) R.string.some_servers_connected else R.string.server_connected))
-            }
-            if (sitxStatus == SitxServerStatus.CONNECTED) add(HomeConnectionStatus("sitx",
-                R.drawable.ic_connection_sitx_logo, R.string.sitx_tak, R.string.plugin_route_connected))
-            if (anyTakServerConnecting == true) add(HomeConnectionStatus("tak_connecting",
-                R.drawable.tak_server_connecting, R.string.tak_servers, R.string.plugin_route_connecting))
-            if (sitxEvent is SitxServiceEvent.NeedsUserAction || sitxEvent is SitxServiceEvent.Pending ||
-                sitxEvent is SitxServiceEvent.Authorized || sitxEvent is SitxServiceEvent.SocketStatus) {
-                add(HomeConnectionStatus("sitx_connecting", R.drawable.tak_server_connecting,
-                    R.string.sitx_tak, R.string.plugin_route_connecting))
-            }
+            takHomeStatus(anyTakServerConnected == true,
+                takServerSettingList.size > 1 && anyTakServerDisconnected,
+                anyTakServerConnecting == true)?.let(::add)
+            sitxHomeStatus(sitxStatus == SitxServerStatus.CONNECTED,
+                sitxEvent is SitxServiceEvent.NeedsUserAction || sitxEvent is SitxServiceEvent.Pending ||
+                    sitxEvent is SitxServiceEvent.Authorized || sitxEvent is SitxServiceEvent.SocketStatus
+            )?.let(::add)
             if (multicastConnected) add(HomeConnectionStatus("multicast", R.drawable.multicast_connected,
                 R.string.tak_sa_multicast, R.string.plugin_route_connected))
             plugins.filter { it.isLoaded && pluginToggles[it.packageName]?.enabled != false }.forEach { plugin ->
@@ -3154,12 +3075,12 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
         HomeConnectionIcon(
             status = selectedStatus,
             modifier = Modifier
-                .align(Alignment.CenterStart)
+                .align(if (compact) Alignment.Center else Alignment.CenterStart)
                 .offset(
-                    x = (40).dp, // Adjust this value based on the curve
-                    y = (-10).dp // Adjust this value based on the curve
+                    x = if (gridTile) (-10).dp else if (compact) (-10).dp else 40.dp,
+                    y = if (gridTile) (-10).dp else if (compact) 8.dp else (-10).dp
                 )
-                .size(25.dp) // Adjust icon size as needed
+                .size(if (compact) 16.dp else 25.dp)
                 .clickable(onClick = openNetworkPreferences)
         )
         //Log.d(TAG, "AnyTakServerConnected = $anyTakServerConnected; AnyTakServerConnecting = $anyTakServerConnecting")
@@ -3184,9 +3105,10 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
             painter = wirelessConnPainter,
             contentDescription = stringResource(R.string.network_preferences),
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = 15.dp, y = 10.dp)
-                .size(25.dp)
+                .align(if (compact) Alignment.Center else Alignment.CenterStart)
+                .offset(x = if (gridTile) 10.dp else if (compact) (-30).dp else 15.dp,
+                    y = if (gridTile) (-10).dp else if (compact) 8.dp else 10.dp)
+                .size(if (compact) 16.dp else 25.dp)
                 .clickable(onClick = openNetworkPreferences),
             tint = if (isConnected == true) Color.White else Color.Unspecified
         )
@@ -3208,11 +3130,13 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
         // Icon on the top right curve
         ReportingRateLocationIcon(
             enabled = locationCheckedLive == true,
+            targetSize = if (compact) 20.dp else 48.dp,
+            iconSize = if (compact) 16.dp else 20.dp,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
+                .align(if (compact) Alignment.Center else Alignment.CenterEnd)
                 .offset(
-                    x = (-26).dp,
-                    y = (-10).dp
+                    x = if (gridTile) (-10).dp else if (compact) 10.dp else (-26).dp,
+                    y = if (gridTile) 10.dp else if (compact) 8.dp else (-10).dp
                 ),
         )
 
@@ -3228,13 +3152,13 @@ fun TroubleshootingIcons(sitxVm: SitxViewModel, settingsVm: WearTAKSettingsViewM
         }
         Icon(
             painter = painterResource(batteryIcon), // Replace with your icon
-            contentDescription = "Bottom Right Icon",
+            contentDescription = stringResource(R.string.home_shortcut_battery_level, battery!!),
             tint = if (battery!! <= 20) Color.Red else Color.White,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
+                .align(if (compact) Alignment.Center else Alignment.CenterEnd)
                 .offset(
-                    x = (-15).dp, // Adjust this value
-                    y = (10).dp // Adjust this value
+                    x = if (gridTile) 10.dp else if (compact) 30.dp else (-15).dp,
+                    y = if (gridTile) 10.dp else if (compact) 8.dp else 10.dp
                 )
                 .size(iconSizeSmall)
 
@@ -3385,7 +3309,10 @@ internal fun BloodhoundButton(
     northBearing: Double?,
     hasUnreadBloodhound: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    interactive: Boolean = true,
+    compactIconSize: androidx.compose.ui.unit.Dp = 24.dp,
 ) {
     val properNorthBearing = Utils.normalize0to360(0.0 - (northBearing ?: 0.0))
     val needleOrientation = activeItem?.orientation ?: properNorthBearing
@@ -3394,26 +3321,28 @@ internal fun BloodhoundButton(
         activeItem?.distance, currentUnitPrefs(), separator = ""
     )
     val openDescription = stringResource(R.string.home_open_bloodhound)
+    if (compact) {
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            BloodhoundNeedle(activeItem != null, needleOrientation.toFloat(), hasUnreadBloodhound, compactIconSize)
+            if (activeItem != null) {
+                Text(activeTarget, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(activeDistanceText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
     Row(
         modifier = modifier.heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = openDescription },
+            .then(if (interactive) Modifier.clickable(onClick = onClick)
+                .semantics { contentDescription = openDescription } else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.padding(start = 20.dp).size(32.dp)) {
-            Image(
-                painter = painterResource(if (activeItem != null) R.drawable.compass_1 else R.drawable.compass_needle),
-                contentDescription = stringResource(R.string.compass),
-                modifier = Modifier.align(Alignment.Center).size(28.dp)
-                    .graphicsLayer { rotationZ = needleOrientation.toFloat() }
-            )
-            if (hasUnreadBloodhound) {
-                Image(
-                    painter = painterResource(R.drawable.new_item_indicator),
-                    contentDescription = stringResource(R.string.home_unread_bloodhound),
-                    modifier = Modifier.align(Alignment.TopStart).size(8.dp)
-                )
-            }
+        Box(Modifier.padding(start = 20.dp).size(32.dp), contentAlignment = Alignment.Center) {
+            BloodhoundNeedle(activeItem != null, needleOrientation.toFloat(), hasUnreadBloodhound, 28.dp)
         }
         Column (
             modifier = Modifier.weight(1f).padding(start = 4.dp)
@@ -3451,6 +3380,25 @@ internal fun BloodhoundButton(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+        }
+
+    }
+}
+
+@Composable
+private fun BloodhoundNeedle(active: Boolean, orientation: Float, unread: Boolean, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Image(
+            painter = painterResource(if (active) R.drawable.compass_1 else R.drawable.compass_needle),
+            contentDescription = stringResource(R.string.compass),
+            modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = orientation },
+        )
+        if (unread) {
+            Image(
+                painter = painterResource(R.drawable.new_item_indicator),
+                contentDescription = stringResource(R.string.home_unread_bloodhound),
+                modifier = Modifier.align(Alignment.TopStart).size(8.dp),
+            )
         }
     }
 }

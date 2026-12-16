@@ -7,6 +7,7 @@ import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.currentMarkerDropStatus
 import com.aitech.weartak_civ.presentation.observeMarkerDropFeedback
 import java.util.UUID
+import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
@@ -26,6 +28,85 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class MarkerJournalRepositoryTest {
+    @Test fun clearMapWaitsForInFlightDispatchAndPreventsReplay() = runBlocking {
+        val prefs = preferences()
+        val repo = repository(prefs)
+        assertTrue(repo.requestMarkerDrop("friendly", "point", "", 1, 1.0, 2.0, "in-flight"))
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val dispatch = async(Dispatchers.Default) {
+            MarkerIntentConsumer(repo.markerIntentJournal).drain(
+                prepare = { intent, _ -> intent.payload }, payload = { it },
+                execute = { _, _ ->
+                    started.complete(Unit)
+                    finish.await()
+                    MarkerIntentJournal.Outcome.NATIVE_COMMITTED
+                },
+                onError = { throw it },
+            )
+        }
+        started.await()
+        val clear = async(start = CoroutineStart.UNDISPATCHED) { repo.clearMapLocally(mockk(relaxed = true)) }
+        assertFalse(clear.isCompleted)
+        finish.complete(Unit)
+        dispatch.await()
+        clear.await()
+        assertTrue(repository(prefs).droppedMarkerList.value.isEmpty())
+        assertTrue(repo.markerIntentJournal.dispatchable().isEmpty())
+    }
+
+    @Test fun clearMapPreservesUncertainIntentsAndReportsFailure() = runBlocking {
+        val prefs = preferences()
+        val repo = repository(prefs)
+        assertTrue(repo.requestMarkerDrop("friendly", "point", "", 1, 1.0, 2.0, "uncertain-clear"))
+        val consumer = MarkerIntentConsumer(repo.markerIntentJournal)
+        consumer.drain(prepare = { intent, _ -> intent.payload }, payload = { it },
+            execute = { _, _ -> null }, onError = { throw it })
+        assertEquals(MarkerIntentJournal.Phase.UNCERTAIN, repo.markerIntentJournal.read().intents.single().phase)
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repo.clearMapLocally(mockk(relaxed = true)) }
+        }
+        assertEquals(MarkerIntentJournal.Phase.UNCERTAIN,
+            repository(prefs).markerIntentJournal.read().intents.single().phase)
+    }
+
+    @Test fun clearMapPreservesInterruptedRouteOffers() = runBlocking {
+        val repo = repository(preferences())
+        assertTrue(repo.requestMarkerDrop("friendly", "point", "", 1, 1.0, 2.0, "started-clear"))
+        val intent = repo.markerIntentJournal.read().intents.single()
+        repo.markerIntentJournal.beginOtherRoutes(intent.sequence, "<event/>")
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { repo.clearMapLocally(mockk(relaxed = true)) }
+        }
+        assertEquals(MarkerIntentJournal.OtherRoutes.STARTED,
+            repo.markerIntentJournal.read().intents.single().otherRoutes)
+    }
+
+    @Test fun clearMapRemovesPendingLocalPointsWithoutDispatchOrReplay() = runBlocking {
+        val prefs = preferences()
+        val repo = repository(prefs)
+        assertTrue(repo.requestMarkerDrop("friendly", "point", "", 1, 1.0, 2.0, "local-point"))
+        val peerDeletion = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeoutOrNull(250) { repo.pointDeletionRequests.first() }
+        }
+
+        repo.clearMapLocally(mockk(relaxed = true))
+
+        assertTrue(repo.droppedMarkerList.value.isEmpty())
+        assertTrue(repo.isDeletedLocalPoint("local-point"))
+        assertTrue(repository(prefs).droppedMarkerList.value.isEmpty())
+        var offers = 0
+        MarkerIntentConsumer(repo.markerIntentJournal).drain(
+            prepare = { _, _ -> "<event/>" },
+            payload = { it },
+            execute = { _, _ -> offers++; MarkerIntentJournal.Outcome.LOCAL_ONLY },
+            executeOtherRoutes = { _, _ -> offers++; true },
+            onError = { throw it },
+        )
+        assertEquals(0, offers)
+        assertNull(peerDeletion.await())
+    }
+
     @Test fun disabledTestPointIsNotDispatchedOrReplayed() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val controls = com.aitech.weartak_civ.service.AdbTestControls

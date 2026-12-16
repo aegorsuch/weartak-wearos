@@ -274,6 +274,7 @@ feature-specific testing/acceptance instructions follow.
 
 #### 5.9.0
 
+- Opt-in, on-wrist Passivity Alert: yellow warning/vibration at 1 minute; red TAK alert at 3 minutes total. Single inline toggle, disabled by default.
 - [p1118](https://git.tak.gov/core/weartak-core/wearos-tak-civ/-/pipelines/1910950) (Posted 040653Z DEC 26) — Fixed Market catalog compatibility and Stable self-updates; preserved plugin access for older clients.
 
 #### 5.8.4

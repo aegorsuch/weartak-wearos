@@ -1,0 +1,7 @@
+<resources>
+    <string name="plugin_map_preview_loading">Đang tải bản xem trước</string>
+    <string name="plugin_map_preview_unavailable">Không có bản xem trước</string>
+    <string name="plugin_map_preview_tap">Chỉ xem trước - chạm vào bản đồ</string>
+    <string name="plugin_map_preview_destination">Xem trước điểm đến %1$s; chưa gửi lệnh</string>
+    <string name="plugin_map_preview_disabled">%1$s không khả dụng</string>
+</resources>

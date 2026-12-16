@@ -121,7 +121,7 @@
     <string name="invalid_managed_network_configuration">Invalid managed network configuration. Settings were not applied. Contact your administrator.</string>
     <string name="tak_status_no_server">No server configured</string>
     <string name="tak_status_off">Switched off</string>
-    <string name="tak_status_not_connected">Not connected</string>
+    <string name="tak_status_not_connected">Disconnected</string>
     <string name="tak_status_connected">Connected</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK active</string>
@@ -176,6 +176,12 @@
     <string name="mopp_save_error">Could not save PPE status. Try again.</string>
     <string name="mopp_enable_to_edit">Enable MOPP in Plugins to change status.</string>
     <string name="data_sync">Data Sync</string>
+    <string name="data_sync_subscribed_count">%1$d Subscribed</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="one">%1$d Mission</item>
+        <item quantity="other">%1$d Missions</item>
+    </plurals>
+    <string name="data_sync_server_subscribed_count" translatable="false">%1$s (%2$d)</string>
     <string name="data_sync_paused">Paused; subscriptions and content retained</string>
     <string name="manual_alert_add_hint">Type Custom Alert</string>
     <string name="chat_preset_add_hint">Type Custom Message</string>
@@ -338,6 +344,7 @@
     <string name="connecting_to_toast">Connecting to %1$s</string>
     <string name="connected_to_toast">Connected to %1$s</string>
     <string name="connection_failed">Connection Failed</string>
+    <string name="tak_status_failed">Failed</string>
     <string name="tak_server_connections">TAK Server Connections</string>
     <string name="tak_servers_title">TAK Servers</string>
     <string name="add_tak_server">Add TAK server</string>
@@ -958,11 +965,11 @@
     <string name="uniform_pants_length_text">Uniform Pants Length</string>
     <string name="steps_per_100m_text">Steps Per 100m</string>
     <string name="loadout_weight_text">Loadout Weight</string>
-    <string name="medical_profile_batdok">Medical Profile (BATTAK)</string>
+    <string name="medical_profile_batdok">Medical Profile</string>
     <string name="gait_tracking">Gait Tracking</string>
     <string name="please_enter_a_value">Please enter a value</string>
     <string name="batdok">BATTAK</string>
-    <string name="tak_sa_multicast">TAK SA Multicast</string>
+    <string name="tak_sa_multicast">Multicast</string>
     <string name="tablet_command">Tablet Command</string>
     <string name="esri">ESRI</string>
     <string name="manage_outputs">Manage Outputs</string>
@@ -982,7 +989,7 @@
     <string name="remove_sitx_configuration_confirmation">Remove the saved Sit(x) configuration and turn the service off? You can re-enable and configure it again later.</string>
     <string name="client_id" translatable="false">Client ID</string>
     <string name="immersion_alerts">Immersion Alerts</string>
-    <string name="atm_pressure_alerts">Atm Pressure Alerts</string>
+    <string name="atm_pressure_alerts">Pressure Alert</string>
     <string name="low_atm_pressure_alert">Low Pressure Alert</string>
     <string name="low_atm_pressure_threshold">Low Pressure Threshold (hPa)</string>
     <string name="high_atm_pressure_alert">High Pressure Alert</string>
@@ -1050,15 +1057,16 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
-    <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
+    <string name="stationary_reporting_interval">Stationary Interval</string>
+    <string name="on_foot_reporting_interval">Dismounted Interval</string>
+    <string name="vehicle_reporting_interval">Mounted Interval</string>
+    <string name="while_alerting_reporting_interval">Alerting Interval</string>
+    <string name="constant_reporting_interval">Constant Reporting</string>
+    <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
+    <string name="passivity_alert">Passivity Alert</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
     <string name="high_hr_threshold">High HR Threshold</string>
@@ -1071,6 +1079,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Bloodhound Vibration</string>
     <string name="plugins">Plugins</string>
     <string name="takwerx_market_title">TAKwerx Market</string>
     <string name="market_admin_lock">TAKwerx Market Lock</string>
@@ -1240,6 +1249,6 @@
         <item quantity="one">%1$d/%2$d Server</item>
         <item quantity="other">%1$d/%2$d Servers</item>
     </plurals>
-    <string name="debug_stay_connected_off_wrist">Stay Connected Off-Wrist</string>
+    <string name="debug_stay_connected_off_wrist">Off-Wrist Connect</string>
     <string name="debug_stay_connected_off_wrist_save_failed">Could not save off-wrist connection setting. Try again.</string>
 </resources>

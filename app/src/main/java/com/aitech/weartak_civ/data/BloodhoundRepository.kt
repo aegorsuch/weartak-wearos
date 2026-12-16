@@ -506,6 +506,17 @@ class BloodhoundRepository(
         removeTarget(session.uid)
     }
 
+    internal fun stopRouteForLocalMapClear() = synchronized(bloodhoundStateLock) {
+        val session = _routeFollow.value ?: return@synchronized
+        dismissPhoneRoute(session)
+        setRouteSession(null)
+        val key = SourceCotKey(NON_TAK_BLOODHOUND_SOURCE_ID, session.uid)
+        val target = bloodhoundStore.item(key)
+        if (target?.bhEvent?.isRouteFollow == true) {
+            removeMarkerCopy(session.uid, null, target.bhEvent.mapItem.cotEvent.time, System.currentTimeMillis())
+        }
+    }
+
     fun reconcileRoutes(routes: List<TakRoute>) = synchronized(bloodhoundStateLock) {
         val session = _routeFollow.value ?: return@synchronized
         // Phone snapshots replace geometry and index together, independently of map-store emissions.

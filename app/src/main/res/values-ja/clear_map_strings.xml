@@ -1,0 +1,5 @@
+<resources>
+    <string name="debug_clear_map">地図を消去</string>
+    <string name="debug_clear_map_confirm">地図を消去しますか？</string>
+    <string name="debug_clear_map_failed">地図を消去できませんでした</string>
+</resources>

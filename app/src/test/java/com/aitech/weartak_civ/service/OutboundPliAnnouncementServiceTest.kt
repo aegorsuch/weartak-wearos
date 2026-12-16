@@ -44,6 +44,7 @@ class OutboundPliAnnouncementServiceTest {
     private val requests = LinkedBlockingQueue<PliRefreshReason>()
     private val sent = LinkedBlockingQueue<Pair<CotOutboundMessage, CotEndpointAvailability>>()
     private val repo = mockk<DataRepository>(relaxed = true)
+    private val reporting = MutableStateFlow(DataRepository.SelfPliReportingState(true, 0L))
     private lateinit var service: CotDispatchService
     private lateinit var dispatcher: CotEndpointDispatcher
     private val observer = TrackObserver()
@@ -62,6 +63,7 @@ class OutboundPliAnnouncementServiceTest {
         every { activity.applicationContext } returns app
         MainActivity.mainActivity = activity
         val realRepo = DataRepository(app)
+        every { repo.selfPliReportingState } returns reporting
         every { repo.isCurrentLocationInput(any()) } answers { realRepo.isCurrentLocationInput(firstArg()) }
         every { repo.isCurrentLocationSnapshot(any()) } answers { realRepo.isCurrentLocationSnapshot(firstArg()) }
         every { repo.getEnableLocationService } returns locationEnabled
@@ -78,6 +80,9 @@ class OutboundPliAnnouncementServiceTest {
         every { repo.requestInteractionPliRefresh(any()) } answers { requests.add(firstArg()); Unit }
         coEvery { repo.snapshotOutboundAnnouncement(any()) } coAnswers { realRepo.snapshotOutboundAnnouncement(firstArg()) }
         val hostApp = mockk<WearTakApplication>(relaxed = true)
+        val pluginAvailable = mockk<kotlinx.coroutines.flow.StateFlow<Boolean>>()
+        every { pluginAvailable.value } answers { pluginRoutes.value.isNotEmpty() }
+        every { hostApp.pluginManager.settingsCoordinator.outboundCotAvailable } returns pluginAvailable
         every { hostApp.pluginManager.settingsCoordinator.outboundCotReadyRoutes } returns pluginRoutes
         every { hostApp.pluginManager.settingsCoordinator.anyPluginHasSettingEnabled(any()) } answers { pluginRoutes.value.isNotEmpty() }
         val companion = mockk<CompanionAppRepository>(relaxed = true)
@@ -213,5 +218,31 @@ class OutboundPliAnnouncementServiceTest {
             coVerify(exactly = 0) { repo.storeLatestLocation(any()) }
             coVerify(exactly = 0) { repo.requestInteractionPliRefresh(any()) }
         } finally { CotDispatchService.actualReportingIntervalSecs = previous }
+    }
+
+    @Test fun dispatchRejectsDisabledAndStaleSelfPosition() {
+        val realRepo = DataRepository(RuntimeEnvironment.getApplication())
+        val snapshot = runBlocking {
+            realRepo.storeLocationInput(com.aitech.weartak_civ.data.LocationInput.FUSED)
+            realRepo.storeLatestLocation(freshFix())
+            realRepo.snapshotPli().copy(reportingGeneration = 0L)
+        }
+        every { repo.isCurrentLocationSnapshot(any()) } returns true
+        coEvery { repo.snapshotPli() } returns snapshot
+        coEvery { dispatcher.dispatch(any(), any(), false) } coAnswers {
+            sent.add(firstArg<CotOutboundMessage>() to secondArg<CotEndpointAvailability>())
+            true
+        }
+        service.buildAndSendPhysioLocationCotMsg()
+        assertNotNull(sent.poll(2, TimeUnit.SECONDS))
+        reporting.value = DataRepository.SelfPliReportingState(false, 1L)
+        service.buildAndSendPhysioLocationCotMsg()
+        assertNull(sent.poll(200, TimeUnit.MILLISECONDS))
+        reporting.value = DataRepository.SelfPliReportingState(true, 2L)
+        service.buildAndSendPhysioLocationCotMsg()
+        assertNull(sent.poll(200, TimeUnit.MILLISECONDS))
+        coEvery { repo.snapshotPli() } returns snapshot.copy(reportingGeneration = 2L)
+        service.buildAndSendPhysioLocationCotMsg()
+        assertNotNull(sent.poll(2, TimeUnit.SECONDS))
     }
 }

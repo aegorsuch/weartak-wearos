@@ -121,6 +121,7 @@
     <string name="connecting_to_toast">正在连接 %1$s</string>
     <string name="connected_to_toast">已连接 %1$s</string>
     <string name="connection_failed">连接失败</string>
+    <string name="tak_status_failed">失败</string>
     <string name="tak_server_connections">TAK 服务器连接</string>
     <string name="tak_servers_title">TAK 服务器</string>
     <string name="add_tak_server">添加 TAK 服务器</string>
@@ -226,7 +227,7 @@
     <string name="uniform_pants_length_text">Uniform Pants Length</string>
     <string name="steps_per_100m_text">Steps Per 100m</string>
     <string name="loadout_weight_text">Loadout Weight</string>
-    <string name="medical_profile_batdok">Medical Profile (BATTAK)</string>
+    <string name="medical_profile_batdok">Medical Profile</string>
     <string name="gait_tracking">Gait Tracking</string>
     <string name="please_enter_a_value">Please enter a value</string>
     <string name="batdok">BATTAK</string>
@@ -247,7 +248,7 @@
     <string name="batdok_patient_sent">患者更新已发送至 TAK</string>
     <string name="batdok_patient_failed">患者共享失败。请检查配置。</string>
     <string name="batdok_patient_save_failed">无法保存 BATTAK 设置。原设置未更改。请重试。</string>
-    <string name="tak_sa_multicast">TAK SA Multicast</string>
+    <string name="tak_sa_multicast">Multicast</string>
     <string name="tablet_command">Tablet Command</string>
     <string name="esri">ESRI</string>
     <string name="manage_outputs">Manage Outputs</string>
@@ -263,7 +264,7 @@
     <string name="enabled">Enabled</string>
     <string name="airplane_mode">Airplane Mode</string>
     <string name="immersion_alerts">Immersion Alerts</string>
-    <string name="atm_pressure_alerts">Atm Pressure Alerts</string>
+    <string name="atm_pressure_alerts">Pressure Alert</string>
     <string name="low_atm_pressure_alert">Low Pressure Alert</string>
     <string name="low_atm_pressure_threshold">Low Pressure Threshold (hPa)</string>
     <string name="high_atm_pressure_alert">High Pressure Alert</string>
@@ -320,15 +321,16 @@
     <string name="tool_preferences">Tool Preferences</string>
     <string name="dynamic_reporting">Dynamic Reporting</string>
     <string name="constant_reporting">Constant Reporting</string>
-    <string name="stationary_reporting_interval">Stationary Reporting Interval</string>
-    <string name="on_foot_reporting_interval">On Foot Reporting Interval</string>
-    <string name="vehicle_reporting_interval">Vehicle Reporting Interval</string>
-    <string name="while_alerting_reporting_interval">While Alerting Reporting Interval</string>
-    <string name="constant_reporting_interval">Constant Reporting Interval</string>
-    <string name="send_sms_over_alerts">Send Alerts Over SMS</string>
+    <string name="stationary_reporting_interval">静止间隔</string>
+    <string name="on_foot_reporting_interval">步行间隔</string>
+    <string name="vehicle_reporting_interval">车辆间隔</string>
+    <string name="while_alerting_reporting_interval">警报间隔</string>
+    <string name="constant_reporting_interval">持续报告</string>
+    <string name="send_sms_over_alerts">Alert over SMS</string>
     <string name="using_client_certificate">Using client certificate</string>
     <string name="environmental_alerts">Environmental Alerts</string>
     <string name="heart_rate_alerts">Heart Rate Alerts</string>
+    <string name="passivity_alert">静止警报</string>
     <string name="exertion_alerts">Exertion Alerts</string>
     <string name="high_resting_heart_rate">High Resting Heart Rate:</string>
     <string name="high_hr_threshold">High HR Threshold</string>
@@ -341,6 +343,7 @@
     <string name="seconds">seconds</string>
     <string name="exertion_alert_threshold">Exertion Alert Threshold</string>
     <string name="bloodhound_compass">Bloodhound</string>
+    <string name="bloodhound_vibration">Bloodhound 振动</string>
     <string name="plugins">Plugins</string>
     <string name="n_a">N/A</string>
     <string name="male">Male</string>
@@ -370,7 +373,7 @@
     <string name="app_diagnostics_logs">日志</string>
     <!-- Additional localized strings; existing translations remain unchanged. -->
     <string name="bloodhound_start">启动 Bloodhound</string>
-    <string name="debug_while_charging">充电时</string>
+    <string name="debug_while_charging">充电调试</string>
     <string name="debug_while_charging_description">保持唤醒与无线调试</string>
     <string name="debug_while_charging_needs_grant">无线调试需要通过 adb 授权</string>
     <string name="debug_wireless_grant">请使用可信计算机进行一次性设置：\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS\n然后重新打开此页面。固件仍可能阻止无线调试。</string>
@@ -391,7 +394,7 @@
     <string name="invalid_managed_network_configuration">托管网络配置无效。未应用设置。请联系管理员。</string>
     <string name="tak_status_no_server">未配置服务器</string>
     <string name="tak_status_off">已关闭</string>
-    <string name="tak_status_not_connected">未连接</string>
+    <string name="tak_status_not_connected">已断开</string>
     <string name="tak_status_connected">已连接</string>
     <string name="tak_status_with_count">%1$s · %2$s</string>
     <string name="notification_weartak_active">WearTAK 已激活</string>
@@ -445,6 +448,10 @@
     <string name="mopp_save_error">无法保存个人防护装备状态。请重试。</string>
     <string name="mopp_enable_to_edit">在插件中启用 MOPP 后才能更改状态。</string>
     <string name="data_sync">数据同步</string>
+    <string name="data_sync_subscribed_count">已订阅 %1$d 个</string>
+    <plurals name="data_sync_mission_count">
+        <item quantity="other">%1$d 个任务</item>
+    </plurals>
     <string name="data_sync_paused">已暂停；订阅和内容保留</string>
     <string name="chat_preset_save">保存消息</string>
     <string name="chat_preset_save_error">消息必须唯一，长度为 1–60 个字符；最多保存 20 条。</string>

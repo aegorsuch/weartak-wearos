@@ -1,0 +1,8 @@
+<resources>
+    <string name="sms_add_number">Thêm số</string>
+    <string name="sms_phone_number">Số điện thoại</string>
+    <string name="sms_no_numbers">Chưa cấu hình số nào</string>
+    <string name="sms_invalid_number">Nhập số điện thoại hợp lệ</string>
+    <string name="sms_number_changed">Số đã thay đổi. Quay lại và thử lại.</string>
+    <string name="sms_remove_number">Xóa %1$s</string>
+</resources>

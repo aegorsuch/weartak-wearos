@@ -68,6 +68,7 @@ class InteractionIdentityPliTest {
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         }
         val repo = mockk<DataRepository>()
+        every { repo.selfPliReportingState } returns MutableStateFlow(DataRepository.SelfPliReportingState(true, 0L))
         val currentLocation = MutableStateFlow<Location?>(fix)
         every { repo.latestLocation } returns currentLocation
         every { repo.isCurrentLocationInput(any()) } answers { realRepo.isCurrentLocationInput(firstArg()) }
@@ -111,6 +112,7 @@ class InteractionIdentityPliTest {
         inject("dataRepository", repo)
         inject("endpointDispatcher\$delegate", lazyOf(dispatcher))
         inject("capRepo\$delegate", lazyOf(companion))
+        inject("markerIntentConsumer\$delegate", lazyOf(com.aitech.weartak_civ.data.MarkerIntentConsumer(realRepo.markerIntentJournal)))
         fix.time = System.currentTimeMillis()
         service.onIdentityPliRefresh(InteractionPliRefresh(PliRefreshReason.CALLSIGN_CHANGED))
         realRepo.storeCallsign("Latest")
@@ -147,7 +149,7 @@ class InteractionIdentityPliTest {
         every { companion.companionAppReady } returns MutableStateFlow(true)
         companionConnected.value = true
         val gatewaySent = mutableListOf<String>()
-        every { companion.offerGatewayCot(any(), any()) } answers { gatewaySent += firstArg<String>(); true }
+        every { companion.offerGatewayCot(any(), any(), any()) } answers { gatewaySent += firstArg<String>(); true }
         coEvery { repo.snapshotPli() } returns snapshot.copy(loc = null)
         service.buildAndSendPhysioLocationCotMsg()
         assertTrue(gatewaySent.isEmpty())

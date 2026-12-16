@@ -77,6 +77,7 @@ class TakServerCotIngestor(
     private val deviceCallsign: () -> String,
     private val chatCommandHandler: (suspend (ChatCommandRequest) -> Boolean)? = null,
     private val dataPackageHandler: (suspend (TakDataPackageRequest, TakServerCotEnvelope) -> Unit)? = null,
+    private val dataPackageAckHandler: (suspend (TakServerCotEnvelope) -> Unit)? = null,
 
     private val isInboundAllowed: () -> Boolean = { true },
     // Logs problems found while processing incoming CoT messages
@@ -129,6 +130,10 @@ class TakServerCotIngestor(
                 TakDataPackageRequest.parse(rawXml, envelope.sourcePeerAddress),
                 envelope
             )
+            return TakServerCotIngestResult.DATA_PACKAGE
+        }
+        if (dataPackageAckHandler != null && eventType == "b-f-t-a") {
+            dataPackageAckHandler.invoke(envelope)
             return TakServerCotIngestResult.DATA_PACKAGE
         }
 
