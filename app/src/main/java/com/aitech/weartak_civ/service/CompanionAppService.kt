@@ -764,11 +764,14 @@ class CompanionAppService : Service() {
     private val pendingLock = Any()
 
     @Volatile private var gattServiceAdded: Boolean = false
+    private var pendingGattService: BluetoothGattService? = null
+    private var gattServiceAddTimeout: Runnable? = null
     @Volatile private var handshakeWatchdogArmed: Boolean = false
     private val watchdogHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val HANDSHAKE_TIMEOUT_MS = 4_000L
     private val ADVERTISING_START_TIMEOUT_MS = 30_000L
     private val GATT_SERVICE_ADD_RETRY_MS = 1_000L
+    private val GATT_SERVICE_ADD_TIMEOUT_MS = 30_000L
     private val MAX_GATT_SERVICE_ADD_RETRIES = 3
 
     @SuppressLint("MissingPermission")
@@ -1264,7 +1267,8 @@ class CompanionAppService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun initBle() {
+    private fun initBle(): Unit = synchronized(advertisingLock) {
+        if (!serviceJob.isActive) return
         if (bluetoothManager == null) {
             bluetoothManager = getSystemService(BLUETOOTH_SERVICE) as? BluetoothManager
         }
@@ -1282,7 +1286,7 @@ class CompanionAppService : Service() {
 
         if (gattServer == null) {
             Log.w(TAG, "Failed to open GATT server")
-            capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.ERROR)
+            scheduleGattServiceRetry()
             return
         }
 
@@ -1314,21 +1318,36 @@ class CompanionAppService : Service() {
         service.addCharacteristic(txCharacteristic)
         service.addCharacteristic(rxCharacteristic)
 
+        pendingGattService = service
+        val timeout = Runnable {
+            synchronized(advertisingLock) {
+                if (serviceJob.isActive && pendingGattService === service) {
+                    Log.w(TAG, "Companion GATT service registration timed out")
+                    pendingGattService = null
+                    gattServiceAddTimeout = null
+                    scheduleGattServiceRetry()
+                }
+            }
+        }
+        gattServiceAddTimeout = timeout
+        advertisingRefreshHandler.postDelayed(timeout, GATT_SERVICE_ADD_TIMEOUT_MS)
         val added = gattServer?.addService(service) ?: false
-        if (!added) {
+        if (!added && pendingGattService === service) {
             Log.w(TAG, "Failed to add companion GATT service")
-            capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.ERROR)
-        } else {
-            gattServiceAdded = true
-            Log.i(TAG, "Companion GATT service ${capRepo.COMPANION_SERVICE_UUID} added")
+            pendingGattService = null
+            clearGattServiceAddTimeout()
+            scheduleGattServiceRetry()
+        } else if (added) {
+            Log.i(TAG, "Companion GATT service ${capRepo.COMPANION_SERVICE_UUID} registration requested")
         }
     }
 
     // A Bluetooth stack restart drops every GATT server registration. Advertising A11A without
     // the server makes the phone connect and then fail with "Companion service A11A missing".
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun ensureCompanionGattService(): Boolean {
+    private fun ensureCompanionGattService(): Boolean = synchronized(advertisingLock) {
         if (gattServer != null && gattServiceAdded) return true
+        if (pendingGattService != null || gattServiceAddFailures > MAX_GATT_SERVICE_ADD_RETRIES) return false
         Log.w(TAG, "Companion GATT service missing; reopening GATT server")
         closeGattServer()
         initBle()
@@ -1363,6 +1382,25 @@ class CompanionAppService : Service() {
     @SuppressLint("MissingPermission")
     private val gattServiceRebuild = Runnable {
         if (serviceJob.isActive && connectedDevice == null) ensureCompanionGattService()
+    }
+
+    private fun clearGattServiceAddTimeout() {
+        gattServiceAddTimeout?.let(advertisingRefreshHandler::removeCallbacks)
+        gattServiceAddTimeout = null
+    }
+
+    private fun scheduleGattServiceRetry() {
+        gattServiceAdded = false
+        gattServiceAddFailures++
+        advertisingRefreshHandler.removeCallbacks(gattServiceRebuild)
+        if (serviceJob.isActive && connectedDevice == null &&
+            gattServiceAddFailures <= MAX_GATT_SERVICE_ADD_RETRIES) {
+            advertisingRefreshHandler.postDelayed(gattServiceRebuild, GATT_SERVICE_ADD_RETRY_MS)
+            Log.w(TAG, "Retrying Companion GATT registration ($gattServiceAddFailures/$MAX_GATT_SERVICE_ADD_RETRIES)")
+        } else {
+            Log.e(TAG, "Companion GATT registration stopped after $gattServiceAddFailures failures")
+        }
+        capRepo.updateBleConnectionState(ERROR)
     }
 
     private val bluetoothStateReceiver = object : BroadcastReceiver() {
@@ -1429,6 +1467,10 @@ class CompanionAppService : Service() {
         Log.d(TAG, "startAdvertising(): advertising=$advertising pending=$advertisingStartPending connectedDevice=${connectedDevice?.address}")
         if (!serviceJob.isActive || connectedDevice != null) return
         if (advertisingFailedPermanently) return
+        if (!gattServiceAdded) {
+            Log.d(TAG, "startAdvertising(): waiting for Companion GATT registration")
+            return
+        }
         if (bluetoothAdapter?.isEnabled == false) {
             // ACTION_STATE_CHANGED(STATE_ON) rebuilds the GATT server and restarts advertising.
             Log.d(TAG, "startAdvertising(): Bluetooth off; waiting for adapter")
@@ -1620,21 +1662,20 @@ class CompanionAppService : Service() {
     private val gattServerCallback = object : BluetoothGattServerCallback() {
         @SuppressLint("MissingPermission")
         override fun onServiceAdded(status: Int, service: BluetoothGattService?) {
-            if (service?.uuid != capRepo.COMPANION_SERVICE_UUID) return
-            if (status == android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
-                gattServiceAddFailures = 0
-                Log.i(TAG, "Companion GATT service registered")
-                return
+            synchronized(advertisingLock) {
+                if (!serviceJob.isActive || service == null || service !== pendingGattService) return
+                pendingGattService = null
+                clearGattServiceAddTimeout()
+                if (status == android.bluetooth.BluetoothGatt.GATT_SUCCESS) {
+                    gattServiceAdded = true
+                    gattServiceAddFailures = 0
+                    Log.i(TAG, "Companion GATT service registered")
+                    startAdvertising()
+                } else {
+                    Log.w(TAG, "Companion GATT service registration failed status=$status")
+                    scheduleGattServiceRetry()
+                }
             }
-            gattServiceAdded = false
-            gattServiceAddFailures++
-            Log.w(TAG, "Companion GATT service registration failed status=$status attempt=$gattServiceAddFailures")
-            if (gattServiceAddFailures > MAX_GATT_SERVICE_ADD_RETRIES) {
-                capRepo.updateBleConnectionState(ERROR)
-                return
-            }
-            advertisingRefreshHandler.removeCallbacks(gattServiceRebuild)
-            advertisingRefreshHandler.postDelayed(gattServiceRebuild, GATT_SERVICE_ADD_RETRY_MS)
         }
 
         @SuppressLint("MissingPermission")
@@ -1899,7 +1940,19 @@ class CompanionAppService : Service() {
         }
     }
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
-    private fun closeGattServer() {
+    private fun closeGattServer(): Unit = synchronized(advertisingLock) {
+        try {
+            stopAdvertising()
+        } catch (error: SecurityException) {
+            advertisingFailedPermanently = true
+            Log.e(TAG, "Permission denied while stopping Companion advertising", error)
+        } catch (error: IllegalStateException) {
+            Log.w(TAG, "Advertiser unavailable while closing Companion GATT server", error)
+        }
+        pendingGattService = null
+        gattServiceAdded = false
+        clearGattServiceAddTimeout()
+        advertisingRefreshHandler.removeCallbacks(gattServiceRebuild)
         val server = gattServer
         val dev = connectedDevice
 

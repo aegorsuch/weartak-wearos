@@ -15,6 +15,10 @@ internal data class AdbTestCommand(
 internal object AdbTestCommandParser {
     private val schemas = mapOf(
         "status" to (emptySet<String>() to emptySet()),
+        "companion-status" to (emptySet<String>() to emptySet()),
+        "companion-policy-status" to (emptySet<String>() to emptySet()),
+        "companion-enable" to (emptySet<String>() to emptySet()),
+        "companion-disable" to (emptySet<String>() to emptySet()),
         "tak-endpoint-status" to (emptySet<String>() to emptySet()),
         "server-status" to (emptySet<String>() to emptySet()),
         "server-remove" to (setOf("name", "address", "port") to emptySet()),

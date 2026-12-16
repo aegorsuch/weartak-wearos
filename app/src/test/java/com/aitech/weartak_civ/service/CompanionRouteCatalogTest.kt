@@ -90,6 +90,22 @@ class CompanionRouteCatalogTest {
         assertEquals("new", repo.takRouteCopies.single().uid)
     }
 
+    @Test fun collisionWithNonPhoneRouteRejectsEntireSnapshotWithoutAdvancingSequence() {
+        val local = TakRoute("conflict", "Local", listOf(TakRoutePoint(1.0, 1.0)),
+            CompanionRouteCatalog.SOURCE_PREFIX + "phone")
+        repo.upsertTakRoute(local)
+        receive(snapshot(1, route("old")))
+
+        receive(snapshot(2, route("conflict"), route("new")))
+        assertEquals(setOf(local, repo.takRouteCopies.single { it.uid == "old" }),
+            repo.takRouteCopies.toSet())
+        assertFalse(repo.takRouteCopies.single { it.uid == "conflict" }.phoneMirror)
+
+        receive(snapshot(2, route("new")))
+        assertEquals(setOf("conflict", "new"), repo.takRouteCopies.map { it.uid }.toSet())
+        assertEquals(local, repo.takRouteCopies.single { it.uid == "conflict" })
+    }
+
     @Test fun rejectsOversizeDuplicateAndInvalidGeometryAsWholeSnapshot() {
         val invalids = listOf(
             snapshot(0, route("a"), route("a")),

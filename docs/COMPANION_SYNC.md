@@ -11,7 +11,10 @@ The phone sends `phone_routes_snapshot` with the session at the top level and
 `payload: { routeVersion: 1, sequence, routes }`. Each snapshot is complete:
 an empty `routes` array removes all phone-owned mirrors. The watch validates
 the entire snapshot before replacing its mirror catalog, ignores stale
-sequences and sessions, and never removes standalone or TAK-network routes.
+sequences and sessions, and never replaces or removes standalone or TAK-network
+routes. A source/UID collision with a non-phone route rejects the entire snapshot.
+Mirrors without a stale time are kept in memory, not restored after process restart;
+the phone must resend a snapshot after reconnection.
 
 Limits: 8 routes, 64 points per route, 128 points total, 6,000 UTF-8 bytes per
 route record, and 65,536 bytes per snapshot. Routes require at least two valid
