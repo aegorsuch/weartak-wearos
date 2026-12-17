@@ -1,6 +1,9 @@
 package com.aitech.weartak_civ.cot
 
 import org.json.JSONObject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Transient BLE route, never a DataStore/profile setting. */
 class CompanionGatewaySession {
@@ -10,12 +13,21 @@ class CompanionGatewaySession {
         private set
     @Volatile var supportsBloodhound: Boolean = false
         private set
+    @Volatile var supportsPhoneRedX: Boolean = false
+        private set
+    data class PhoneRedX(val latitude: Double, val longitude: Double)
+    private val _phoneRedX = MutableStateFlow<PhoneRedX?>(null)
+    val phoneRedX: StateFlow<PhoneRedX?> = _phoneRedX.asStateFlow()
+    private var phoneRedXSequence = -1L
     private data class Version(val time: Long, val deleted: Boolean)
     private val received = LinkedHashMap<String, Version>()
 
     @Synchronized fun reset() {
         ready = false
         supportsBloodhound = false
+        supportsPhoneRedX = false
+        phoneRedXSequence = -1L
+        _phoneRedX.value = null
         session = null
         received.clear()
     }
@@ -30,12 +42,46 @@ class CompanionGatewaySession {
         val token = message.getString("session")
         require(token.matches(Regex("[a-zA-Z0-9-]{1,64}"))) { "Invalid gateway session" }
         require(session == null || session == token) { "Gateway session already negotiated" }
+        if (session == null) {
+            phoneRedXSequence = -1L
+            _phoneRedX.value = null
+            supportsBloodhound = message.opt("gatewayBloodhoundVersion") == 1
+            supportsPhoneRedX = message.opt("phoneRedXVersion") == 1
+        }
         session = token
-        supportsBloodhound = message.opt("gatewayBloodhoundVersion") == 1
         return JSONObject().put("msgType", "gateway_ready").put("version", 1)
             .put("session", token).put("mapPosition", true)
             .put("emergency", true).put("chat", true).put("phoneRouteVersion", 1)
-            .put("gatewayBloodhoundVersion", 1)
+            .put("gatewayBloodhoundVersion", 1).apply {
+                if (supportsPhoneRedX) put("phoneRedXVersion", 1)
+            }
+    }
+
+    @Synchronized fun receivePhoneRedX(message: JSONObject, traditionalSession: String? = null): Boolean {
+        if (session == null) {
+            if (traditionalSession == null || message.opt("session") != traditionalSession) return false
+        } else if (!ready || !supportsPhoneRedX || message.opt("session") != session) return false
+        val payload = message.optJSONObject("payload") ?: return false
+        if (payload.opt("version") != 1) return false
+        val sequence = when (val value = payload.opt("sequence")) {
+            is Int -> value.toLong()
+            is Long -> value
+            else -> return false
+        }
+        if (sequence < 0 || sequence <= phoneRedXSequence) return false
+        val visible = payload.opt("visible") as? Boolean ?: return false
+        val point = if (visible) {
+            val lat = (payload.opt("lat") as? Number)?.toDouble() ?: return false
+            val lon = (payload.opt("lon") as? Number)?.toDouble() ?: return false
+            if (!lat.isFinite() || lat !in -90.0..90.0 || !lon.isFinite() || lon !in -180.0..180.0) return false
+            PhoneRedX(lat, lon)
+        } else {
+            if (payload.has("lat") || payload.has("lon")) return false
+            null
+        }
+        phoneRedXSequence = sequence
+        _phoneRedX.value = point
+        return true
     }
 
     @Synchronized fun accepts(message: JSONObject): String {

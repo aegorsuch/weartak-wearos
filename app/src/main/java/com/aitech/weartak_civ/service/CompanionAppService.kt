@@ -125,6 +125,7 @@ class CompanionAppService : Service() {
     private var phoneRouteCatalogSequence = -1L
     private var phoneRouteCatalogSession: String? = null
     @Volatile private var phoneRouteSessionId: String? = null
+    @Volatile private var phoneRedXSessionId: String? = null
     private val gatewayBloodhoundSync by lazy {
         GatewayBloodhoundSync(
             activeTarget = {
@@ -165,9 +166,11 @@ class CompanionAppService : Service() {
     }
     private fun advanceCompanionGeneration() = synchronized(companionUserLock) {
         bloodhoundConnectionGeneration.incrementAndGet()
+        capRepo.gateway.reset()
         phoneRouteCatalogSequence = -1L
         phoneRouteCatalogSession = null
         phoneRouteSessionId = java.util.UUID.randomUUID().toString()
+        phoneRedXSessionId = java.util.UUID.randomUUID().toString()
         repo.setCompanionAppDisconnected()
         selfStatus.reset()
         repo.clearCompanionUsers()
@@ -179,7 +182,6 @@ class CompanionAppService : Service() {
     private fun invalidateCompanionSubscription() {
         advanceCompanionGeneration()
         rxBuf.clear()
-        capRepo.gateway.reset()
         helloSentForConnection = false
     }
     internal fun beginCompanionSubscription() {
@@ -1895,7 +1897,7 @@ class CompanionAppService : Service() {
                     }
                     if (!subscriptionIsCurrent()) return@launch
                     val helloJson = if (!helloSentForConnection) {
-                        capRepo.envelopeToJson(capRepo.buildWatchInfoEnvelope(phoneRouteSessionId))
+                        capRepo.envelopeToJson(capRepo.buildWatchInfoEnvelope(phoneRouteSessionId, phoneRedXSessionId))
                     } else null
                     synchronized(companionUserLock) {
                         if (!subscriptionIsCurrent()) return@launch
@@ -2370,7 +2372,12 @@ class CompanionAppService : Service() {
                 }
                 receivePhase = "gateway_hello_protocol"
                 receiveReason = "protocol_validation_failed"
-                val ack = capRepo.gateway.negotiate(org.json.JSONObject(json))
+                val ack = synchronized(companionUserLock) {
+                    require(bloodhoundLinkReady()) { "Gateway requires bonded ready transport" }
+                    capRepo.gateway.negotiate(org.json.JSONObject(json)).also {
+                        phoneRedXSessionId = null
+                    }
+                }
                 serviceScope.launch {
                     bloodhoundSyncMutex.withLock { refreshBloodhoundConnection() }
                     val sys = repo.snapshotSystem()
@@ -2384,6 +2391,14 @@ class CompanionAppService : Service() {
                     } else if (!capRepo.gateway.confirm(ack.getString("session"))) {
                         Log.w(TAG, "Discarding acknowledgement for ended gateway session")
                     }
+                }
+                return
+            }
+            if (base.type == "phone_red_x_state") {
+                synchronized(companionUserLock) {
+                    if (!bloodhoundLinkReady() ||
+                        !capRepo.gateway.receivePhoneRedX(org.json.JSONObject(json), phoneRedXSessionId))
+                        Log.w(TAG, "Rejected invalid or stale phone Red X state")
                 }
                 return
             }
@@ -2599,9 +2614,13 @@ class CompanionAppService : Service() {
                 }
 
                 "request_watch_info" -> {
+                    val (address, generation, sessions) = synchronized(companionUserLock) {
+                        Triple(connectedDevice?.address ?: return, bloodhoundConnectionGeneration.get(),
+                            phoneRouteSessionId to phoneRedXSessionId)
+                    }
                     serviceScope.launch {
-                        val env = capRepo.buildWatchInfoEnvelope(phoneRouteSessionId)
-                        sendJsonToCompanion(capRepo.envelopeToJson(env))
+                        val env = capRepo.buildWatchInfoEnvelope(sessions.first, sessions.second)
+                        sendJsonForPeer(capRepo.envelopeToJson(env), address, generation)
                     }
                 }
 

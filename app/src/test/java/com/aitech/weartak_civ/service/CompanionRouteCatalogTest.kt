@@ -106,6 +106,44 @@ class CompanionRouteCatalogTest {
         assertEquals(local, repo.takRouteCopies.single { it.uid == "conflict" })
     }
 
+    @Test fun redXRequiresBondedReadyTransportAndCurrentSessionInBothModes() {
+        val token = "12345678-1234-1234-1234-123456789abc"
+        inject("phoneRedXSessionId", token)
+        fun redX(session: String, sequence: Int, visible: Boolean) = JSONObject()
+            .put("msg_type", "phone_red_x_state").put("session", session)
+            .put("payload", JSONObject().put("version", 1).put("sequence", sequence)
+                .put("visible", visible).apply {
+                    if (visible) put("lat", 38.5).put("lon", -77.2)
+                })
+        bonded = false
+        receive(redX(token, 0, true))
+        assertNull(gateway.phoneRedX.value)
+        bonded = true
+        ready = false
+        receive(redX(token, 0, true))
+        assertNull(gateway.phoneRedX.value)
+        ready = true
+        receive(redX(token, 0, true))
+        assertEquals(CompanionGatewaySession.PhoneRedX(38.5, -77.2), gateway.phoneRedX.value)
+        receive(redX(token, 1, false))
+        assertNull(gateway.phoneRedX.value)
+        receive(redX(token, 0, true))
+        assertNull(gateway.phoneRedX.value)
+
+        service.beginCompanionSubscription()
+        receive(redX(token, 2, true))
+        assertNull(gateway.phoneRedX.value)
+        gateway.negotiate(JSONObject().put("version", 1).put("session", "gateway")
+            .put("phoneRedXVersion", 1))
+        receive(redX("gateway", 0, true))
+        assertNull(gateway.phoneRedX.value)
+        gateway.confirm("gateway")
+        receive(redX("gateway", 0, true))
+        assertEquals(CompanionGatewaySession.PhoneRedX(38.5, -77.2), gateway.phoneRedX.value)
+        receive(redX("gateway", 1, false))
+        assertNull(gateway.phoneRedX.value)
+    }
+
     @Test fun rejectsOversizeDuplicateAndInvalidGeometryAsWholeSnapshot() {
         val invalids = listOf(
             snapshot(0, route("a"), route("a")),

@@ -24,6 +24,21 @@ records reject the whole snapshot; the previous catalog remains intact.
 Route display is separate from route-follow navigation. Catalog sync does not
 start, stop, or alter navigation.
 
+## Phone Red X
+
+For single-bond connections, the watch advertises `phoneRedXVersion: 1` and a
+fresh `phoneRedXSession` in `watch_info.payload`. Gateway peers negotiate
+`phoneRedXVersion: 1` in `gateway_hello` and `gateway_ready` and use the Gateway
+session token. Older peers continue without this feature.
+
+The phone sends `phone_red_x_state` with the session at the top level and
+`payload: { version: 1, sequence, visible, lat, lon }`. Coordinates are
+required and must be valid when visible; both must be omitted when hidden.
+Each snapshot replaces the prior state. The watch rejects stale sequences and
+sessions, clears the display on disconnect, and keeps no persistent copy.
+Periodic full snapshots with increasing sequence numbers can recover a dropped
+message; enqueueing a BLE message is not a delivery acknowledgment.
+
 ## Gateway Bloodhound
 
 Gateway Bloodhound is enabled only when the phone advertises
