@@ -66,19 +66,23 @@ class CompanionGatewaySessionTest {
 
     @Test fun repeatedHealthHelloPreservesNegotiatedCapabilitiesAndPhoneSnapshots() {
         val gateway = CompanionGatewaySession()
-        gateway.negotiate(hello("session-a").put("phoneRedXVersion", 1).put("gatewayBloodhoundVersion", 1))
+        gateway.negotiate(hello("session-a").put("phoneRedXVersion", 1).put("gatewayBloodhoundVersion", 1)
+            .put("phoneRoutePartialVersion", 1))
         gateway.confirm("session-a")
         val initial = JSONObject("""{"msg_type":"phone_red_x_state","session":"session-a","payload":{"version":1,"sequence":0,"visible":false}}""")
         val moved = JSONObject("""{"msg_type":"phone_red_x_state","session":"session-a","payload":{"version":1,"sequence":1,"visible":true,"lat":38.5,"lon":-77.2}}""")
         assertTrue(gateway.receivePhoneRedX(initial))
         val probeAck = gateway.negotiate(hello("session-a"))
         assertEquals(1, probeAck.getInt("phoneRedXVersion"))
+        assertEquals(1, probeAck.getInt("phoneRoutePartialVersion"))
         assertTrue(gateway.supportsBloodhound)
         assertTrue(gateway.receivePhoneRedX(moved))
         assertEquals(CompanionGatewaySession.PhoneRedX(38.5, -77.2), gateway.phoneRedX.value)
         gateway.reset()
         val legacyAck = gateway.negotiate(hello("new-session"))
         assertFalse(legacyAck.has("phoneRedXVersion"))
+        assertFalse(legacyAck.has("phoneRoutePartialVersion"))
+        assertFalse(gateway.supportsPhoneRoutePartial)
         assertFalse(gateway.supportsBloodhound)
     }
 

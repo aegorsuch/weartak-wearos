@@ -106,6 +106,69 @@ class CompanionRouteCatalogTest {
         assertEquals(local, repo.takRouteCopies.single { it.uid == "conflict" })
     }
 
+    @Test fun partialUpdatesRetainOmittedRoutesAndShareSnapshotSequence() {
+        val local = TakRoute("local", "Local", listOf(TakRoutePoint(1.0, 1.0)), "server")
+        repo.upsertTakRoute(local)
+        receive(snapshot(1, route("a"), route("b")))
+        receive(partial(2, route("a").put("name", "Edited"), route("c")))
+        assertEquals(setOf("a", "b", "c", "local"), repo.takRouteCopies.map { it.uid }.toSet())
+        assertEquals("Edited", repo.takRouteCopies.single { it.uid == "a" }.name)
+        receive(partial(3))
+        receive(snapshot(2, route("stale")))
+        assertEquals(setOf("a", "b", "c", "local"), repo.takRouteCopies.map { it.uid }.toSet())
+        receive(snapshot(4, route("a")))
+        assertEquals(setOf("a", "local"), repo.takRouteCopies.map { it.uid }.toSet())
+    }
+
+    @Test fun partialRejectionIsAtomicAndDoesNotAdvanceSequence() {
+        val local = TakRoute("conflict", "Local", listOf(TakRoutePoint(1.0, 1.0)),
+            CompanionRouteCatalog.SOURCE_PREFIX + "phone")
+        repo.upsertTakRoute(local)
+        receive(snapshot(0, route("a")))
+        receive(partial(1, route("b"), route("conflict")))
+        receive(partial(1, route("b").put("points", JSONArray().put(point(91.0)))))
+        assertEquals(setOf("a", "conflict"), repo.takRouteCopies.map { it.uid }.toSet())
+        receive(partial(1, route("b")))
+        assertEquals(setOf("a", "b", "conflict"), repo.takRouteCopies.map { it.uid }.toSet())
+        assertEquals(local, repo.takRouteCopies.single { it.uid == "conflict" })
+
+        receive(partial(2, *Array(6) { route("r$it") }))
+        receive(partial(3, route("overflow")))
+        assertEquals(9, repo.takRouteCopies.size)
+        assertFalse(repo.takRouteCopies.any { it.uid == "overflow" })
+        receive(snapshot(3, route("after")))
+        assertEquals(setOf("after", "conflict"), repo.takRouteCopies.map { it.uid }.toSet())
+    }
+
+    @Test fun partialGatewayRequiresNegotiationAndCurrentSession() {
+        receive(snapshot(0, route("old")))
+        gateway.negotiate(JSONObject().put("version", 1).put("session", "legacy"))
+        gateway.confirm("legacy")
+        receive(partial(1, route("blocked")))
+        assertEquals("old", repo.takRouteCopies.single().uid)
+        gateway.reset()
+        val ack = gateway.negotiate(JSONObject().put("version", 1).put("session", "capable")
+            .put("phoneRoutePartialVersion", 1))
+        assertEquals(1, ack.getInt("phoneRoutePartialVersion"))
+        receive(partial(1, route("not-ready")))
+        gateway.confirm("capable")
+        receive(partial(1, route("wrong-session")).put("session", "legacy"))
+        assertEquals("old", repo.takRouteCopies.single().uid)
+        receive(partial(1, route("new")))
+        assertEquals(setOf("old", "new"), repo.takRouteCopies.map { it.uid }.toSet())
+        receive(partial(0, route("stale")))
+        assertEquals(setOf("old", "new"), repo.takRouteCopies.map { it.uid }.toSet())
+    }
+
+    @Test fun partialMergedPointLimitRejectsEntireUpdate() {
+        val points = JSONArray().apply { repeat(64) { put(point(it.toDouble())) } }
+        receive(snapshot(0, route("a").put("points", points), route("b").put("points", points)))
+        receive(partial(1, route("c")))
+        assertEquals(setOf("a", "b"), repo.takRouteCopies.map { it.uid }.toSet())
+        receive(partial(1, route("a")))
+        assertEquals(2, repo.takRouteCopies.single { it.uid == "a" }.points.size)
+    }
+
     @Test fun redXRequiresBondedReadyTransportAndCurrentSessionInBothModes() {
         val token = "12345678-1234-1234-1234-123456789abc"
         inject("phoneRedXSessionId", token)
@@ -218,6 +281,9 @@ class CompanionRouteCatalogTest {
         .put("session", gateway.session ?: CompanionAppService::class.java.getDeclaredField("phoneRouteSessionId")
             .apply { isAccessible = true }.get(service))
         .put("payload", JSONObject().put("routeVersion", 1).put("sequence", sequence).put("routes", JSONArray(routes.toList())))
+
+    private fun partial(sequence: Long, vararg routes: JSONObject) =
+        snapshot(sequence, *routes).put("msg_type", "phone_routes_partial")
 
     private fun receive(json: JSONObject) {
         CompanionAppService::class.java.getDeclaredMethod("handleCompanionLine", String::class.java)

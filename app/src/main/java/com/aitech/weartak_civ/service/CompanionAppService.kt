@@ -2437,7 +2437,7 @@ class CompanionAppService : Service() {
                 }
                 return
             }
-            if (base.type == "phone_routes_snapshot") {
+            if (base.type == "phone_routes_snapshot" || base.type == "phone_routes_partial") {
                 val address = connectedDevice?.address ?: return
                 val generation = bloodhoundConnectionGeneration.get()
                 require(json.toByteArray(Charsets.UTF_8).size <=
@@ -2451,6 +2451,7 @@ class CompanionAppService : Service() {
                     val gatewaySession = capRepo.gateway.session
                     if (gatewaySession != null) {
                         if (!capRepo.gateway.ready || message.optString("session") != gatewaySession) return
+                        if (base.type == "phone_routes_partial" && !capRepo.gateway.supportsPhoneRoutePartial) return
                     } else {
                         val singleSession = phoneRouteSessionId ?: return
                         if (message.optString("session") != singleSession ||
@@ -2463,7 +2464,8 @@ class CompanionAppService : Service() {
                         phoneRouteCatalogSequence = -1L
                     }
                     if (snapshot.sequence <= phoneRouteCatalogSequence) return
-                    repo.replaceCompanionRouteCatalog(snapshot.routes)
+                    if (base.type == "phone_routes_partial") repo.upsertCompanionRouteCatalog(snapshot.routes)
+                    else repo.replaceCompanionRouteCatalog(snapshot.routes)
                     phoneRouteCatalogSequence = snapshot.sequence
                 }
                 return

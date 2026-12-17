@@ -420,6 +420,7 @@ class CompanionAppRepository(private val context: Context) {
         val int: Int,       // reporting interval
         val standaloneCallsign: String,
         val phoneRouteVersion: Int = 1,
+        val phoneRoutePartialVersion: Int = 1,
         val phoneRouteSession: String? = null,
         val phoneRedXVersion: Int? = null,
         val phoneRedXSession: String? = null
