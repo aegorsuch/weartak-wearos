@@ -39,6 +39,7 @@ class PassivityMonitorTest {
         val enabled = MutableStateFlow(false)
         val physio = MutableStateFlow(true)
         val alerts = MutableStateFlow(true)
+        val timeouts = MutableStateFlow(DataRepository.PassivityTimeouts())
         val worn = MutableStateFlow<Boolean?>(null)
         val manager = mockk<SensorManager>(relaxed = true)
         val sensor = mockk<Sensor>()
@@ -59,6 +60,7 @@ class PassivityMonitorTest {
             every { repo.getEnablePassivityAlert } returns enabled
             every { repo.getEnablePhysiologicalServices } returns physio
             every { repo.getEnablePhysiologicalAlerts } returns alerts
+            every { repo.getPassivityTimeouts } returns timeouts
             every { repo.latestDeviceWornObservation } returns worn
             every { repo.setPassivityStatus(any()) } answers { status = firstArg() }
             every { repo.isPhysioAlertDispatchReady } answers { dispatcherReady }
@@ -77,6 +79,26 @@ class PassivityMonitorTest {
                 now = { test.testScheduler.currentTime }, vibrate = { vibrations++ }
             )
             monitor.start()
+        }
+
+        @Test fun timeoutUpdatesAffectActiveMonitoringWithoutClearingAnEmergency() = runTest {
+            val f = Fixture(this)
+            try {
+                f.timeouts.value = DataRepository.PassivityTimeouts(2, 4)
+                f.arm()
+                f.stillFor(60_000)
+                assertEquals(PassivityStatus.MONITORING, f.status)
+                f.stillFor(60_000)
+                assertEquals(PassivityStatus.WARNING, f.status)
+                f.stillFor(59_900)
+                assertEquals(PassivityStatus.WARNING, f.status)
+                f.timeouts.value = DataRepository.PassivityTimeouts(1, 3)
+                f.stillFor(100)
+                assertEquals(PassivityStatus.ALERT, f.status)
+                f.timeouts.value = DataRepository.PassivityTimeouts(2, 4)
+                f.stillFor(100)
+                assertEquals(PassivityStatus.ALERT, f.status)
+            } finally { f.close() }
         }
 
         fun arm() {

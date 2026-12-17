@@ -665,4 +665,21 @@
     <string name="market_install_error">تعذّر تجهيز الحزمة للتثبيت.</string>
     <string name="crm_settings_change_failed">تعذر تغيير CRM. تحقق من اتصال المكون الإضافي وحاول مرة أخرى.</string>
     <string name="crm_settings_open_failed">تعذر فتح إعدادات CRM. تحقق من اتصال المكون الإضافي وحاول مرة أخرى.</string>
+    <string name="battery_warning_threshold">حد تحذير البطارية</string>
+    <string name="battery_alert_threshold">حد إنذار البطارية</string>
+    <string name="battery_threshold_invalid">أدخل قيمة من 0 إلى 100٪. يجب أن يكون حد التحذير أعلى من حد الإنذار.</string>
+    <string name="battery_threshold_managed">يدير المسؤول هذا الحد.</string>
+    <string name="invalid_number">أدخل رقماً صالحاً.</string>
+    <string name="value_below_minimum">القيمة أقل من الحد الأدنى.</string>
+    <string name="passivity_warning_time">وقت التحذير</string>
+    <string name="passivity_alert_time">وقت الإنذار</string>
+    <string name="passivity_warning_minutes">وقت التحذير (بالدقائق)</string>
+    <string name="passivity_alert_minutes">وقت الإنذار (بالدقائق)</string>
+    <string name="passivity_time_invalid">يجب ألا يقل وقت التحذير عن دقيقة واحدة وأن يسبق وقت الإنذار. الحد الأقصى لوقت الإنذار 1440 دقيقة.</string>
+    <string name="high_hr_warning_length">وقت تحذير ارتفاع النبض</string>
+    <string name="high_hr_alert_length">وقت إنذار ارتفاع النبض</string>
+    <string name="low_hr_warning_length">وقت تحذير انخفاض النبض</string>
+    <string name="low_hr_alert_length">وقت إنذار انخفاض النبض</string>
+    <string name="exertion_warning_length">وقت تحذير الإجهاد</string>
+    <string name="exertion_alert_length">وقت إنذار الإجهاد</string>
 </resources>

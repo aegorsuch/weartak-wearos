@@ -645,4 +645,21 @@
     <string name="market_install_error">Không thể chuẩn bị gói để cài đặt.</string>
     <string name="crm_settings_change_failed">Không thể thay đổi CRM. Kiểm tra kết nối tiện ích và thử lại.</string>
     <string name="crm_settings_open_failed">Không thể mở cài đặt CRM. Kiểm tra kết nối tiện ích và thử lại.</string>
+    <string name="battery_warning_threshold">Ngưỡng cảnh báo pin</string>
+    <string name="battery_alert_threshold">Ngưỡng báo động pin</string>
+    <string name="battery_threshold_invalid">Nhập 0–100%. Ngưỡng cảnh báo phải cao hơn ngưỡng báo động.</string>
+    <string name="battery_threshold_managed">Ngưỡng này do quản trị viên quản lý.</string>
+    <string name="invalid_number">Nhập một số hợp lệ.</string>
+    <string name="value_below_minimum">Giá trị thấp hơn mức tối thiểu.</string>
+    <string name="passivity_warning_time">Thời gian cảnh báo</string>
+    <string name="passivity_alert_time">Thời gian báo động</string>
+    <string name="passivity_warning_minutes">Thời gian cảnh báo (phút)</string>
+    <string name="passivity_alert_minutes">Thời gian báo động (phút)</string>
+    <string name="passivity_time_invalid">Thời gian cảnh báo phải ít nhất 1 phút và trước thời gian báo động. Thời gian báo động tối đa là 1440 phút.</string>
+    <string name="high_hr_warning_length">Thời gian cảnh báo nhịp tim cao</string>
+    <string name="high_hr_alert_length">Thời gian báo động nhịp tim cao</string>
+    <string name="low_hr_warning_length">Thời gian cảnh báo nhịp tim thấp</string>
+    <string name="low_hr_alert_length">Thời gian báo động nhịp tim thấp</string>
+    <string name="exertion_warning_length">Thời gian cảnh báo gắng sức</string>
+    <string name="exertion_alert_length">Thời gian báo động gắng sức</string>
 </resources>

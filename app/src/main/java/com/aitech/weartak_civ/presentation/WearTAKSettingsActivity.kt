@@ -419,8 +419,11 @@ fun WearTAKSettingsNav(
     val smsNumberList by settingsVm.savedSmsNumbersList.collectAsState()
 
     val enableBatteryAlerts by settingsVm.savedEnableBatteryAlerts.collectAsState()
+    val batteryWarning by settingsVm.savedBatteryWarning.collectAsState()
+    val batteryAlert by settingsVm.savedBatteryAlert.collectAsState()
     val enablePhysioAlerts by settingsVm.savedEnablePhysiologicalAlerts.collectAsState()
     val enablePassivityAlert by settingsVm.savedEnablePassivityAlert.collectAsState()
+    val passivityTimeouts by settingsVm.savedPassivityTimeouts.collectAsState()
     val enableEnvironmentalAlerts by settingsVm.savedEnableEnvironmentalAlerts.collectAsState()
     val highHrThreshold by settingsVm.savedRestingHrHighAlertBpmThreshold.collectAsState()
     val highHrWarningLength by settingsVm.savedHighRestingHrWarningThresholdLength.collectAsState()
@@ -2381,12 +2384,12 @@ fun WearTAKSettingsNav(
                                 onClick = { navController.navigate("sms_number_list") }
                             )
                         } else if (route == "battery_alerts") {
-                            WearTAKToggleChip(
-                                testTag = "settings_battery_alerts",
-                                checkedLive = enableBatteryAlerts,
-                                onCheckedChange = { settingsVm.storeEnableBatteryAlerts(it) },
-                                title = label,
-                                singleLineTitle = true,
+                            BatteryAlertControl(
+                                enabled = enableBatteryAlerts,
+                                warning = batteryWarning,
+                                alert = batteryAlert,
+                                onToggle = { settingsVm.storeEnableBatteryAlerts(it) },
+                                onClick = { navController.navigate("battery_alerts") },
                             )
                         } else if (route == "incoming_alert_vibration") {
                             WearTAKToggleChip(
@@ -2418,6 +2421,54 @@ fun WearTAKSettingsNav(
                     }
                 },
                 navController,
+            )
+        }
+        composable("battery_alerts") {
+            WearTAKPageWithBackArrow(
+                stringResource(R.string.battery_alerts),
+                columnContent = {
+                    item {
+                        WearTAKTitleChipWithState(
+                            route = "battery_warning_threshold",
+                            title = stringResource(R.string.battery_warning_threshold),
+                            state = batteryWarning,
+                            navController = navController,
+                            formatState = { value -> "$value%" }
+                        )
+                    }
+                    item {
+                        WearTAKTitleChipWithState(
+                            route = "battery_alert_threshold",
+                            title = stringResource(R.string.battery_alert_threshold),
+                            state = batteryAlert,
+                            navController = navController,
+                            formatState = { value -> "$value%" }
+                        )
+                    }
+                },
+                navController = navController,
+            )
+        }
+        composable("battery_warning_threshold") {
+            WearTAKIntEntryPage(
+                navController = navController,
+                item = batteryWarning,
+                label = stringResource(R.string.battery_warning_threshold),
+                maximum = 100,
+                minimum = 0,
+                context = context,
+                confirmFunction = { settingsVm.storeBatteryThreshold(warning = true, percent = it) }
+            )
+        }
+        composable("battery_alert_threshold") {
+            WearTAKIntEntryPage(
+                navController = navController,
+                item = batteryAlert,
+                label = stringResource(R.string.battery_alert_threshold),
+                maximum = 100,
+                minimum = 0,
+                context = context,
+                confirmFunction = { settingsVm.storeBatteryThreshold(warning = false, percent = it) }
             )
         }
         composable("manual_alert_profiles") {
@@ -2464,6 +2515,56 @@ fun WearTAKSettingsNav(
             )
         }
 
+        composable("passivity_alert") {
+            val durationLocale = LocalConfiguration.current.locales[0]
+            WearTAKPageWithBackArrow(
+                title = stringResource(R.string.passivity_alert),
+                columnContent = {
+                    item {
+                        WearTAKTitleChipWithState(
+                            route = "passivity_warning_time",
+                            title = stringResource(R.string.passivity_warning_time),
+                            state = passivityTimeouts.warningMinutes,
+                            navController = navController,
+                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
+                        )
+                    }
+                    item {
+                        WearTAKTitleChipWithState(
+                            route = "passivity_alert_time",
+                            title = stringResource(R.string.passivity_alert_time),
+                            state = passivityTimeouts.alertMinutes,
+                            navController = navController,
+                            formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
+                        )
+                    }
+                },
+                navController = navController,
+            )
+        }
+        composable("passivity_warning_time") {
+            WearTAKIntEntryPage(
+                navController = navController,
+                item = passivityTimeouts.warningMinutes,
+                label = stringResource(R.string.passivity_warning_minutes),
+                minimum = 1,
+                maximum = 1439,
+                context = context,
+                confirmFunction = { settingsVm.storePassivityTimeout(warning = true, minutes = it) }
+            )
+        }
+        composable("passivity_alert_time") {
+            WearTAKIntEntryPage(
+                navController = navController,
+                item = passivityTimeouts.alertMinutes,
+                label = stringResource(R.string.passivity_alert_minutes),
+                minimum = 2,
+                maximum = 1440,
+                context = context,
+                confirmFunction = { settingsVm.storePassivityTimeout(warning = false, minutes = it) }
+            )
+        }
+
         composable("heart_rate_alerts") {
             val durationLocale = LocalConfiguration.current.locales[0]
             WearTAKPageWithBackArrow(
@@ -2488,7 +2589,7 @@ fun WearTAKSettingsNav(
                     item {
                         WearTAKTitleChipWithState(
                             route = "high_resting_hr_warning_length",
-                            title = stringResource(R.string.warning_length),
+                            title = stringResource(R.string.high_hr_warning_length),
                             state = highHrWarningLength,
                             navController = navController,
                             formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
@@ -2497,7 +2598,7 @@ fun WearTAKSettingsNav(
                     item {
                         WearTAKTitleChipWithState(
                             route = "high_resting_hr_alert_length",
-                            title = stringResource(R.string.alert_length),
+                            title = stringResource(R.string.high_hr_alert_length),
                             state = highHrAlertLength,
                             navController = navController,
                             formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
@@ -2518,7 +2619,7 @@ fun WearTAKSettingsNav(
                     item {
                     WearTAKTitleChipWithState(
                         route = "low_resting_hr_warning_length",
-                        title = stringResource(R.string.warning_length),
+                        title = stringResource(R.string.low_hr_warning_length),
                         state = lowHrWarningLength,
                             navController = navController,
                         formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
@@ -2526,7 +2627,7 @@ fun WearTAKSettingsNav(
                     item {
                         WearTAKTitleChipWithState(
                             route = "low_resting_hr_alert_length",
-                            title = stringResource(R.string.alert_length),
+                            title = stringResource(R.string.low_hr_alert_length),
                             state = lowHrAlertLength,
                             navController = navController,
                             formatState = { value -> formatReportingInterval((value ?: 0) * 60, durationLocale) }
@@ -2551,7 +2652,7 @@ fun WearTAKSettingsNav(
             ReportingIntervalEntryPage(
                 navController = navController,
                 item = highHrWarningLength,
-                label = stringResource(R.string.warning_length),
+                label = stringResource(R.string.high_hr_warning_length),
                 maximumSeconds = 18000,
                 minimumSeconds = 0,
                 stepSeconds = 60,
@@ -2563,7 +2664,7 @@ fun WearTAKSettingsNav(
             ReportingIntervalEntryPage(
                 navController = navController,
                 item = highHrAlertLength,
-                label = stringResource(R.string.alert_length),
+                label = stringResource(R.string.high_hr_alert_length),
                 maximumSeconds = 18000,
                 minimumSeconds = 0,
                 stepSeconds = 60,
@@ -2586,7 +2687,7 @@ fun WearTAKSettingsNav(
             ReportingIntervalEntryPage(
                 navController = navController,
                 item = lowHrWarningLength,
-                label = stringResource(R.string.warning_length),
+                label = stringResource(R.string.low_hr_warning_length),
                 maximumSeconds = 18000,
                 minimumSeconds = 0,
                 stepSeconds = 60,
@@ -2598,7 +2699,7 @@ fun WearTAKSettingsNav(
             ReportingIntervalEntryPage(
                 navController = navController,
                 item = lowHrAlertLength,
-                label = stringResource(R.string.alert_length),
+                label = stringResource(R.string.low_hr_alert_length),
                 maximumSeconds = 18000,
                 minimumSeconds = 0,
                 stepSeconds = 60,
@@ -2623,7 +2724,7 @@ fun WearTAKSettingsNav(
                     item {
                         WearTAKTitleChipWithState(
                             route = "exertion_warning_length",
-                            title = stringResource(R.string.warning_length),
+                            title = stringResource(R.string.exertion_warning_length),
                             state = exertionWarningLength,
                             navController = navController,
                             formatState = { value -> formatReportingInterval(value ?: 0, durationLocale) }
@@ -2643,7 +2744,7 @@ fun WearTAKSettingsNav(
                     item {
                         WearTAKTitleChipWithState(
                             route = "exertion_alert_length",
-                            title = stringResource(R.string.alert_length),
+                            title = stringResource(R.string.exertion_alert_length),
                             state = exertionAlertLength,
                             navController = navController,
                             formatState = { value -> formatReportingInterval(value ?: 0, durationLocale) }
@@ -2668,7 +2769,7 @@ fun WearTAKSettingsNav(
             ReportingIntervalEntryPage(
                 navController = navController,
                 item = exertionWarningLength,
-                label = stringResource(R.string.warning_length),
+                label = stringResource(R.string.exertion_warning_length),
                 maximumSeconds = 1201,
                 minimumSeconds = 0,
                 confirmFunction = {settingsVm.storeExertionWarningThresholdLength(it)}
@@ -2689,7 +2790,7 @@ fun WearTAKSettingsNav(
             ReportingIntervalEntryPage(
                 navController = navController,
                 item = exertionAlertLength,
-                label = stringResource(R.string.alert_length),
+                label = stringResource(R.string.exertion_alert_length),
                 maximumSeconds = 1201,
                 minimumSeconds = 0,
                 confirmFunction = {settingsVm.storeExertionAlertThresholdLength(it)}
@@ -3716,13 +3817,17 @@ fun WearTAKLoadingDialog(
 internal fun PassivityAlertToggle(
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
+    onClick: () -> Unit,
 ) {
-    WearTAKToggleChip(
-        checkedLive = enabled,
+    WearTAKSplitToggleChip(
+        checked = enabled,
         onCheckedChange = onEnabledChange,
         title = stringResource(R.string.passivity_alert),
-        testTag = "settings_passivity_toggle",
-        singleLineTitle = true
+        label = null,
+        onClick = onClick,
+        modifier = Modifier.testTag("settings_passivity_toggle"),
+        singleLineTitle = true,
+        fitSingleLineTitle = true,
     )
 }
 
@@ -4320,27 +4425,21 @@ fun WearTAKIntEntryPage(
         var textField = TextFieldValue()
         val focusManager = LocalFocusManager.current
 
-        fun key() = run {
-            if (textField.text.isEmpty()) {
-                Toast.makeText(
-                    mainActivity,
-                    context.getString(R.string.please_enter_a_value),
-                    Toast.LENGTH_LONG
-                ).show()
-            } else if (textField.text.toInt() > maximum) {
-                Toast.makeText(
-                    mainActivity,
-                    context.getString(R.string.value_exceeds_maximum_please_re_enter),
-                    Toast.LENGTH_LONG
-                ).show()
-            } else if (textField.text.toInt() < minimum) {
-                Toast.makeText(
-                    mainActivity,
-                    " Value is less than minimum, please re-enter", Toast.LENGTH_LONG
-                ).show()
-            } else {
-                focusManager.clearFocus()
+        fun validValue(): Int? {
+            val text = textField.text
+            val value = text.toIntOrNull()
+            val error = when {
+                text.isEmpty() -> context.getString(R.string.please_enter_a_value)
+                value == null || !text.isDigitsOnly() -> context.getString(R.string.invalid_number)
+                value > maximum -> context.getString(R.string.value_exceeds_maximum_please_re_enter)
+                value < minimum -> context.getString(R.string.value_below_minimum)
+                else -> null
             }
+            if (error != null) {
+                Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                return null
+            }
+            return value
         }
         textField = WearTAKOutlinedTextField(
             item.toString(),
@@ -4348,7 +4447,7 @@ fun WearTAKIntEntryPage(
                 KeyboardType.Number ,
                 KeyboardActions(
                     onDone = {
-                        key()
+                        if (validValue() != null) focusManager.clearFocus()
                     }
                 )
         )
@@ -4359,33 +4458,9 @@ fun WearTAKIntEntryPage(
                     navController.popBackStack()
                 },
                 onClickConfirm = {
-                    if (textField.text.isEmpty()) {
-                        Toast.makeText(
-                            mainActivity,
-                            context.getString(R.string.please_enter_a_value),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else if (textField.text.isDigitsOnly() ){
-                        if (textField.text.toInt() > maximum) {
-                            Toast.makeText(
-                                mainActivity,
-                                context.getString(R.string.value_exceeds_maximum_please_re_enter),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else if (textField.text.toInt() < minimum) {
-                            Toast.makeText(
-                                mainActivity,
-                                " Value is less than minimum, please re-enter", Toast.LENGTH_LONG
-                            ).show()
-                        } else {
-                            confirmFunction(textField.text.toInt())
-                            navController.popBackStack()
-                        }
-                    } else {
-                        Toast.makeText(
-                            mainActivity,
-                            " Value is not a number", Toast.LENGTH_LONG
-                        ).show()
+                    validValue()?.let { value ->
+                        confirmFunction(value)
+                        navController.popBackStack()
                     }
                 })
         }

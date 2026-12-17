@@ -136,4 +136,31 @@ class EnvironmentalAlertsViewModelTest {
         assertEquals("low", opened)
         assertTrue(low)
     }
+
+    @Test fun batteryThresholdEditsUpdatePersistedAndLiveAlertValues() {
+        val previousWarning = MainActivity.battWarnPercent
+        val previousAlert = MainActivity.battAlertPercent
+        runBlocking {
+            repo.storeBatteryWarnPercentage(50)
+            repo.storeBatteryAlertPercentage(25)
+        }
+        MainActivity.battWarnPercent = 50
+        MainActivity.battAlertPercent = 25
+        try {
+            val settings = WearTAKSettingsViewModel()
+            settings.storeBatteryThreshold(warning = true, percent = 60)
+            compose.waitUntil(5000) { MainActivity.battWarnPercent == 60 }
+            settings.storeBatteryThreshold(warning = false, percent = 20)
+            compose.waitUntil(5000) { MainActivity.battAlertPercent == 20 }
+            assertEquals(60, runBlocking { DataRepository(RuntimeEnvironment.getApplication()).getBatteryWarnPercentage.first() })
+            assertEquals(20, runBlocking { DataRepository(RuntimeEnvironment.getApplication()).getBatteryAlertPercentage.first() })
+        } finally {
+            runBlocking {
+                repo.storeBatteryWarnPercentage(previousWarning)
+                repo.storeBatteryAlertPercentage(previousAlert)
+            }
+            MainActivity.battWarnPercent = previousWarning
+            MainActivity.battAlertPercent = previousAlert
+        }
+    }
 }
