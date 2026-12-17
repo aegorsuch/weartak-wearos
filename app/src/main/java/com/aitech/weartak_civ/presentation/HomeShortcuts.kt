@@ -474,6 +474,10 @@ internal suspend fun openInstalledHomeShortcut(
     pluginViewModel: PluginViewModel,
 ) {
     when {
+        pluginViewModel.supportsNativeMapOverlay(plugin.pluginId) ->
+            context.startActivity(Intent(context, MapActivity::class.java).apply {
+                putExtra(MapActivity.EXTRA_PLUGIN_MAP_PREVIEW, plugin.pluginId)
+            })
         pluginViewModel.supportsHostedMainUi(plugin.pluginId) ->
             context.startActivity(settingsShortcutIntent(context, hostedPluginMainUiRoute(plugin.pluginId)))
         !PluginActivityLauncher.launch(context, plugin.packageName) ->
