@@ -21,6 +21,18 @@ route record, and 65,536 bytes per snapshot. Routes require at least two valid
 latitude/longitude points. Oversized, malformed, duplicate, or out-of-range
 records reject the whole snapshot; the previous catalog remains intact.
 
+Watches also advertise `phoneRoutePartialVersion: 1` in `watch_info.payload`.
+Gateway mode enables it only when the phone offers that version in
+`gateway_hello` and the watch echoes it in `gateway_ready`. A capable phone may
+send `phone_routes_partial` with the same session and payload format as a
+snapshot. It atomically adds or updates the listed mirrors without removing
+omitted routes. Partial messages and full snapshots share a session sequence.
+The retained mirror catalog remains limited to eight routes and 128 points;
+an update exceeding either limit is rejected without advancing the sequence.
+The phone must prove its catalog is complete and restored before sending an
+authoritative snapshot that removes absent mirrors; its restore-finished flag
+alone does not establish that proof.
+
 Route display is separate from route-follow navigation. Catalog sync does not
 start, stop, or alter navigation.
 

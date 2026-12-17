@@ -479,6 +479,21 @@ class DataRepository(
         publishRoutes(retained + incoming)
     }
 
+    internal fun upsertCompanionRouteCatalog(routes: List<TakRoute>) = synchronized(routeRemovals) {
+        require(routes.all { it.phoneMirror && it.serverId.startsWith(CompanionRouteCatalog.SOURCE_PREFIX) })
+        val incoming = routes.associateBy { it.serverId to it.uid }
+        val current = _takRoutes.value
+        require(incoming.size == routes.size && incoming.keys.none { current[it]?.phoneMirror == false }) {
+            "Phone route catalog conflicts with an existing route"
+        }
+        val merged = current + incoming
+        val mirrors = merged.values.filter { it.phoneMirror }
+        require(mirrors.size <= 8 && mirrors.sumOf { it.points.size } <= 128) {
+            "Phone route catalog exceeds retained limits"
+        }
+        publishRoutes(merged)
+    }
+
     fun removeRouteFromWatch(route: TakRoute, bloodhoundRepository: BloodhoundRepository) {
         if (bloodhoundRepository.routeFollow.value?.matches(route) == true) bloodhoundRepository.stopRoute()
         synchronized(routeRemovals) {

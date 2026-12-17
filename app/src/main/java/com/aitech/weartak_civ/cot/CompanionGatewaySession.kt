@@ -15,6 +15,8 @@ class CompanionGatewaySession {
         private set
     @Volatile var supportsPhoneRedX: Boolean = false
         private set
+    @Volatile var supportsPhoneRoutePartial: Boolean = false
+        private set
     data class PhoneRedX(val latitude: Double, val longitude: Double)
     private val _phoneRedX = MutableStateFlow<PhoneRedX?>(null)
     val phoneRedX: StateFlow<PhoneRedX?> = _phoneRedX.asStateFlow()
@@ -26,6 +28,7 @@ class CompanionGatewaySession {
         ready = false
         supportsBloodhound = false
         supportsPhoneRedX = false
+        supportsPhoneRoutePartial = false
         phoneRedXSequence = -1L
         _phoneRedX.value = null
         session = null
@@ -47,6 +50,7 @@ class CompanionGatewaySession {
             _phoneRedX.value = null
             supportsBloodhound = message.opt("gatewayBloodhoundVersion") == 1
             supportsPhoneRedX = message.opt("phoneRedXVersion") == 1
+            supportsPhoneRoutePartial = message.opt("phoneRoutePartialVersion") == 1
         }
         session = token
         return JSONObject().put("msgType", "gateway_ready").put("version", 1)
@@ -54,6 +58,7 @@ class CompanionGatewaySession {
             .put("emergency", true).put("chat", true).put("phoneRouteVersion", 1)
             .put("gatewayBloodhoundVersion", 1).apply {
                 if (supportsPhoneRedX) put("phoneRedXVersion", 1)
+                if (supportsPhoneRoutePartial) put("phoneRoutePartialVersion", 1)
             }
     }
 
