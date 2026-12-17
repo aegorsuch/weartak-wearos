@@ -11,16 +11,16 @@ class SelfStatusRemarksTest {
     private fun remarks(status: MoppStatus? = null, physio: SelfStatusPhysio? = sample) =
         SelfStatusSnapshot(status?.let { SavedMoppStatus(it, null) }, physio).remarksLine(now)
 
-    @Test fun allMoppLevelsNoneAndUnsetMatchCompanionTokensAndOrdering() {
+    @Test fun allMoppLevelsNoneAndUnsetPreserveOrdering() {
         val metrics = "HR: 79 bpm @ 03:17:19Z; Skin: 91.1F @ 03:17:18Z; Exert: 16% @ 03:17:17Z"
         for (status in MoppStatus.entries) {
-            val prefix = if (status == MoppStatus.NONE) "" else "MOPP${status.key}"
-            assertEquals(if (prefix.isEmpty()) metrics else "$prefix; $metrics", remarks(status))
+            val prefix = if (status == MoppStatus.NONE) "MOPP:None" else "MOPP${status.key}"
+            assertEquals("$prefix; $metrics", remarks(status))
             assertEquals(prefix, remarks(status, null))
         }
         assertEquals(metrics, remarks())
         assertEquals("", remarks(physio = null))
-        assertEquals("", remarks(MoppStatus.NONE, null))
+        assertEquals("MOPP:None", remarks(MoppStatus.NONE, null))
     }
 
     @Test fun missingOrInvalidMetricsAreOmittedIndependentlyWithoutPlaceholders() {
