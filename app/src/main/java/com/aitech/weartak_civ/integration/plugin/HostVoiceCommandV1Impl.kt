@@ -3,6 +3,7 @@ package com.aitech.weartak_civ.integration.plugin
 import android.content.Context
 import android.os.Binder
 import android.os.Build
+import android.util.Log
 import com.aitech.weartak_civ.WearTakApplication
 import com.weartak.plugin.sdk.commands.confirmation.v1.IVoiceCommandConfirmationHostV1
 import com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1 as Confirmation
@@ -99,7 +100,12 @@ internal class HostVoiceCommandV1Impl(
         val identity = Binder.clearCallingIdentity()
         try {
             val current = snapshot ?: return@synchronized record(C.STALE_CATALOG)
-            val entries = readEntries() ?: return@synchronized record(C.FAILED)
+            val entries = readEntries() ?: run {
+                if (request.commandId in MARKER_DROP_COMMAND_IDS) {
+                    Log.i("HostVoiceCommand", "Marker command rejected: catalog unavailable")
+                }
+                return@synchronized record(C.FAILED)
+            }
             if (!active()) return@synchronized record(C.INACTIVE)
             if (current.revision != request.catalogRevision || current.entries != entries) {
                 snapshot = null
@@ -203,6 +209,11 @@ internal class HostVoiceCommandV1Impl(
     }
 
     private fun resultFor(request: VoiceCommandRequestV1, entry: Entry, result: HostCommandResult): VoiceCommandResultV1 {
+        if (request.commandId in MARKER_DROP_COMMAND_IDS &&
+            result is HostCommandResult.Unavailable
+        ) {
+            Log.i("HostVoiceCommand", "Marker command rejected: ${result.reason}")
+        }
         val value = when (result) {
             is HostCommandResult.TextValue -> VoiceCommandArgumentV1("value", C.TYPE_STRING, stringValue = result.value)
             is HostCommandResult.IntegerValue -> VoiceCommandArgumentV1("value", C.TYPE_LONG, longValue = result.value.toLong())
@@ -328,6 +339,7 @@ internal class HostVoiceCommandV1Impl(
 
     private companion object {
         const val MAX_REQUESTS = 1024
+        val MARKER_DROP_COMMAND_IDS = setOf("builtin.marker.drop_at_location", "builtin.marker.drop_friendly_at_location")
         val DIRECT_BUILT_IN_ACTIONS = setOf(
             "marker.drop_at_location", "marker.drop_friendly_at_location",
             "marker.change_title", "marker.change_remark", "marker.change_type", "marker.target",

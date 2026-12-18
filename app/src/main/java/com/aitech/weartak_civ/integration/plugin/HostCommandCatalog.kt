@@ -446,19 +446,12 @@ internal class HostCommandCatalog(
         }
 
     private suspend fun dropMarkerAtLocation(type: DataRepository.MarkerType, title: String): HostCommandResult {
-        if (!LicenseManager.isLicenseValid() ||
-            ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
-        ) return HostCommandResult.Unavailable("Location permission or license unavailable")
-        val location = app.repo.bestKnownLocation()
-            ?: return HostCommandResult.Unavailable("Location fix unavailable")
-        val age = System.currentTimeMillis() - location.time
-        if (age !in 0..3_000 || !location.latitude.isFinite() || !location.longitude.isFinite() ||
-            location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0
-        ) return HostCommandResult.Unavailable("Current location fix unavailable")
+        if (!LicenseManager.isLicenseValid()) return HostCommandResult.Unavailable("License unavailable")
+        if (ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            return HostCommandResult.Unavailable("Location permission unavailable")
         if (!eligible()) return HostCommandResult.Unavailable("Session inactive")
         return if (app.repo.requestMarkerDrop(
                 type.displayName, title, "", System.currentTimeMillis(),
-                lat = location.latitude, lon = location.longitude,
             )) HostCommandResult.Completed else HostCommandResult.Unavailable("Marker drop rejected")
     }
 

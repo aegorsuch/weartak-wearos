@@ -59,6 +59,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowLog
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -385,17 +386,16 @@ class HostVoiceCommandV1ImplTest {
 
     @Test fun markerDropsExecuteOnceWithoutNotificationsOrConfirmation() {
         available = false
-        val location = Location("test").apply {
+        every { repo.bestKnownLocation() } returns Location("test").apply {
             latitude = 38.0
             longitude = -77.0
-            time = System.currentTimeMillis()
+            time = System.currentTimeMillis() - 10_000
         }
         mockkObject(LicenseManager)
         try {
             every { LicenseManager.isLicenseValid() } returns true
             every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
                 PackageManager.PERMISSION_GRANTED
-            every { repo.bestKnownLocation() } returns location
             coEvery { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) } returns true
             val service = service()
             val catalog = allCommands(service)
@@ -417,10 +417,10 @@ class HostVoiceCommandV1ImplTest {
             ).code)
             assertNull(pending)
             coVerify(exactly = 1) {
-                repo.requestMarkerDrop("Friendly", "Pizza", "", any(), 38.0, -77.0, any(), any())
+                repo.requestMarkerDrop("Friendly", "Pizza", "", any(), null, null, any(), any())
             }
             coVerify(exactly = 1) {
-                repo.requestMarkerDrop("Friendly", "", "", any(), 38.0, -77.0, any(), any())
+                repo.requestMarkerDrop("Friendly", "", "", any(), null, null, any(), any())
             }
         } finally {
             unmockkObject(LicenseManager)
@@ -429,17 +429,11 @@ class HostVoiceCommandV1ImplTest {
 
     @Test fun directMarkerDropRejectsInvalidOrUnavailableRequests() {
         available = false
-        val location = Location("test").apply {
-            latitude = 38.0
-            longitude = -77.0
-            time = System.currentTimeMillis()
-        }
         mockkObject(LicenseManager)
         try {
             every { LicenseManager.isLicenseValid() } returns true
             every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
                 PackageManager.PERMISSION_GRANTED
-            every { repo.bestKnownLocation() } returns location
             coEvery { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) } returns false
             val service = service()
             val catalog = allCommands(service)
@@ -459,16 +453,76 @@ class HostVoiceCommandV1ImplTest {
             assertEquals(C.FAILED, service.invoke(request("permission", "Friendly", "Pizza")).code)
             every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
                 PackageManager.PERMISSION_GRANTED
-            location.time = System.currentTimeMillis() - 10_000
-            assertEquals(C.FAILED, service.invoke(request("stale-fix", "Friendly", "Pizza")).code)
             coVerify(exactly = 0) { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) }
-            location.time = System.currentTimeMillis()
             assertEquals(C.FAILED, service.invoke(request("rejected", "Friendly", "Pizza")).code)
+            val logs = ShadowLog.getLogsForTag("HostVoiceCommand").map { it.msg }
+            assertTrue(logs.contains("Marker command rejected: License unavailable"))
+            assertTrue(logs.contains("Marker command rejected: Location permission unavailable"))
+            assertTrue(logs.contains("Marker command rejected: Marker drop rejected"))
             available = true
             assertEquals(C.STALE_CATALOG, service.invoke(request("stale-catalog", "Friendly", "Pizza")).code)
             active = false
             assertEquals(C.INACTIVE, service.invoke(request("inactive", "Friendly", "Pizza")).code)
             coVerify(exactly = 1) { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) }
+        } finally {
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun selfMarkerIsAcceptedWithoutCachedFixAndRetriedOnlyOnce() {
+        every { repo.bestKnownLocation() } returns null
+        every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
+            PackageManager.PERMISSION_GRANTED
+        coEvery { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) } returns true
+        mockkObject(LicenseManager)
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            val service = service()
+            val catalog = allCommands(service)
+            val request = VoiceCommandRequestV1("no-fix", catalog.revision!!, "builtin.marker.drop_friendly_at_location")
+            assertEquals(C.ACCEPTED, service.invoke(request).code)
+            assertEquals(C.ACCEPTED, service.invoke(request).code)
+            coVerify(exactly = 1) {
+                repo.requestMarkerDrop("Friendly", "", "", any(), null, null, any(), any())
+            }
+        } finally {
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun markerCatalogReadFailureHasNonSensitiveDiagnostic() {
+        val service = service()
+        val catalog = allCommands(service)
+        plugin.setMainUiSchemaForTest(PluginMainUiSchemaParcel(cards = listOf(
+            MainUiCardParcel("ACTION", "", "Invalid"),
+        )))
+        val request = VoiceCommandRequestV1("catalog", catalog.revision!!, "builtin.marker.drop_friendly_at_location")
+        assertEquals(C.FAILED, service.invoke(request).code)
+        assertTrue(ShadowLog.getLogsForTag("HostVoiceCommand").any {
+            it.msg == "Marker command rejected: catalog unavailable"
+        })
+    }
+
+    @Test fun voiceSelfMarkerUsesDurableJournalAndRequestsLocationRefresh() {
+        MainActivity.device_uid = "voice-test-watch"
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("voice-marker-${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val localRepo = DataRepository(context, markerJournalPreferences = prefs)
+        every { app.repo } returns localRepo
+        every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
+            PackageManager.PERMISSION_GRANTED
+        mockkObject(LicenseManager)
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            val service = service()
+            val catalog = allCommands(service)
+            val request = VoiceCommandRequestV1("journal", catalog.revision!!, "builtin.marker.drop_friendly_at_location")
+            assertEquals(C.ACCEPTED, service.invoke(request).code)
+            assertEquals(C.ACCEPTED, service.invoke(request).code)
+            val marker = localRepo.droppedMarkerList.value.single()
+            assertNull(marker.location)
+            assertTrue(marker.waitingForUpdatedLocation)
+            assertTrue(localRepo.markerIntentJournal.read().intents.single().refreshSelf)
         } finally {
             unmockkObject(LicenseManager)
         }
