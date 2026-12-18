@@ -11,7 +11,9 @@ import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.command.SensitiveEnrollment
 import com.aitech.weartak_civ.cot.ManualAlertTypes
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.data.ManualAlertProfile
 import com.aitech.weartak_civ.data.RouteFollow
+import com.aitech.weartak_civ.data.SavedCustomAlerts
 import com.aitech.weartak_civ.data.model.TakRoutePoint
 import com.aitech.weartak_civ.presentation.HomeShortcut
 import com.aitech.weartak_civ.presentation.MainActivity
@@ -24,6 +26,10 @@ import com.aitech.weartak_civ.service.BloodhoundService
 import com.aitech.weartak_civ.service.LicenseManager
 import com.weartak.plugin.sdk.aidl.IWearTakPlugin
 import androidx.core.content.ContextCompat
+import android.util.Log
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -44,7 +50,23 @@ internal data class HostCommand(
     val actionSnapshot: HostedPluginActionSnapshot? = null,
     val connection: IWearTakPlugin? = null,
     val markerSnapshot: DataRepository.DroppedMarker? = null,
+    val manualAlerts: ManualAlertSnapshot? = null,
+    val manualAlert: ManualAlertChoice? = null,
 )
+
+internal data class ManualAlertChoice(val label: String, val code: String?)
+internal data class ManualAlertSnapshot(
+    val profile: ManualAlertProfile,
+    val selectedCodes: Set<String>,
+    val choices: List<ManualAlertChoice>,
+) {
+    fun resolve(input: String): ManualAlertChoice? {
+        val normalized = SavedCustomAlerts.normalize(input) ?: return null
+        return choices.singleOrNull {
+            it.label.equals(normalized, ignoreCase = true) || it.code?.equals(normalized, ignoreCase = true) == true
+        }
+    }
+}
 
 internal data class HostCommandArgument(val name: String, val label: String)
 
@@ -83,6 +105,15 @@ internal class HostCommandCatalog(
     ).associateBy { it.key }
 
     suspend fun catalog(): HostCommandCatalogResult = withContext(Dispatchers.IO) {
+        val manualAlerts = try {
+            loadManualAlerts()
+        } catch (_: IOException) {
+            Log.w("HostVoiceCommand", "Unable to load alert options")
+            return@withContext HostCommandCatalogResult(emptyList(), mapOf("host_alerts" to "Alert options unavailable"))
+        } catch (_: IllegalStateException) {
+            Log.w("HostVoiceCommand", "Unable to load alert options")
+            return@withContext HostCommandCatalogResult(emptyList(), mapOf("host_alerts" to "Alert options unavailable"))
+        }
         val commands = navigation.values.map {
             val label = if (it == HomeShortcut.MAP) R.string.host_command_open_map else it.title
             HostCommand(HostCommandId.BuiltIn("open.${it.key}"), app.getString(label), false)
@@ -139,7 +170,7 @@ internal class HostCommandCatalog(
             HostCommand(HostCommandId.BuiltIn("alerts.start_manual"), app.getString(R.string.host_command_start_manual),
                 false, confirmationRequired = true, arguments = listOf(
                     HostCommandArgument("type", app.getString(R.string.host_command_type)),
-                )),
+                ), manualAlerts = manualAlerts),
             HostCommand(HostCommandId.BuiltIn("alerts.cancel"), app.getString(R.string.host_command_cancel_alert),
                 false, confirmationRequired = true, arguments = listOf(
                     HostCommandArgument("alert_id", app.getString(R.string.host_command_alert_id)),
@@ -172,11 +203,14 @@ internal class HostCommandCatalog(
                 )),
             HostCommand(HostCommandId.BuiltIn("query.route_session"), app.getString(R.string.host_command_session_id), true),
         )
-        ManualAlertTypes.options.forEach { option ->
+        manualAlerts.choices.filter { manualAlerts.resolve(it.label) == it }.forEach { option ->
+            val key = option.code?.let { "alerts.start_manual.${it.lowercase(Locale.ROOT)}" }
+                ?: "alerts.start_saved.${digestAlertLabel(option.label)}"
             commands += HostCommand(
-                HostCommandId.BuiltIn("alerts.start_manual.${option.shortCode.lowercase(java.util.Locale.ROOT)}"),
-                app.getString(R.string.host_command_start_manual_type, option.displayName),
+                HostCommandId.BuiltIn(key),
+                app.getString(R.string.host_command_start_manual_type, option.label),
                 false, confirmationRequired = true,
+                manualAlerts = manualAlerts, manualAlert = option,
             )
         }
         listOf("callsign", "team", "role").forEach { key ->
@@ -256,10 +290,11 @@ internal class HostCommandCatalog(
                 }
             }
             is HostCommandId.BuiltIn -> when {
-                id.key.startsWith("alerts.start_manual.") -> {
-                    val code = id.key.removePrefix("alerts.start_manual.")
-                    val option = manualAlertOption(code)
-                        ?: return@withContext HostCommandResult.Unavailable("Invalid alert type")
+                id.key.startsWith("alerts.start_manual.") || id.key.startsWith("alerts.start_saved.") -> {
+                    val option = currentManualAlert(command, command.manualAlert?.label)
+                        ?: return@withContext HostCommandResult.Unavailable("Alert options changed or unavailable")
+                    if (!eligible() || !LicenseManager.isLicenseValid())
+                        return@withContext HostCommandResult.Unavailable("Session or license unavailable")
                     startManualAlert(option)
                 }
                 else -> when (id.key) {
@@ -347,8 +382,10 @@ internal class HostCommandCatalog(
                     startManualAlert(option)
                 }
                 "alerts.start_manual" -> {
-                    val option = manualAlertOption(arguments.getValue("type"))
-                        ?: return@withContext HostCommandResult.Unavailable("Invalid alert type")
+                    val option = currentManualAlert(command, arguments.getValue("type"))
+                        ?: return@withContext HostCommandResult.Unavailable("Alert options changed or unavailable")
+                    if (!eligible() || !LicenseManager.isLicenseValid())
+                        return@withContext HostCommandResult.Unavailable("Session or license unavailable")
                     startManualAlert(option)
                 }
                 "alerts.cancel" -> {
@@ -499,7 +536,7 @@ internal class HostCommandCatalog(
 
     internal fun validArguments(command: HostCommand, arguments: Map<String, String>): Boolean =
         when ((command.id as? HostCommandId.BuiltIn)?.key) {
-            "alerts.start_manual" -> arguments["type"]?.let(::manualAlertOption) != null
+            "alerts.start_manual" -> arguments["type"]?.let { command.manualAlerts?.resolve(it) } != null
             "marker.drop_at_location" -> arguments["type"]?.let(DataRepository.MarkerType::parse) != null
             else -> true
         }
@@ -513,6 +550,45 @@ internal class HostCommandCatalog(
         ManualAlertTypes.options.singleOrNull {
             it.displayName.equals(input, ignoreCase = true) || it.shortCode.equals(input, ignoreCase = true)
         }?.displayName
+
+    private suspend fun loadManualAlerts(): ManualAlertSnapshot {
+        val preferences = app.manualAlertPreferences.preferences.first()
+        val saved = app.savedCustomAlerts.alerts.first()
+        val general = ManualAlertTypes.options.filter { option ->
+            option.shortCode in preferences.selectedCodes &&
+                saved.none { SavedCustomAlerts.normalize(it)?.equals(option.displayName, ignoreCase = true) == true }
+        }
+        val fire = if (preferences.profile == ManualAlertProfile.FIRE) {
+            ManualAlertTypes.fireOptions.filter { it.shortCode in preferences.selectedCodes }
+        } else emptyList()
+        val choices = (fire + general).map { ManualAlertChoice(it.displayName, it.shortCode) } +
+            saved.map { ManualAlertChoice(
+                SavedCustomAlerts.normalize(it) ?: throw IllegalStateException("Invalid saved alert"),
+                null,
+            ) }
+        return ManualAlertSnapshot(preferences.profile, preferences.selectedCodes.toSet(), choices)
+    }
+
+    private suspend fun currentManualAlert(command: HostCommand, input: String?): String? {
+        val expected = command.manualAlerts ?: return null
+        val current = try {
+            loadManualAlerts()
+        } catch (_: IOException) {
+            Log.w("HostVoiceCommand", "Unable to load alert options")
+            return null
+        } catch (_: IllegalStateException) {
+            Log.w("HostVoiceCommand", "Unable to load alert options")
+            return null
+        }
+        if (current != expected || input == null) return null
+        val choice = current.resolve(input) ?: return null
+        if (command.manualAlert != null && command.manualAlert != choice) return null
+        return choice.label
+    }
+
+    private fun digestAlertLabel(label: String): String =
+        MessageDigest.getInstance("SHA-256").digest(label.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private suspend fun dispatchPlugin(id: HostCommandId.PluginAction): HostCommandResult {
         val connection = coordinator.connectionToken(id.pluginId)

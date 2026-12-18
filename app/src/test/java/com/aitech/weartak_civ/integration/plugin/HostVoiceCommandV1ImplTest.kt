@@ -11,7 +11,12 @@ import android.os.Looper
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.data.BloodhoundRepository
+import com.aitech.weartak_civ.data.ManualAlertPreferences
+import com.aitech.weartak_civ.data.ManualAlertPreferencesStore
+import com.aitech.weartak_civ.data.ManualAlertProfile
+import com.aitech.weartak_civ.data.SavedCustomAlertsStore
 import com.aitech.weartak_civ.cot.ChatRoom
+import com.aitech.weartak_civ.cot.ManualAlertTypes
 import com.aitech.weartak_civ.CAT_MANUAL_ALERT
 import com.aitech.weartak_civ.DESC_SOS_ALERT
 import com.aitech.weartak_civ.R
@@ -75,9 +80,19 @@ class HostVoiceCommandV1ImplTest {
     private var pending: (suspend () -> HostCommandResult)? = null
     private var confirmationDetails: String? = null
     private val pluginId = "org.example.plugin"
+    private val alertPreferences = MutableStateFlow(ManualAlertPreferences(
+        ManualAlertProfile.GENERAL, ManualAlertTypes.options.map { it.shortCode }.toSet(), null, true,
+    ))
+    private val savedAlerts = MutableStateFlow<List<String>>(emptyList())
 
     @Before fun setUp() {
         every { app.repo } returns repo
+        val preferences = mockk<ManualAlertPreferencesStore>()
+        val saved = mockk<SavedCustomAlertsStore>()
+        every { app.manualAlertPreferences } returns preferences
+        every { app.savedCustomAlerts } returns saved
+        every { preferences.preferences } returns alertPreferences
+        every { saved.alerts } returns savedAlerts
         every { app.pluginRepository } returns pluginRepository
         every { app.getString(any()) } returns "Command"
         every { app.getString(any(), any()) } returns "Command"
@@ -355,7 +370,8 @@ class HostVoiceCommandV1ImplTest {
                 listOf(VoiceCommandArgumentV1("type", C.TYPE_STRING, stringValue = type)))
             assertEquals(C.INVALID_REQUEST, service.invoke(request("invalid", "unknown")).code)
             assertNull(pending)
-            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("gate", "Gate Runner")).code)
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("gate", "GATERU")).code)
+            assertTrue(requireNotNull(confirmationDetails).contains("Gate Runner"))
             coVerify(exactly = 0) { repo.addManualAlertRequest(any(), any(), any(), any(), any()) }
             assertEquals(HostCommandResult.Completed, requireNotNull(pending).invoke())
             coVerify(exactly = 1) {
@@ -381,6 +397,86 @@ class HostVoiceCommandV1ImplTest {
             }
         } finally {
             unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun savedAlertUsesContextualConfirmationBeforeDispatch() {
+        available = false
+        savedAlerts.value = listOf("Test")
+        every { repo.isAdbAlertPipelineReady(false) } returns true
+        every { repo.manualAlertList } returns MutableStateFlow(emptyList())
+        mockkObject(LicenseManager)
+        val service = service()
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            val catalog = allCommands(service)
+            val command = catalog.commands.single { it.commandId == "builtin.alerts.start_manual" }
+            assertTrue(command.confirmationRequired)
+            val alias = catalog.commands.single { it.commandId.startsWith("builtin.alerts.start_saved.") }
+            assertFalse(alias.commandId.contains("Test", ignoreCase = true))
+            assertTrue(alias.confirmationRequired)
+            assertEquals(Confirmation.RISK_ALERT,
+                service.confirmationControl.getPolicy(alias.commandId, catalog.revision).riskFlags)
+            val request = VoiceCommandRequestV1("saved-alert", catalog.revision!!, command.commandId,
+                listOf(VoiceCommandArgumentV1("type", C.TYPE_STRING, stringValue = "test")))
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request).code)
+            coVerify(exactly = 0) { repo.addManualAlertRequest(any(), any(), any(), any(), any()) }
+            val launch = service.confirmationControl.getLaunch(request.requestId)
+            Robolectric.buildActivity(HostInContextConfirmationActivity::class.java,
+                shadowOf(requireNotNull(launch.pendingIntent)).savedIntent).setup()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            var dialog = ShadowAlertDialog.getLatestAlertDialog()
+            while (dialog == null && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                dialog = ShadowAlertDialog.getLatestAlertDialog()
+                if (dialog == null) Thread.sleep(10)
+            }
+            assertNotNull(dialog)
+            coVerify(exactly = 0) { repo.addManualAlertRequest(any(), any(), any(), any(), any()) }
+            requireNotNull(dialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            coVerify(timeout = 5000, exactly = 1) {
+                repo.addManualAlertRequest(DataRepository.AlertState.ALERT, CAT_MANUAL_ALERT, "Test", any(), any())
+            }
+        } finally {
+            service.close()
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun savedAndProfileAlertsRejectAmbiguousAndStaleRequests() = runBlocking {
+        savedAlerts.value = listOf("Test", "GATERU")
+        val service = service()
+        try {
+            val catalog = allCommands(service)
+            fun request(id: String, revision: String, type: String) = VoiceCommandRequestV1(
+                id, revision, "builtin.alerts.start_manual",
+                listOf(VoiceCommandArgumentV1("type", C.TYPE_STRING, stringValue = type)))
+            assertEquals(C.INVALID_REQUEST, service.invoke(request("unknown", catalog.revision!!, "missing")).code)
+            assertEquals(C.INVALID_REQUEST, service.invoke(request("ambiguous", catalog.revision!!, "GATERU")).code)
+            assertNull(pending)
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("saved", catalog.revision!!, "Test")).code)
+            coVerify(exactly = 0) { repo.addManualAlertRequest(any(), any(), any(), any(), any()) }
+            savedAlerts.value = listOf("GATERU")
+            assertTrue(requireNotNull(pending).invoke() is HostCommandResult.Unavailable)
+            assertEquals(C.STALE_CATALOG, service.invoke(request("old", catalog.revision!!, "Gate Runner")).code)
+
+            pending = null
+            alertPreferences.value = alertPreferences.value.copy(
+                profile = ManualAlertProfile.FIRE, fireCodes = setOf("FIRE", "GATERU"),
+            )
+            val fire = allCommands(service)
+            assertTrue(fire.commands.any { it.commandId == "builtin.alerts.start_manual.fire" })
+            assertTrue(fire.commands.any { it.commandId == "builtin.alerts.start_manual.gateru" })
+            assertFalse(fire.commands.any { it.commandId == "builtin.alerts.start_manual.injury" })
+            assertEquals(C.INVALID_REQUEST, service.invoke(request("unselected", fire.revision!!, "Injury")).code)
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("fire", fire.revision!!, "FIRE")).code)
+            alertPreferences.value = alertPreferences.value.copy(profile = ManualAlertProfile.GENERAL)
+            assertTrue(requireNotNull(pending).invoke() is HostCommandResult.Unavailable)
+            coVerify(exactly = 0) { repo.addManualAlertRequest(any(), any(), any(), any(), any()) }
+        } finally {
+            service.close()
         }
     }
 

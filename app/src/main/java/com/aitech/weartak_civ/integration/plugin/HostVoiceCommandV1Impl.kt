@@ -242,7 +242,13 @@ internal class HostVoiceCommandV1Impl(
                 append("\n").append(key).append(": ").append(value.orEmpty())
             }
             command.markerSnapshot?.let { append("\n").append(it.title).append("\n").append(it.uid) }
-            command.arguments.forEach { append("\n").append(it.label).append(": ").append(arguments.getValue(it.name)) }
+            command.arguments.forEach {
+                val value = arguments.getValue(it.name)
+                val displayed = if (command.id == HostCommandId.BuiltIn("alerts.start_manual") && it.name == "type") {
+                    command.manualAlerts?.resolve(value)?.label ?: value
+                } else value
+                append("\n").append(it.label).append(": ").append(displayed)
+            }
         }
     }
 
@@ -327,7 +333,8 @@ internal class HostVoiceCommandV1Impl(
         val key = (command.id as? HostCommandId.BuiltIn)?.key ?: return Confirmation.RISK_UNCLASSIFIED
         return when {
             key in DELETION_ACTIONS -> Confirmation.RISK_DELETION
-            key in ALERT_ACTIONS || key.startsWith("alerts.start_manual.") -> Confirmation.RISK_ALERT
+            key in ALERT_ACTIONS || key.startsWith("alerts.start_manual.") ||
+                key.startsWith("alerts.start_saved.") -> Confirmation.RISK_ALERT
             key in DIRECT_BUILT_IN_ACTIONS || key in ROUTINE_BUILT_INS -> Confirmation.RISK_ROUTINE
             else -> Confirmation.RISK_UNCLASSIFIED
         }

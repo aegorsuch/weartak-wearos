@@ -2,11 +2,21 @@ package com.aitech.weartak_civ.integration.plugin
 
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.cot.ManualAlertTypes
+import com.aitech.weartak_civ.data.ManualAlertPreferences
+import com.aitech.weartak_civ.data.ManualAlertPreferencesStore
+import com.aitech.weartak_civ.data.ManualAlertProfile
+import com.aitech.weartak_civ.data.SavedCustomAlertsStore
+import com.aitech.weartak_civ.service.LicenseManager
+import com.aitech.weartak_civ.CAT_MANUAL_ALERT
 import com.weartak.plugin.sdk.model.MainUiCardParcel
 import com.weartak.plugin.sdk.model.PluginCapabilitiesParcel
 import com.weartak.plugin.sdk.model.PluginMainUiSchemaParcel
 import io.mockk.every
+import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -25,9 +35,18 @@ class HostCommandCatalogTest {
     private lateinit var plugin: FakeWearTakPlugin
     private val pluginId = "org.example.plugin"
     private val commandId = HostCommandId.PluginAction(pluginId, "sync")
+    private val savedAlerts = MutableStateFlow<List<String>>(emptyList())
 
     @Before fun setUp() {
         every { app.repo } returns repo
+        val preferences = mockk<ManualAlertPreferencesStore>()
+        val saved = mockk<SavedCustomAlertsStore>()
+        every { app.manualAlertPreferences } returns preferences
+        every { app.savedCustomAlerts } returns saved
+        every { preferences.preferences } returns flowOf(ManualAlertPreferences(
+            ManualAlertProfile.GENERAL, ManualAlertTypes.options.map { it.shortCode }.toSet(), null, true,
+        ))
+        every { saved.alerts } returns savedAlerts
         every { app.pluginRepository } returns pluginRepository
         every { app.getString(any()) } returns "Command"
         every { app.getString(any(), any()) } returns "Command"
@@ -105,5 +124,40 @@ class HostCommandCatalogTest {
         every { repo.latestBatteryPercentage } returns MutableStateFlow(null)
         assertTrue(commands.dispatch(HostCommandId.BuiltIn("query.battery")) is HostCommandResult.Unavailable)
         assertTrue(commands.dispatch(HostCommandId.BuiltIn("query.medication_safety")) is HostCommandResult.Unavailable)
+    }
+
+    @Test fun approvedAlertRereadsSavedLabelsImmediatelyBeforeDispatch() = runBlocking {
+        savedAlerts.value = listOf("Test")
+        val commands = catalog()
+        val command = commands.catalog().commands.single { it.id == HostCommandId.BuiltIn("alerts.start_manual") }
+        savedAlerts.value = emptyList()
+        mockkObject(LicenseManager)
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            assertTrue(commands.dispatchApproved(command, mapOf("type" to "Test")) is HostCommandResult.Unavailable)
+            coVerify(exactly = 0) { repo.addManualAlertRequest(any(), any(), any(), any(), any()) }
+        } finally {
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun approvedSavedAliasDispatchesCanonicalLabel() = runBlocking {
+        savedAlerts.value = listOf("Test")
+        val commands = catalog()
+        val alias = commands.catalog().commands.single {
+            (it.id as? HostCommandId.BuiltIn)?.key?.startsWith("alerts.start_saved.") == true
+        }
+        every { repo.isAdbAlertPipelineReady(false) } returns true
+        every { repo.manualAlertList } returns MutableStateFlow(emptyList())
+        mockkObject(LicenseManager)
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            assertEquals(HostCommandResult.Completed, commands.dispatchApproved(alias))
+            coVerify(exactly = 1) {
+                repo.addManualAlertRequest(DataRepository.AlertState.ALERT, CAT_MANUAL_ALERT, "Test", any(), any())
+            }
+        } finally {
+            unmockkObject(LicenseManager)
+        }
     }
 }
