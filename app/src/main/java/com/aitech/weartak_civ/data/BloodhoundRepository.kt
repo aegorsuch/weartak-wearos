@@ -506,6 +506,17 @@ class BloodhoundRepository(
         removeTarget(session.uid)
     }
 
+    internal fun stopPhoneRouteIfMatches(route: TakRoute): Boolean = synchronized(bloodhoundStateLock) {
+        val session = _routeFollow.value ?: return@synchronized false
+        val exactMirror = session.route == route
+        val matchingPhoneNavigation = session.phoneSessionId != null &&
+            session.route.uid == route.uid && session.route.points == route.points &&
+            session.route.method == route.method
+        if (!exactMirror && !matchingPhoneNavigation) return@synchronized false
+        stopRoute()
+        true
+    }
+
     internal fun stopRouteForLocalMapClear() = synchronized(bloodhoundStateLock) {
         val session = _routeFollow.value ?: return@synchronized
         dismissPhoneRoute(session)

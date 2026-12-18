@@ -494,6 +494,27 @@ class DataRepository(
         publishRoutes(merged)
     }
 
+    internal fun removeCompanionRouteIfUnchanged(
+        expected: TakRoute,
+        bloodhoundRepository: BloodhoundRepository
+    ): Boolean {
+        val key = expected.serverId to expected.uid
+        val current = synchronized(routeRemovals) {
+            _takRoutes.value[key]?.takeIf {
+                it == expected && it.phoneMirror &&
+                    it.serverId.startsWith(CompanionRouteCatalog.SOURCE_PREFIX)
+            }
+        } ?: return false
+        bloodhoundRepository.stopPhoneRouteIfMatches(current)
+        val removed = synchronized(routeRemovals) {
+            if (_takRoutes.value[key] != current) return@synchronized false
+            publishRoutes(_takRoutes.value - key)
+            true
+        }
+        if (removed) bloodhoundRepository.reconcileRoutes(takRouteCopies)
+        return removed
+    }
+
     fun removeRouteFromWatch(route: TakRoute, bloodhoundRepository: BloodhoundRepository) {
         if (bloodhoundRepository.routeFollow.value?.matches(route) == true) bloodhoundRepository.stopRoute()
         synchronized(routeRemovals) {

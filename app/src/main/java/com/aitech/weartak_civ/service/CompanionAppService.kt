@@ -41,6 +41,7 @@ import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.cot.CotMessageParser
 import com.aitech.weartak_civ.data.CompanionAppRepository
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.data.model.TakRoute
 import com.aitech.weartak_civ.data.takserver.TakServerP12Validator
 import com.aitech.weartak_civ.cot.CompanionChatIngestor
 import com.aitech.weartak_civ.events.TakChatEvent
@@ -125,6 +126,21 @@ class CompanionAppService : Service() {
     private var phoneRouteCatalogSequence = -1L
     private var phoneRouteCatalogSession: String? = null
     @Volatile private var phoneRouteSessionId: String? = null
+    private data class PhoneRouteOwnership(
+        val catalogSession: String,
+        val address: String,
+        val generation: Long,
+        val serverId: String,
+        val uid: String,
+        val revision: String,
+        val route: TakRoute
+    )
+    private val phoneRouteOwnership = mutableMapOf<Pair<String, String>, PhoneRouteOwnership>()
+    private fun clearPhoneRouteCatalogOwnership() {
+        phoneRouteCatalogSequence = -1L
+        phoneRouteCatalogSession = null
+        phoneRouteOwnership.clear()
+    }
     @Volatile private var phoneRedXSessionId: String? = null
     private val gatewayBloodhoundSync by lazy {
         GatewayBloodhoundSync(
@@ -167,8 +183,7 @@ class CompanionAppService : Service() {
     private fun advanceCompanionGeneration() = synchronized(companionUserLock) {
         bloodhoundConnectionGeneration.incrementAndGet()
         capRepo.gateway.reset()
-        phoneRouteCatalogSequence = -1L
-        phoneRouteCatalogSession = null
+        clearPhoneRouteCatalogOwnership()
         phoneRouteSessionId = java.util.UUID.randomUUID().toString()
         phoneRedXSessionId = java.util.UUID.randomUUID().toString()
         repo.setCompanionAppDisconnected()
@@ -1918,6 +1933,7 @@ class CompanionAppService : Service() {
             if (disableNoti) {
                 synchronized(companionUserLock) {
                     notificationsEnabled = false
+                    clearPhoneRouteCatalogOwnership()
                     selfStatus.reset()
                     repo.setCompanionAppDisconnected()
                     capRepo.updateBleConnectionState(CompanionAppRepository.BleConnectionState.CONNECTED)
@@ -2385,7 +2401,10 @@ class CompanionAppService : Service() {
                     ack.put("uid", sys.deviceId).put("callsign", sys.callsign)
                         .put("team", sys.team).put("role", sys.role)
                     if (!sendBloodhoundControl(ack.toString())) {
-                        capRepo.gateway.reset()
+                        synchronized(companionUserLock) {
+                            capRepo.gateway.reset()
+                            clearPhoneRouteCatalogOwnership()
+                        }
                         bloodhoundSyncMutex.withLock { refreshBloodhoundConnection() }
                         Log.w(TAG, "Gateway negotiation acknowledgement queue full")
                     } else if (!capRepo.gateway.confirm(ack.getString("session"))) {
@@ -2446,12 +2465,13 @@ class CompanionAppService : Service() {
                 }
                 val message = org.json.JSONObject(json)
                 val snapshot = com.aitech.weartak_civ.data.CompanionRouteCatalog.parse(message)
+                val partial = base.type == "phone_routes_partial"
                 synchronized(companionUserLock) {
                     if (!currentPeer(address, generation)) return
                     val gatewaySession = capRepo.gateway.session
                     if (gatewaySession != null) {
                         if (!capRepo.gateway.ready || message.optString("session") != gatewaySession) return
-                        if (base.type == "phone_routes_partial" && !capRepo.gateway.supportsPhoneRoutePartial) return
+                        if (partial && !capRepo.gateway.supportsPhoneRoutePartial) return
                     } else {
                         val singleSession = phoneRouteSessionId ?: return
                         if (message.optString("session") != singleSession ||
@@ -2460,13 +2480,69 @@ class CompanionAppService : Service() {
                     val catalogSession = gatewaySession?.let { "gateway:$it" }
                         ?: "single:${phoneRouteSessionId ?: generation}"
                     if (catalogSession != phoneRouteCatalogSession) {
+                        phoneRouteOwnership.clear()
                         phoneRouteCatalogSession = catalogSession
                         phoneRouteCatalogSequence = -1L
                     }
                     if (snapshot.sequence <= phoneRouteCatalogSequence) return
-                    if (base.type == "phone_routes_partial") repo.upsertCompanionRouteCatalog(snapshot.routes)
+                    if (partial) repo.upsertCompanionRouteCatalog(snapshot.routes)
                     else repo.replaceCompanionRouteCatalog(snapshot.routes)
+                    if (!partial) phoneRouteOwnership.clear()
+                    snapshot.records.forEach { record ->
+                        val key = record.route.serverId to record.uid
+                        val revision = record.revision
+                        if (revision == null) {
+                            phoneRouteOwnership.remove(key)
+                        } else {
+                            phoneRouteOwnership[key] = PhoneRouteOwnership(
+                                catalogSession, address, generation, record.serverId,
+                                record.uid, revision, record.route
+                            )
+                        }
+                    }
                     phoneRouteCatalogSequence = snapshot.sequence
+                }
+                return
+            }
+            if (base.type == "phone_route_delete") {
+                val address = connectedDevice?.address ?: return
+                val generation = bloodhoundConnectionGeneration.get()
+                require(json.toByteArray(Charsets.UTF_8).size <=
+                    com.aitech.weartak_civ.data.CompanionRouteCatalog.MAX_FRAME_BYTES) {
+                    "Phone route deletion too large"
+                }
+                val message = org.json.JSONObject(json)
+                val deletion = com.aitech.weartak_civ.data.CompanionRouteCatalog.parseDeletion(message)
+                synchronized(companionUserLock) {
+                    if (!currentPeer(address, generation)) return
+                    val gatewaySession = capRepo.gateway.session
+                    val catalogSession = if (gatewaySession != null) {
+                        if (!capRepo.gateway.ready || !capRepo.gateway.supportsPhoneRouteDelete ||
+                            message.optString("session") != gatewaySession) return
+                        "gateway:$gatewaySession"
+                    } else {
+                        val singleSession = phoneRouteSessionId ?: return
+                        if (!isCurrentSingleWatch(address, generation) ||
+                            message.optString("session") != singleSession) return
+                        "single:$singleSession"
+                    }
+                    if (catalogSession != phoneRouteCatalogSession) {
+                        phoneRouteOwnership.clear()
+                        phoneRouteCatalogSession = catalogSession
+                        phoneRouteCatalogSequence = -1L
+                    }
+                    if (deletion.sequence <= phoneRouteCatalogSequence) return
+                    val key = (com.aitech.weartak_civ.data.CompanionRouteCatalog.SOURCE_PREFIX +
+                        deletion.serverId) to deletion.uid
+                    val owner = phoneRouteOwnership[key] ?: return
+                    if (owner.catalogSession != catalogSession ||
+                        !owner.address.equals(address, ignoreCase = true) ||
+                        owner.generation != generation || owner.serverId != deletion.serverId ||
+                        owner.uid != deletion.uid || owner.revision != deletion.revision) return
+                    if (!repo.removeCompanionRouteIfUnchanged(owner.route, bhRepo)) return
+                    phoneRouteOwnership.remove(key)
+                    phoneRouteCatalogSequence = deletion.sequence
+                    Log.i(TAG, "Phone route removed uid=${deletion.uid} server=${deletion.serverId}")
                 }
                 return
             }
