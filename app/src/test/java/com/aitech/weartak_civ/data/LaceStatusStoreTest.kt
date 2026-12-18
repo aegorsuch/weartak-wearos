@@ -36,18 +36,33 @@ class LaceStatusStoreTest {
     @Test fun remarksKeepExistingFormatAndPrecedeVitals() {
         val saved = SavedLaceStatus(report, 1L)
         assertEquals(
-            "LACE: L:YELLOW A:GREEN C:RED E:GREEN (WIA U:1 P:0 R:2 KIA:0) - Liquid: water; 2 cases; Equipment: radio down",
+            "LACE: L:AMBER A:GREEN C:RED E:GREEN (WIA U:1 P:0 R:2 KIA:0) - Liquid: water; 2 cases; Equipment: radio down",
             saved.remarksSegment())
         val now = 1_000_000L
         val line = SelfStatusSnapshot(
             SavedMoppStatus(MoppStatus.LEVEL_1, null),
             SelfStatusPhysio(79, now), saved,
         ).remarksLine(now)
-        assertTrue(line.startsWith("MOPP1; LACE: L:YELLOW"))
+        assertTrue(line.startsWith("MOPP1; LACE: L:AMBER"))
         assertTrue(line.endsWith("HR: 79 bpm @ 00:16:40Z"))
         assertEquals("LACE: L:GREEN A:GREEN C:GREEN E:GREEN (WIA U:0 P:0 R:0 KIA:0)",
             SavedLaceStatus(LaceReport(LaceLevel.GREEN, LaceLevel.GREEN, LaceLevel.GREEN, LaceLevel.GREEN, 0, 0, 0, 0), 1L)
                 .remarksSegment())
+    }
+
+    @Test fun legacyYellowValuesRenderAmberInEveryPositionWithoutChangingWireValues() {
+        val yellow = report.copy(
+            liquid = LaceLevel.YELLOW, ammo = LaceLevel.YELLOW,
+            casualties = LaceLevel.YELLOW, equipment = LaceLevel.YELLOW,
+            liquidNeeds = null, equipmentNotes = null,
+        )
+        val json = yellow.toJson()
+        assertEquals("YELLOW", org.json.JSONObject(json).getString("l"))
+        assertEquals(yellow, LaceReport.fromJson(json))
+        assertEquals(
+            "LACE: L:AMBER A:AMBER C:AMBER E:AMBER (WIA U:1 P:0 R:2 KIA:0)",
+            SavedLaceStatus(requireNotNull(LaceReport.fromJson(json)), 1L).remarksSegment(),
+        )
     }
 
     @Test fun saveActivatesDisableRetainsAndResetClears() = runBlocking {
