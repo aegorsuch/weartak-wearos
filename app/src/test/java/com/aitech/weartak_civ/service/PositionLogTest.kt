@@ -46,8 +46,28 @@ class PositionLogTest {
             val csv = StringWriter().also(journal::export).toString()
             val lines = csv.trimEnd().split("\r\n")
             assertEquals(3, lines.size)
-            assertEquals("\"watch,\"\"one\"\"\",2023-11-14T22:13:20Z,41.5,-87.25,6.5,,unknown,,,,,,,,,,,0,0,0,0,0,0", lines[1])
-            assertEquals("\"watch,\"\"one\"\"\",2023-11-14T22:13:21Z,41.5,-87.25,,,unknown,,,,,,,,,,,0,0,0,0,0,0", lines[2])
+            assertTrue(lines[1].startsWith("unavailable,\"watch,\"\"one\"\"\",2023-11-14T22:13:20Z,41.5,-87.25,6.5,unknown,unknown,unknown,"))
+            assertTrue(lines[2].startsWith("unavailable,\"watch,\"\"one\"\"\",2023-11-14T22:13:21Z,41.5,-87.25,,unknown,unknown,unknown,"))
+            assertTrue(lines[1].endsWith(",0,0,0,0,0,0"))
+            assertTrue(lines[2].endsWith(",0,0,0,0,0,0"))
+        } finally {
+            journal.close()
+        }
+    }
+
+    @Test fun csvUsesCapturedResourceIdentityAndExplicitRelayStatus() {
+        val journal = PositionJournal(app)
+        try {
+            journal.append("stable-device-uid", "RESOURCE-7", fix(1_700_000_000_000))
+            journal.append("second-device-uid", fix(1_700_000_001_000))
+            val csv = StringWriter().also(journal::export).toString()
+            val rows = csv.trimEnd().split("\r\n").drop(1).map { it.split(",") }
+            assertEquals(listOf("RESOURCE-7", "stable-device-uid"), rows[0].take(2))
+            assertEquals("unknown", rows[0][6])
+            assertEquals("unknown", rows[0][8])
+            assertEquals(listOf("unavailable", "second-device-uid"), rows[1].take(2))
+            assertEquals("unknown", rows[1][6])
+            assertEquals("unknown", rows[1][8])
         } finally {
             journal.close()
         }
@@ -65,9 +85,19 @@ class PositionLogTest {
             journal.recordRouteResult(key, PositionBearer.MULTICAST, true, 4_500)
             journal.recordRouteResult(key, PositionBearer.SITX, false, 4_600)
             journal.recordRouteResult(key.copy(timeMs = 2_000, elapsedNanos = 2_000_000_000), PositionBearer.SITX, true, 6_000)
-            val lines = StringWriter().also(journal::export).toString().trimEnd().split("\r\n")
-            assertTrue(lines[1].endsWith(",TAK_SERVER;MULTICAST,unknown,,socket_written,1970-01-01T00:00:04Z,socket_written,1970-01-01T00:00:04.500Z,not_accepted,,,,,0,0,0,0,0,0"))
-            assertTrue(lines[2].endsWith(",SITX,unknown,,,,,,api_accepted,1970-01-01T00:00:06Z,,,,0,0,0,0,0,0"))
+            val rows = StringWriter().also(journal::export).toString().trimEnd().split("\r\n").drop(1)
+                .map { it.split(",") }
+            assertEquals("TAK_SERVER;MULTICAST", rows[0][6])
+            assertEquals("unknown", rows[0][7])
+            assertEquals("unknown", rows[0][8])
+            assertEquals("socket_written", rows[0][9])
+            assertEquals("1970-01-01T00:00:04Z", rows[0][10])
+            assertEquals("socket_written", rows[0][11])
+            assertEquals("1970-01-01T00:00:04.500Z", rows[0][12])
+            assertEquals("not_accepted", rows[0][13])
+            assertEquals("SITX", rows[1][6])
+            assertEquals("api_accepted", rows[1][13])
+            assertEquals("1970-01-01T00:00:06Z", rows[1][14])
         } finally {
             journal.close()
         }
@@ -83,17 +113,17 @@ class PositionLogTest {
             assertTrue(journal.startRoute(key, PositionBearer.TAK_SERVER, "server-2"))
             assertTrue(journal.startRoute(key, PositionBearer.SITX, "sitx"))
             fun row() = StringWriter().also(journal::export).toString().trimEnd().split("\r\n")[1].split(",")
-            assertEquals("unknown", row()[6])
+            assertEquals("unknown", row()[7])
             assertEquals(listOf("2", "2", "0", "0", "1", "1"), row().takeLast(6))
 
             journal.recordRouteResult(key, PositionBearer.TAK_SERVER, false, 2_000, routeId = "server-2")
             journal.recordRouteResult(key, PositionBearer.TAK_SERVER, true, 3_000, routeId = "server-2")
-            assertEquals("write_unconfirmed", row()[8])
+            assertEquals("write_unconfirmed", row()[9])
             assertEquals(listOf("2", "1", "0", "0", "1", "1"), row().takeLast(6))
             journal.recordRouteResult(key, PositionBearer.TAK_SERVER, true, 4_000, routeId = "server-1")
-            assertEquals("socket_written", row()[8])
+            assertEquals("socket_written", row()[9])
             assertEquals(listOf("2", "0", "0", "0", "1", "1"), row().takeLast(6))
-            assertEquals("unknown", row()[6])
+            assertEquals("unknown", row()[7])
         } finally {
             journal.close()
         }
@@ -110,12 +140,12 @@ class PositionLogTest {
             journal.recordRouteResult(first, PositionBearer.SITX, true, 1_500, routeId = "pending")
             val beforePrune = StringWriter().also(journal::export).toString().trimEnd().split("\r\n")[1].split(",")
             assertEquals(listOf("0", "0", "0", "0", "2", "2"), beforePrune.takeLast(6))
-            assertEquals("", beforePrune[12])
+            assertEquals("", beforePrune[13])
             assertTrue(journal.append("watch", fix(2_000)))
             assertTrue(journal.startRoute(second, PositionBearer.SITX, "replacement"))
             journal.recordRouteResult(first, PositionBearer.SITX, true, 3_000, routeId = "pending")
             val row = StringWriter().also(journal::export).toString().trimEnd().split("\r\n")[1].split(",")
-            assertEquals("unknown", row[6])
+            assertEquals("unknown", row[7])
             assertEquals(listOf("0", "0", "0", "0", "1", "1"), row.takeLast(6))
         } finally {
             journal.close()
@@ -130,7 +160,7 @@ class PositionLogTest {
         }
         PositionJournal(app).use { journal ->
             val row = StringWriter().also(journal::export).toString().trimEnd().split("\r\n")[1].split(",")
-            assertEquals("unknown", row[6])
+            assertEquals("unknown", row[7])
             assertEquals(listOf("0", "0", "0", "0", "1", "1"), row.takeLast(6))
         }
     }
@@ -162,12 +192,13 @@ class PositionLogTest {
             val rows = StringWriter().also(journal::export).toString().trimEnd().split("\r\n").drop(1)
                 .map { it.split(",") }
             assertEquals(listOf("never_sent", "unknown", "sent_immediately", "buffered_sent_later",
-                "buffered_sent_later", "unknown", "unknown", "buffered_sent_later"), rows.map { it[6] })
-            assertEquals("1970-01-01T00:00:04Z", rows[2][14])
-            assertEquals("MULTICAST", rows[2][15])
-            assertEquals("1970-01-01T00:00:06Z", rows[3][14])
-            assertEquals("TAK_SERVER", rows[3][15])
-            assertEquals("PLUGIN;COMPANION", rows[5][16])
+                "buffered_sent_later", "unknown", "unknown", "buffered_sent_later"), rows.map { it[7] })
+            assertEquals("none", rows[0][6])
+            assertEquals("1970-01-01T00:00:04Z", rows[2][15])
+            assertEquals("MULTICAST", rows[2][16])
+            assertEquals("1970-01-01T00:00:06Z", rows[3][15])
+            assertEquals("TAK_SERVER", rows[3][16])
+            assertEquals("PLUGIN;COMPANION", rows[5][17])
         } finally {
             journal.close()
         }
@@ -201,7 +232,7 @@ class PositionLogTest {
         try {
             journal.recordRouteResult(PositionFixKey("watch", "gps", 1_000, 1_000_000_000, 41.5, -87.25), PositionBearer.TAK_SERVER, true, 2_000)
             val csv = StringWriter().also(journal::export).toString()
-            assertTrue(csv.contains("watch,1970-01-01T00:00:01Z,41.5,-87.25"))
+            assertTrue(csv.contains("unavailable,watch,1970-01-01T00:00:01Z,41.5,-87.25"))
             assertTrue(csv.contains("socket_written,1970-01-01T00:00:02Z"))
         } finally {
             journal.close()
@@ -222,7 +253,14 @@ class PositionLogTest {
         try {
             journal.recordRouteResult(PositionFixKey("watch", "gps", 1_000, 1_000_000_000, 41.5, -87.25), PositionBearer.MULTICAST, true, 3_000)
             val csv = StringWriter().also(journal::export).toString()
-            assertTrue(csv.contains("TAK_SERVER;MULTICAST,unknown,,socket_written,1970-01-01T00:00:02Z,socket_written,1970-01-01T00:00:03Z"))
+            val row = csv.trimEnd().split("\r\n")[1].split(",")
+            assertEquals("TAK_SERVER;MULTICAST", row[6])
+            assertEquals("unknown", row[7])
+            assertEquals("unknown", row[8])
+            assertEquals("socket_written", row[9])
+            assertEquals("1970-01-01T00:00:02Z", row[10])
+            assertEquals("socket_written", row[11])
+            assertEquals("1970-01-01T00:00:03Z", row[12])
         } finally {
             journal.close()
         }
@@ -242,7 +280,12 @@ class PositionLogTest {
         val journal = PositionJournal(app)
         try {
             val csv = StringWriter().also(journal::export).toString()
-            assertTrue(csv.contains("TAK_SERVER,unknown,,socket_written,1970-01-01T00:00:02Z"))
+            val row = csv.trimEnd().split("\r\n")[1].split(",")
+            assertEquals("TAK_SERVER", row[6])
+            assertEquals("unknown", row[7])
+            assertEquals("unknown", row[8])
+            assertEquals("socket_written", row[9])
+            assertEquals("1970-01-01T00:00:02Z", row[10])
         } finally {
             journal.close()
         }
@@ -266,8 +309,8 @@ class PositionLogTest {
         }
         PositionJournal(app).use { journal ->
             val row = StringWriter().also(journal::export).toString().trimEnd().split("\r\n")[1].split(",")
-            assertEquals("write_unconfirmed", row[8])
-            assertEquals("PLUGIN", row[16])
+            assertEquals("write_unconfirmed", row[9])
+            assertEquals("PLUGIN", row[17])
             assertEquals(listOf("0", "0", "0", "0", "0", "0"), row.takeLast(6))
         }
     }

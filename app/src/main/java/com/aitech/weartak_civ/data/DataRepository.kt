@@ -196,6 +196,7 @@ import com.aitech.weartak_civ.cep.model.payloads.Spo2TierEventPayload
 import com.aitech.weartak_civ.manager.NetworkManager
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -3622,6 +3623,14 @@ class DataRepository(
         prefs[CALLSIGN] ?: ""
     }
 
+    init {
+        repoScope.launch {
+            getCallsign.collect { callsign ->
+                _deviceInfo.value = DeviceInfo(MainActivity.device_uid, callsign)
+            }
+        }
+    }
+
     val getStandaloneCallsign: Flow<String> = context.dataStore.data.map { prefs ->
         prefs.standaloneCallsign()
     }
@@ -3901,6 +3910,7 @@ class DataRepository(
             prefs[CALLSIGN] = callsign
             prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_CALLSIGN, callsign, identity = true)
         }
+        _deviceInfo.update { it.copy(callsign = callsign) }
         if (changed) requestInteractionPliRefresh(PliRefreshReason.CALLSIGN_CHANGED)
     }
 

@@ -34,7 +34,7 @@ class DiagnosticsPackageTest {
     @Test fun packageContainsManifestAndBothLogs() = runBlocking {
         val positions = PositionLog(app)
         positions.setEnabled(true)
-        positions.record("watch", Location("gps").apply {
+        positions.record("watch", "RESOURCE-7", Location("gps").apply {
             time = 1_700_000_000_000
             elapsedRealtimeNanos = 123_000_000
             latitude = 41.5
@@ -59,7 +59,8 @@ class DiagnosticsPackageTest {
             parser.nextTag()
             assertEquals("MissionPackageManifest", parser.name)
             assertEquals("2", parser.getAttributeValue(null, "version"))
-            assertTrue(entries.getValue("FILES/positions.csv").contains("watch,2023-11-14T22:13:20Z,41.5,-87.25"))
+            assertTrue(entries.getValue("FILES/positions.csv")
+                .contains("RESOURCE-7,watch,2023-11-14T22:13:20Z,41.5,-87.25"))
             assertTrue(entries.getValue("FILES/diagnostics.json").contains("\"events\""))
             assertTrue(entries.getValue("FILES/README.txt").contains("68%"))
         } finally {

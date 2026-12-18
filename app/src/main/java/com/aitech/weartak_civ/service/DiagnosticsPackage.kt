@@ -65,15 +65,19 @@ internal object DiagnosticsPackage {
             }
             writeEntry("FILES/README.txt", """
                 Sensitive location history. Limit distribution.
+                device_id is the resource callsign captured with the fix; unavailable means it was not known.
+                device_uid is the stable WearTAK CoT UID and is retained for technical correlation.
                 Accuracy is Android Location.accuracy: estimated 68% horizontal radius in metres.
-                Empty accuracy means unavailable. Bearer and relay may be unknown.
+                Empty accuracy means unavailable. bearer is unknown unless a handoff was observed,
+                or none when a newly generated fix is known never to have been selected or sent.
                 Disposition describes observed handoffs, not receipt; untracked routes remain unknown.
                 never_sent is limited to newly generated fixes rejected before selection for reporting.
                 sent_immediately means a first-attempt handoff within one reporting interval of the fix and before another PLI.
                 buffered_sent_later means a later attempt or a handoff after that interval or another PLI.
                 These classifications do not prove how long a transport buffered a message.
                 untracked_offers lists plugin/companion offers, not successful transmission.
-                A blank route status means no result was observed. Relay status is not exposed.
+                A blank route status means no result was observed. Relay status is unknown because
+                the app has no telemetry that proves a position traversed another node.
                 TAK_SERVER and MULTICAST socket_written mean a socket write succeeded.
                 write_unconfirmed means no successful write was observed; partial writes are possible.
                 SITX api_accepted means its WebSocket accepted the message into its queue.
