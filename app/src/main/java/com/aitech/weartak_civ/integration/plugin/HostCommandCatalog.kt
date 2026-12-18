@@ -20,11 +20,14 @@ import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.MapActivity
 import com.aitech.weartak_civ.presentation.MapVoiceActions
 import com.aitech.weartak_civ.presentation.homeShortcutIntent
+import com.aitech.weartak_civ.presentation.hostedPluginMainUiRoute
 import com.aitech.weartak_civ.presentation.requestBloodhoundComplicationUpdate
+import com.aitech.weartak_civ.presentation.settingsShortcutIntent
 import com.aitech.weartak_civ.service.AdbProfile
 import com.aitech.weartak_civ.service.BloodhoundService
 import com.aitech.weartak_civ.service.LicenseManager
 import com.weartak.plugin.sdk.aidl.IWearTakPlugin
+import com.weartak.plugin.sdk.validation.PluginStringPolicy
 import androidx.core.content.ContextCompat
 import android.util.Log
 import java.io.IOException
@@ -38,6 +41,7 @@ import kotlinx.coroutines.withContext
 internal sealed interface HostCommandId {
     data class BuiltIn(val key: String) : HostCommandId
     data class PluginAction(val pluginId: String, val cardId: String) : HostCommandId
+    data class PluginOpen(val packageName: String) : HostCommandId
 }
 
 internal data class HostCommand(
@@ -104,7 +108,7 @@ internal class HostCommandCatalog(
         HomeShortcut.BLOODHOUND, HomeShortcut.SETTINGS, HomeShortcut.PLUGINS,
     ).associateBy { it.key }
 
-    suspend fun catalog(): HostCommandCatalogResult = withContext(Dispatchers.IO) {
+    suspend fun catalog(includePluginActions: Boolean = true): HostCommandCatalogResult = withContext(Dispatchers.IO) {
         val manualAlerts = try {
             loadManualAlerts()
         } catch (_: IOException) {
@@ -245,8 +249,22 @@ internal class HostCommandCatalog(
                 app.getString(R.string.host_command_map_filter, kind), false,
                 arguments = arguments)
         }
+        val plugins = app.pluginRepository.plugins.value
+        plugins.sortedBy { it.packageName }.forEach { plugin ->
+            val connection = coordinator.connectionToken(plugin.packageName)
+            if (connection != null && isOpenablePlugin(plugin.packageName, connection)) {
+                commands += HostCommand(
+                    HostCommandId.PluginOpen(plugin.packageName),
+                    PluginStringPolicy.truncateUtf8(
+                        app.getString(R.string.host_command_open_plugin, plugin.title), 256,
+                    ),
+                    readOnly = false,
+                    connection = connection,
+                )
+            }
+        }
         val unavailable = mutableMapOf<String, String>()
-        coordinator.pluginConnections.value.keys.sorted().forEach { pluginId ->
+        if (includePluginActions) coordinator.pluginConnections.value.keys.sorted().forEach { pluginId ->
             val connection = coordinator.connectionToken(pluginId)
             when (val result = coordinator.getHostedMainUi(pluginId)) {
                 is HostedPluginMainUiResult.Ready -> result.cards.forEach { card ->
@@ -274,7 +292,45 @@ internal class HostCommandCatalog(
         when (id) {
             is HostCommandId.BuiltIn -> dispatchBuiltIn(id.key)
             is HostCommandId.PluginAction -> dispatchPlugin(id)
+            is HostCommandId.PluginOpen -> HostCommandResult.Unavailable("Plugin snapshot required")
         }
+    }
+
+    internal suspend fun dispatchPluginOpen(command: HostCommand): HostCommandResult = withContext(Dispatchers.IO) {
+        val id = command.id as? HostCommandId.PluginOpen
+            ?: return@withContext HostCommandResult.Unavailable("Invalid plugin command")
+        val connection = command.connection
+            ?: return@withContext HostCommandResult.Unavailable("Plugin disconnected")
+        if (!eligible() || !LicenseManager.isLicenseValid() || !isOpenablePlugin(id.packageName, connection))
+            return@withContext HostCommandResult.Unavailable("Plugin unavailable")
+        val hosted = coordinator.supportsHostedMainUi(id.packageName)
+        if (!eligible() || !LicenseManager.isLicenseValid() || !isOpenablePlugin(id.packageName, connection))
+            return@withContext HostCommandResult.Unavailable("Plugin changed")
+        if (hosted) {
+            try {
+                app.startActivity(settingsShortcutIntent(app, hostedPluginMainUiRoute(id.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                HostCommandResult.Completed
+            } catch (error: ActivityNotFoundException) {
+                HostCommandResult.Unavailable("Plugin screen unavailable")
+            } catch (error: SecurityException) {
+                HostCommandResult.Unavailable("Plugin screen launch denied")
+            }
+        } else if (PluginActivityLauncher.launch(app, id.packageName, allowWearerReview = false)) {
+            HostCommandResult.Completed
+        } else {
+            HostCommandResult.Unavailable("Plugin screen unavailable")
+        }
+    }
+
+    private fun isOpenablePlugin(packageName: String, connection: IWearTakPlugin): Boolean {
+        val plugin = app.pluginRepository.plugins.value.singleOrNull { it.packageName == packageName }
+            ?: return false
+        return plugin.isEnabled && plugin.isLoaded &&
+            plugin.compatibility != PluginCompatibilityStatus.INCOMPATIBLE &&
+            plugin.title.isNotBlank() && coordinator.connectionToken(packageName) === connection &&
+            connection.asBinder().isBinderAlive &&
+            app.pluginManager.connectionFor(packageName)?.isVerifiedReadyTarget(connection) == true
     }
 
     suspend fun dispatchApproved(command: HostCommand, arguments: Map<String, String> = emptyMap()): HostCommandResult =
@@ -284,6 +340,7 @@ internal class HostCommandCatalog(
             arguments.values.any(String::isBlank)) return@withContext HostCommandResult.Unavailable("Invalid arguments")
         if (!LicenseManager.isLicenseValid()) return@withContext HostCommandResult.Unavailable("License unavailable")
         when (val id = command.id) {
+            is HostCommandId.PluginOpen -> dispatchPluginOpen(command)
             is HostCommandId.PluginAction -> {
                 val connection = command.connection ?: return@withContext HostCommandResult.Unavailable("Plugin disconnected")
                 val snapshot = command.actionSnapshot

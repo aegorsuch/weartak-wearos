@@ -24,6 +24,8 @@ import com.aitech.weartak_civ.service.LicenseManager
 import com.aitech.weartak_civ.service.BloodhoundService
 import com.aitech.weartak_civ.presentation.MapActivity
 import com.aitech.weartak_civ.presentation.MainActivity
+import com.aitech.weartak_civ.presentation.hostedPluginMainUiRoute
+import com.aitech.weartak_civ.presentation.settingsShortcutRoute
 import com.aitech.weartak_civ.presentation.requestBloodhoundComplicationUpdate
 import com.weartak.plugin.sdk.commands.v1.VoiceCommandArgumentV1
 import com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1 as Confirmation
@@ -67,12 +69,15 @@ import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLog
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class HostVoiceCommandV1ImplTest {
     private val app = mockk<WearTakApplication>(relaxed = true)
     private val repo = mockk<DataRepository>(relaxed = true)
     private val pluginRepository = mockk<HostPluginRepository>()
+    private val pluginManager = mockk<PluginManager>()
+    private val installedPlugins = MutableStateFlow<List<PluginUI>>(emptyList())
     private lateinit var coordinator: PluginSettingsCoordinator
     private lateinit var plugin: FakeWearTakPlugin
     private var active = true
@@ -94,14 +99,19 @@ class HostVoiceCommandV1ImplTest {
         every { preferences.preferences } returns alertPreferences
         every { saved.alerts } returns savedAlerts
         every { app.pluginRepository } returns pluginRepository
+        every { app.pluginManager } returns pluginManager
+        every { pluginManager.connectionFor(any()) } returns null
         every { app.getString(any()) } returns "Command"
         every { app.getString(any(), any()) } returns "Command"
         every { app.getString(R.string.host_command_start_manual_type, any()) } answers {
             "Start Alert ${secondArg<Array<out Any>>()[0]}"
         }
+        every { app.getString(R.string.host_command_open_plugin, any()) } answers {
+            "Open ${secondArg<Array<out Any>>()[0]}"
+        }
         every { app.getString(R.string.host_command_sos) } returns "SOS"
         every { app.getString(R.string.host_command_sos_gate_runner) } returns "SOS Gate Runner"
-        every { pluginRepository.plugins } returns MutableStateFlow(emptyList())
+        every { pluginRepository.plugins } returns installedPlugins
         every { repo.getCallsign } returns flowOf("ALPHA")
         every { repo.getTeam } returns flowOf("Cyan")
         every { repo.getRole } returns flowOf("Member")
@@ -118,6 +128,23 @@ class HostVoiceCommandV1ImplTest {
             MainUiCardParcel("ACTION", "sync", "Synchronize",
                 content = hostedActionContent("sync.action", "Sync", args = mapOf("batch" to value))),
         )))
+    }
+
+    private fun exposePlugin(packageName: String, title: String): Pair<FakeWearTakPlugin, PluginConnection> {
+        val target = FakeWearTakPlugin(packageName).apply {
+            pluginCapabilities = PluginCapabilitiesParcel(hostedMainUi = true)
+        }
+        val connection = mockk<PluginConnection>()
+        every { connection.isVerifiedReadyTarget(target) } returns true
+        every { connection.isVerifiedReadyTarget(neq(target)) } returns false
+        every { pluginManager.connectionFor(packageName) } returns connection
+        installedPlugins.value += PluginUI(
+            icon = null, title = title, desc = "", loadingStatus = PluginLoadingStatus.LOADED,
+            pluginId = packageName, versionName = "1", packageName = packageName,
+            compatibility = PluginCompatibilityStatus.COMPATIBLE, isLoaded = true, isEnabled = true,
+        )
+        coordinator.registerPlugin(packageName, target)
+        return target to connection
     }
 
     private fun service(uid: Int = Process.myUid()) = HostVoiceCommandV1Impl(
@@ -268,6 +295,182 @@ class HostVoiceCommandV1ImplTest {
                 service.confirmationControl.getPolicy(routine.commandId, "old-revision").code)
         } finally {
             service.close()
+        }
+    }
+
+    @Test fun contextualCatalogSkipsUnclassifiedPluginIpcButStillRevalidatesBuiltIns() {
+        val capabilities = AtomicInteger()
+        val schemas = AtomicInteger()
+        val counted = object : FakeWearTakPlugin(pluginId) {
+            override fun getCapabilities(): PluginCapabilitiesParcel {
+                capabilities.incrementAndGet()
+                return super.getCapabilities()
+            }
+
+            override fun getMainUiSchema(): PluginMainUiSchemaParcel {
+                schemas.incrementAndGet()
+                return super.getMainUiSchema()
+            }
+        }.apply {
+            pluginCapabilities = PluginCapabilitiesParcel(hostedMainUi = true)
+            setMainUiSchemaForTest(PluginMainUiSchemaParcel(cards = listOf(
+                MainUiCardParcel("ACTION", "sync", "Synchronize",
+                    content = hostedActionContent("sync.action", "Sync")),
+            )))
+        }
+        coordinator.registerPlugin(pluginId, counted)
+        val service = service()
+        try {
+            capabilities.set(0)
+            schemas.set(0)
+            val legacy = allCommands(service)
+            assertTrue(legacy.commands.any { it.sourcePluginId == pluginId })
+            assertTrue(capabilities.get() > 1)
+            assertEquals((legacy.commands.size + C.MAX_COMMANDS_PER_PAGE - 1) / C.MAX_COMMANDS_PER_PAGE,
+                capabilities.get())
+            assertEquals(capabilities.get(), schemas.get())
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            capabilities.set(0)
+            schemas.set(0)
+            val contextual = allCommands(service)
+            assertFalse(contextual.commands.any { it.sourcePluginId == pluginId })
+            val query = contextual.commands.single { it.commandId == "builtin.query.callsign" }
+            assertEquals(Confirmation.RISK_ROUTINE,
+                service.confirmationControl.getPolicy(query.commandId, contextual.revision).riskFlags)
+            assertEquals(C.OK, service.invoke(
+                VoiceCommandRequestV1("fast-query", contextual.revision!!, query.commandId),
+            ).code)
+            assertEquals(0, capabilities.get())
+            assertEquals(0, schemas.get())
+
+            savedAlerts.value = listOf("Test")
+            assertEquals(C.STALE_CATALOG, service.invoke(
+                VoiceCommandRequestV1("stale-query", contextual.revision!!, query.commandId),
+            ).code)
+            assertEquals(0, capabilities.get())
+            assertEquals(0, schemas.get())
+            val first = service.getCatalog(null)
+            val cursor = requireNotNull(first.nextCursor)
+            savedAlerts.value = listOf("Test", "Second")
+            assertEquals(C.STALE_CATALOG, service.getCatalog(cursor).code)
+            assertEquals(0, capabilities.get())
+            assertEquals(0, schemas.get())
+        } finally {
+            service.close()
+        }
+    }
+
+    @Test fun contextualPluginOpenEntriesUseConnectedPackagesAndKeepDuplicateTitles() {
+        val names = listOf("Jumpmaster Dev", "LACE", "MOPP", "Sextant", "TAK CAD", "LACE")
+        val packages = names.indices.map { "org.example.plugin$it" }
+        packages.zip(names).forEach { (pkg, name) -> exposePlugin(pkg, name) }
+        val service = service()
+        try {
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            val catalog = allCommands(service)
+            val commands = catalog.commands.filter { it.commandId.startsWith("plugin.open.") }
+            assertEquals(names.map { "Open $it" }, commands.map { it.label })
+            assertEquals(packages, commands.map { it.sourcePluginId })
+            assertEquals(packages.size, commands.map { it.commandId }.toSet().size)
+            commands.forEach {
+                assertEquals(76, it.commandId.length)
+                assertTrue(it.arguments.isEmpty())
+                assertFalse(it.confirmationRequired)
+                assertEquals(Confirmation.RISK_ROUTINE,
+                    service.confirmationControl.getPolicy(it.commandId, catalog.revision).riskFlags)
+            }
+            assertFalse(catalog.commands.any { it.commandId.startsWith("plugin.") && !it.commandId.startsWith("plugin.open.") })
+        } finally {
+            service.close()
+        }
+    }
+
+    @Test fun contextualPluginOpenLaunchesHostedScreenWithoutInvokingActions() {
+        val pkg = "org.example.sextant"
+        val (target, _) = exposePlugin(pkg, "Sextant")
+        mockkObject(LicenseManager)
+        val service = service()
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            val catalog = allCommands(service)
+            val command = catalog.commands.single { it.sourcePluginId == pkg }
+            assertEquals(C.ACCEPTED, service.invoke(
+                VoiceCommandRequestV1("open-plugin", catalog.revision!!, command.commandId),
+            ).code)
+            val intent = slot<Intent>()
+            verify(exactly = 1) { app.startActivity(capture(intent)) }
+            assertEquals(hostedPluginMainUiRoute(pkg), settingsShortcutRoute(intent.captured))
+            assertTrue(target.mainUiActions.isEmpty())
+        } finally {
+            service.close()
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun invalidPluginTitleDoesNotBreakOtherCommands() {
+        exposePlugin("org.example.invalid", "Invalid\nTitle")
+        exposePlugin("org.example.long", "A".repeat(256))
+        val service = service()
+        try {
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            val catalog = allCommands(service)
+            assertEquals(C.OK, catalog.code)
+            assertTrue(catalog.commands.any { it.commandId == "builtin.map.open" })
+            assertFalse(catalog.commands.any { it.sourcePluginId == "org.example.invalid" })
+            val longTitle = catalog.commands.single { it.sourcePluginId == "org.example.long" }
+            assertTrue(longTitle.label.toByteArray(Charsets.UTF_8).size <= C.MAX_LABEL_BYTES)
+        } finally {
+            service.close()
+        }
+    }
+
+    @Test fun pluginOpenFailsClosedOnChangedConnectionOrTrust() = runBlocking {
+        val pkg = "org.example.mopp"
+        val (target, trust) = exposePlugin(pkg, "MOPP")
+        mockkObject(LicenseManager)
+        val service = service()
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            val catalog = allCommands(service)
+            val command = catalog.commands.single { it.sourcePluginId == pkg }
+            coordinator.registerPlugin(pkg, FakeWearTakPlugin(pkg))
+            assertEquals(C.STALE_CATALOG, service.invoke(
+                VoiceCommandRequestV1("open-stale", catalog.revision!!, command.commandId),
+            ).code)
+            coordinator.registerPlugin(pkg, target)
+            val adapter = HostCommandCatalog(app, coordinator, HostCommandConfirmation { _, _, _ -> false })
+            val local = adapter.catalog(includePluginActions = false).commands.single {
+                it.id == HostCommandId.PluginOpen(pkg)
+            }
+            every { trust.isVerifiedReadyTarget(target) } returns false
+            assertTrue(adapter.dispatchPluginOpen(local) is HostCommandResult.Unavailable)
+            assertTrue(adapter.catalog(includePluginActions = false).commands.none { it.id == local.id })
+            verify(exactly = 0) { app.startActivity(any()) }
+        } finally {
+            service.close()
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun pluginOpenRejectsInvalidLicense() {
+        val pkg = "org.example.mopp"
+        exposePlugin(pkg, "MOPP")
+        mockkObject(LicenseManager)
+        val service = service()
+        try {
+            every { LicenseManager.isLicenseValid() } returns false
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            val catalog = allCommands(service)
+            val command = catalog.commands.single { it.sourcePluginId == pkg }
+            assertEquals(C.FAILED, service.invoke(
+                VoiceCommandRequestV1("open-no-license", catalog.revision!!, command.commandId),
+            ).code)
+            verify(exactly = 0) { app.startActivity(any()) }
+        } finally {
+            service.close()
+            unmockkObject(LicenseManager)
         }
     }
 

@@ -220,6 +220,7 @@
     <string name="callsign">Callsign</string>
     <string name="host_command_battery">Battery</string>
     <string name="host_command_open_map">Open Map</string>
+    <string name="host_command_open_plugin">Open %1$s</string>
     <string name="host_command_drop_friendly">Drop Friendly at my location</string>
     <string name="host_command_drop_marker">Drop marker at my location</string>
     <string name="host_command_send_chat">Send chat</string>

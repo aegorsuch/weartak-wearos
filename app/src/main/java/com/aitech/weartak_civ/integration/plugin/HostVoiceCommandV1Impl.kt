@@ -150,6 +150,8 @@ internal class HostVoiceCommandV1Impl(
                     return@synchronized record(C.INACTIVE)
                 }
                 result(if (queued) C.CONFIRMATION_REQUIRED else C.FAILED)
+            } else if (entry.local.id is HostCommandId.PluginOpen) {
+                resultFor(request, entry, runBlocking { adapter.dispatchPluginOpen(entry.local) })
             } else if ((entry.local.id as? HostCommandId.BuiltIn)?.key in DIRECT_BUILT_IN_ACTIONS) {
                 val arguments = request.arguments.associate { it.name to requireNotNull(it.stringValue) }
                 if (arguments.values.any(String::isBlank) || !adapter.validArguments(entry.local, arguments)) {
@@ -169,18 +171,24 @@ internal class HostVoiceCommandV1Impl(
     }
 
     private fun readEntries(): List<Entry>? {
-        val catalog = runBlocking { adapter.catalog() }
+        // Contextual policy currently excludes every plugin action as unclassified.
+        val catalog = runBlocking { adapter.catalog(includePluginActions = !inContext) }
         if (catalog.unavailablePlugins.isNotEmpty()) return null
         val canConfirm = inContext || confirmationsAvailable()
         val entries = catalog.commands.filter {
             (!it.confirmationRequired || canConfirm) && (!inContext || risk(it) != Confirmation.RISK_UNCLASSIFIED)
-        }.map { command ->
+        }.mapNotNull { command ->
             val id = when (val localId = command.id) {
                 is HostCommandId.BuiltIn ->
                     if (localId.key == "open.map") "builtin.map.open" else "builtin.${localId.key}"
                 is HostCommandId.PluginAction -> "plugin.${digest("${localId.pluginId}\u0000${localId.cardId}")}"
+                is HostCommandId.PluginOpen -> "plugin.open.${digest(localId.packageName)}"
             }
-            val pluginId = (command.id as? HostCommandId.PluginAction)?.pluginId
+            val pluginId = when (val id = command.id) {
+                is HostCommandId.PluginAction -> id.pluginId
+                is HostCommandId.PluginOpen -> id.packageName
+                else -> null
+            }
             val output = when ((command.id as? HostCommandId.BuiltIn)?.key) {
                 "query.callsign", "query.team", "query.role", "query.route_session" -> C.TYPE_STRING
                 "query.battery" -> C.TYPE_LONG
@@ -201,7 +209,12 @@ internal class HostVoiceCommandV1Impl(
                 outputs = output?.let { listOf(VoiceCommandArgumentSpecV1("value", command.label, it, true)) }
                     ?: emptyList(),
             )
-            Entry(command, wire)
+            if (command.id is HostCommandId.PluginOpen &&
+                Validator.validateCommand(wire) is ContractValidationResult.Err
+            ) {
+                Log.w("HostVoiceCommand", "Plugin open command rejected: invalid metadata")
+                null
+            } else Entry(command, wire)
         }
         if (entries.map { it.wire.commandId }.toSet().size != entries.size ||
             entries.any { Validator.validateCommand(it.wire) is ContractValidationResult.Err }
@@ -331,6 +344,7 @@ internal class HostVoiceCommandV1Impl(
     }
 
     private fun risk(command: HostCommand): Int {
+        if (command.id is HostCommandId.PluginOpen) return Confirmation.RISK_ROUTINE
         val key = (command.id as? HostCommandId.BuiltIn)?.key ?: return Confirmation.RISK_UNCLASSIFIED
         return when {
             key in DELETION_ACTIONS -> Confirmation.RISK_DELETION

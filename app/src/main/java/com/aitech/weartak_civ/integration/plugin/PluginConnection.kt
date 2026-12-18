@@ -98,6 +98,10 @@ class PluginConnection(
     @Volatile private var hailDataEligible = false
     @Volatile private var ready = false
     internal val hasVerifiedTrust: Boolean get() = trustVerified && !closed
+    internal fun isVerifiedReadyTarget(target: IWearTakPlugin): Boolean =
+        ready && trustVerified && !closed && pluginBinder === target.asBinder() &&
+            pluginBinder?.isBinderAlive == true && manager.connectionFor(pluginPackage) === this &&
+            manager.isEnabled(pluginPackage)
     private val dittoPdlModeState = DittoPdlModeState()
     internal val dittoPdlMode = dittoPdlModeState.mode
     internal val dittoMeshStatus = dittoPdlModeState.mesh
