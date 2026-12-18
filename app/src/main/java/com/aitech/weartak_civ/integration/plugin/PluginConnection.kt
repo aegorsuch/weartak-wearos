@@ -90,6 +90,7 @@ class PluginConnection(
     @Volatile private var hostPpgV1: PpgHostV1Impl? = null
     @Volatile private var pluginOnlyPliProducer: PluginOnlyPliProducer? = null
     private var hostServicesV1: HostServicesV1Impl? = null
+    private var hostVoiceCommandV1: HostVoiceCommandV1Impl? = null
     @Volatile private var hostOpenVpnServicesV1: HostOpenVpnServicesV1Impl? = null
     private val stateLock = Any()
     @Volatile private var closed = false
@@ -611,6 +612,10 @@ class PluginConnection(
             })
         } else null
         val services = HostServicesV1Impl(app, pluginPackage, pluginUid)
+        val voiceCommands = HostVoiceCommandV1Impl(app, manager.settingsCoordinator, pluginUid, sessionActive = {
+            !closed && ready && trustVerified && pluginBinder === service && service.isBinderAlive &&
+                manager.connectionFor(pluginPackage) === this
+        })
         val openVpnServices = if (pluginPackage == OpenVpnHostContract.PLUGIN_PACKAGE) {
             HostOpenVpnServicesV1Impl(
                 app,
@@ -684,6 +689,7 @@ class PluginConnection(
                 laceControl?.close()
                 controlV3?.close()
                 services.close()
+                voiceCommands.close()
                 openVpnServices?.close()
                 transportV1.closeBinding(TransportCloseReason.STOPPED)
                 return
@@ -692,6 +698,7 @@ class PluginConnection(
             hostCallback = callback
             hostPcmControlV3 = controlV3
             hostServicesV1 = services
+            hostVoiceCommandV1 = voiceCommands
             hostOpenVpnServicesV1 = openVpnServices
             hostMoppControl = moppControl
             hostLaceControl = laceControl
@@ -715,6 +722,10 @@ class PluginConnection(
                     com.weartak.plugin.sdk.MainUiActionContract.PRESENTATION_VERSION)
                 putInt(HostServicesContract.EXTRA_VERSION, HostServicesContract.VERSION)
                 putBinder(HostServicesContract.EXTRA_BINDER, services.asBinder())
+                putInt(com.weartak.plugin.sdk.commands.v1.VoiceCommandContractV1.EXTRA_VERSION,
+                    com.weartak.plugin.sdk.commands.v1.VoiceCommandContractV1.VERSION)
+                putBinder(com.weartak.plugin.sdk.commands.v1.VoiceCommandContractV1.EXTRA_CONTROL,
+                    voiceCommands.asBinder())
                 if (openVpnServices != null) {
                     putInt(OpenVpnHostContract.EXTRA_VERSION, OpenVpnHostContract.API_VERSION)
                     putBinder(OpenVpnHostContract.EXTRA_BINDER, openVpnServices.asBinder())
@@ -1004,6 +1015,8 @@ class PluginConnection(
             mainHandler.removeCallbacks(handshakeTimeout)
             mainHandler.removeCallbacks(audioHealthTimeout)
             hostServicesV1?.close()
+            hostVoiceCommandV1?.close()
+            hostVoiceCommandV1 = null
             hostOpenVpnServicesV1?.close()
             closeHostPcmControlV3()
             transportToClose = hostTransportV1

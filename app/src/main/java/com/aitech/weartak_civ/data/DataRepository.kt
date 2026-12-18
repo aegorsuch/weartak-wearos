@@ -3518,6 +3518,24 @@ class DataRepository(
         updateJournalMarker(last.uid) { null }
     }
 
+    internal fun latestVoiceClearMarker(): DroppedMarker? = synchronized(markerJournalLock) {
+        val valid = _droppedMarkerList.value.filter { marker ->
+            val location = marker.location
+            marker.uid.isNotBlank() && marker.cotType != MarkerCotType.CLEAR &&
+                !marker.waitingForUpdatedLocation && location != null &&
+                location.lat.isFinite() && location.lon.isFinite() &&
+                location.lat in -90.0..90.0 && location.lon in -180.0..180.0
+        }
+        val newest = valid.maxOfOrNull { it.timeDropped } ?: return@synchronized null
+        valid.singleOrNull { it.timeDropped == newest }
+    }
+
+    internal fun requestVoiceClearLastIfUnchanged(marker: DroppedMarker, eligible: () -> Boolean): Boolean =
+        synchronized(markerJournalLock) {
+            if (!eligible() || latestVoiceClearMarker() != marker) return@synchronized false
+            updateJournalMarker(marker.uid) { null }
+        }
+
     suspend fun requestClearAll(): Boolean = synchronized(markerJournalLock) {
         val uids = _droppedMarkerList.value.map { it.uid }.distinct()
         if (uids.isEmpty()) return@synchronized false
@@ -4643,6 +4661,8 @@ class DataRepository(
 
     private val _chatRequestFromUI = MutableSharedFlow<SendChatRequest>(extraBufferCapacity = 64)
     val chatRequestFromUI: SharedFlow<SendChatRequest> = _chatRequestFromUI
+    internal fun isVoiceChatPipelineReady(): Boolean =
+        _chatRequestFromUI.subscriptionCount.value > 0 && _chatRequestSend.subscriptionCount.value > 0
 
     private val _automatedChatRequest = MutableSharedFlow<SendChatRequest>(extraBufferCapacity = 64)
     val automatedChatRequest: SharedFlow<SendChatRequest> = _automatedChatRequest

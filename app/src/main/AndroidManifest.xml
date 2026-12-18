@@ -117,6 +117,10 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault">
         <activity
+            android:name=".integration.plugin.HostCommandConfirmationActivity"
+            android:exported="false"
+            android:excludeFromRecents="true" />
+        <activity
             android:name=".presentation.CertificateImportActivity"
             android:exported="false"
             android:excludeFromRecents="true" />

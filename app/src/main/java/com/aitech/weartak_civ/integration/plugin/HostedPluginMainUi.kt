@@ -28,6 +28,24 @@ internal data class HostedPluginMainUiAction(
     val showTitle: Boolean = true,
 )
 
+internal data class HostedPluginActionSnapshot(
+    val cardId: String,
+    val title: String,
+    val subtitle: String?,
+    val actionId: String,
+    val actionLabel: String,
+    val enabled: Boolean,
+    val args: Map<String, String?>,
+)
+
+internal fun HostedPluginMainUiCard.actionSnapshot(): HostedPluginActionSnapshot? {
+    val action = action ?: return null
+    return HostedPluginActionSnapshot(
+        cardId, title, subtitle, action.actionId, action.actionLabel, action.enabled,
+        action.args.keySet().associateWith { action.args.getString(it) },
+    )
+}
+
 internal sealed interface HostedPluginMainUiResult {
     data class Ready(val cards: List<HostedPluginMainUiCard>) : HostedPluginMainUiResult
     data object NotConnected : HostedPluginMainUiResult
