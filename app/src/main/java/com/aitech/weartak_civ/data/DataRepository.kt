@@ -2627,42 +2627,47 @@ class DataRepository(
     // Backend-only mutators (UI never calls these)
     suspend fun appendDroppedMarker(item: DroppedMarker) = markerIngressMutex.withLock {
         deletedLocalPointUids.remove(item.uid)
-        _droppedMarkerList.emit(_droppedMarkerList.value + item)
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value + item
+        }
     }
 
     suspend fun changeDroppedMarkerCotTypeStatusByUid(uid: String, cotType: MarkerCotType, enqueuedToBeSent: Boolean, waitingForUpdatedLocation: Boolean) {
-        val updatedMarkers = _droppedMarkerList.value.map {
-            if (it.uid == uid) {
-                it.copy(cotType = cotType, enqueuedToBeSent = enqueuedToBeSent, waitingForUpdatedLocation = waitingForUpdatedLocation)
-            } else { it }
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value.map {
+                if (it.uid == uid) {
+                    it.copy(cotType = cotType, enqueuedToBeSent = enqueuedToBeSent, waitingForUpdatedLocation = waitingForUpdatedLocation)
+                } else { it }
+            }
         }
-        _droppedMarkerList.emit(updatedMarkers)
     }
 
     suspend fun changeDroppedMarkerLocationByUid(uid: String, location: LocationSnapshot?) {
-        val updatedMarkers = _droppedMarkerList.value.map {
-            if (it.uid == uid) {
-                it.copy(location = location)
-            } else { it }
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value.map {
+                if (it.uid == uid) it.copy(location = location) else it
+            }
         }
-        _droppedMarkerList.emit(updatedMarkers)
     }
 
     suspend fun changeDroppedMarkerCotTypeByUid(uid: String, cotType: MarkerCotType) {
-        val updatedMarkers = _droppedMarkerList.value.map {
-            if (it.uid == uid) {
-                it.copy(cotType = cotType)
-            } else { it }
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value.map {
+                if (it.uid == uid) it.copy(cotType = cotType) else it
+            }
         }
-        _droppedMarkerList.emit(updatedMarkers)
     }
 
     suspend fun removeMarkerByUid(uid: String) {
-        _droppedMarkerList.emit(_droppedMarkerList.value.filterNot { it.uid == uid })
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value.filterNot { it.uid == uid }
+        }
     }
 
     suspend fun storeDroppedMarkerList(droppedMarkerList: List<DroppedMarker>) {
-        _droppedMarkerList.emit(droppedMarkerList)
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = droppedMarkerList
+        }
     }
 
     private val importedMapShapePersistence = ImportedMapShapePersistence(
@@ -3519,22 +3524,51 @@ class DataRepository(
     }
 
     internal fun latestVoiceClearMarker(): DroppedMarker? = synchronized(markerJournalLock) {
-        val valid = _droppedMarkerList.value.filter { marker ->
+        val active = _droppedMarkerList.value.filter { it.cotType != MarkerCotType.CLEAR }
+        val newest = active.maxOfOrNull { it.timeDropped } ?: return@synchronized null
+        active.singleOrNull { it.timeDropped == newest }?.takeIf { marker ->
             val location = marker.location
-            marker.uid.isNotBlank() && marker.cotType != MarkerCotType.CLEAR &&
+            marker.uid.isNotBlank() && _droppedMarkerList.value.count { it.uid == marker.uid } == 1 &&
                 !marker.waitingForUpdatedLocation && location != null &&
                 location.lat.isFinite() && location.lon.isFinite() &&
                 location.lat in -90.0..90.0 && location.lon in -180.0..180.0
         }
-        val newest = valid.maxOfOrNull { it.timeDropped } ?: return@synchronized null
-        valid.singleOrNull { it.timeDropped == newest }
     }
 
     internal fun requestVoiceClearLastIfUnchanged(marker: DroppedMarker, eligible: () -> Boolean): Boolean =
         synchronized(markerJournalLock) {
-            if (!eligible() || latestVoiceClearMarker() != marker) return@synchronized false
+            if (!eligible() || latestVoiceClearMarker() != marker || !voiceMarkerMatchesJournal(marker))
+                return@synchronized false
             updateJournalMarker(marker.uid) { null }
         }
+
+    internal fun voiceMarkerByTitle(title: String): DroppedMarker? = synchronized(markerJournalLock) {
+        val normalized = title.trim().takeIf { it.isNotEmpty() && it.none(Char::isISOControl) }
+            ?: return@synchronized null
+        val marker = _droppedMarkerList.value.filter {
+            it.cotType != MarkerCotType.CLEAR && it.title.trim().equals(normalized, ignoreCase = true)
+        }.singleOrNull()?.takeIf { it.uid.isNotBlank() } ?: return@synchronized null
+        marker.takeIf { selected -> _droppedMarkerList.value.count { it.uid == selected.uid } == 1 }
+    }
+
+    internal fun requestVoiceClearTitleIfUnchanged(
+        title: String, marker: DroppedMarker, eligible: () -> Boolean,
+    ): Boolean = synchronized(markerJournalLock) {
+        if (!eligible() || voiceMarkerByTitle(title) != marker || !voiceMarkerMatchesJournal(marker))
+            return@synchronized false
+        updateJournalMarker(marker.uid) { null }
+    }
+
+    private fun voiceMarkerMatchesJournal(marker: DroppedMarker): Boolean {
+        val effective = markerIntentJournal.read().effective
+        if (effective.containsKey(marker.uid)) {
+            val recorded = effective[marker.uid] ?: return false
+            if (recorded.copy(enqueuedToBeSent = marker.enqueuedToBeSent,
+                    waitingForUpdatedLocation = marker.waitingForUpdatedLocation) != marker
+            ) return false
+        }
+        return true
+    }
 
     suspend fun requestClearAll(): Boolean = synchronized(markerJournalLock) {
         val uids = _droppedMarkerList.value.map { it.uid }.distinct()

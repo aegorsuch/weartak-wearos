@@ -147,6 +147,10 @@ internal class HostCommandCatalog(
                 )),
             HostCommand(HostCommandId.BuiltIn("marker.clear_last"), app.getString(R.string.host_command_clear_last_point),
                 false, confirmationRequired = true),
+            HostCommand(HostCommandId.BuiltIn("marker.clear_by_title"), app.getString(R.string.host_command_clear_point_by_title),
+                false, confirmationRequired = true, arguments = listOf(
+                    HostCommandArgument("title", app.getString(R.string.host_command_title)),
+                )),
             HostCommand(HostCommandId.BuiltIn("marker.target"), app.getString(R.string.host_command_marker_target),
                 false, arguments = listOf(
                     HostCommandArgument("marker_id", app.getString(R.string.host_command_marker_id)),
@@ -338,6 +342,13 @@ internal class HostCommandCatalog(
                         ?: return@withContext HostCommandResult.Unavailable("Marker unavailable")
                     if (app.repo.requestVoiceClearLastIfUnchanged(marker, eligible)) HostCommandResult.Completed
                     else HostCommandResult.Unavailable("Last marker changed")
+                }
+                "marker.clear_by_title" -> {
+                    val marker = command.markerSnapshot
+                        ?: return@withContext HostCommandResult.Unavailable("Marker unavailable")
+                    if (app.repo.requestVoiceClearTitleIfUnchanged(arguments.getValue("title"), marker, eligible))
+                        HostCommandResult.Completed
+                    else HostCommandResult.Unavailable("Marker changed or unavailable")
                 }
                 "marker.target", "bloodhound.start_marker", "bloodhound.stop_marker" -> {
                     val marker = localMarker(arguments.getValue("marker_id"))
@@ -541,10 +552,20 @@ internal class HostCommandCatalog(
             else -> true
         }
 
-    internal fun prepareConfirmation(command: HostCommand): HostCommand? =
-        if (command.id == HostCommandId.BuiltIn("marker.clear_last")) {
-            app.repo.latestVoiceClearMarker()?.let { command.copy(markerSnapshot = it) }
-        } else command
+    internal fun prepareConfirmation(command: HostCommand, arguments: Map<String, String>): HostCommand? =
+        when (command.id) {
+            HostCommandId.BuiltIn("marker.clear_last") ->
+                app.repo.latestVoiceClearMarker()?.let { command.copy(markerSnapshot = it) }
+            HostCommandId.BuiltIn("marker.clear_by_title") ->
+                arguments["title"]?.let(app.repo::voiceMarkerByTitle)?.let { command.copy(markerSnapshot = it) }
+            else -> command
+        }
+
+    internal fun confirmationTargetCurrent(command: HostCommand, arguments: Map<String, String>): Boolean =
+        if (command.id == HostCommandId.BuiltIn("marker.clear_by_title")) {
+            command.markerSnapshot != null &&
+                arguments["title"]?.let(app.repo::voiceMarkerByTitle) == command.markerSnapshot
+        } else true
 
     private fun manualAlertOption(input: String): String? =
         ManualAlertTypes.options.singleOrNull {

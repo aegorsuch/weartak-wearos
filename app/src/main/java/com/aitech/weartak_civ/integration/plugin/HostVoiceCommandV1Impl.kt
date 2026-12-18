@@ -121,11 +121,12 @@ internal class HostVoiceCommandV1Impl(
             val response = if (entry.wire.confirmationRequired) {
                 val arguments = request.arguments.associate { it.name to requireNotNull(it.stringValue) }
                 if (!adapter.validArguments(entry.local, arguments)) return@synchronized record(C.INVALID_REQUEST)
-                val prepared = adapter.prepareConfirmation(entry.local) ?: return@synchronized record(C.NOT_FOUND)
+                val prepared = adapter.prepareConfirmation(entry.local, arguments) ?: return@synchronized record(C.NOT_FOUND)
                 val details = confirmationDetails(prepared, arguments)
                 val stillCurrent: suspend () -> Boolean = {
                     synchronized(lock) {
-                        active() && snapshot?.revision == current.revision && readEntries() == current.entries
+                        active() && snapshot?.revision == current.revision && readEntries() == current.entries &&
+                            adapter.confirmationTargetCurrent(prepared, arguments)
                     }
                 }
                 val execute: suspend () -> HostCommandResult = {
@@ -355,7 +356,7 @@ internal class HostVoiceCommandV1Impl(
             "map.pitch", "map.layer.set", "map.team.set", "map.role.set", "map.leo_role.set",
             "map.channel.set",
         )
-        val DELETION_ACTIONS = setOf("marker.clear_last", "marker.delete", "map.clear")
+        val DELETION_ACTIONS = setOf("marker.clear_last", "marker.clear_by_title", "marker.delete", "map.clear")
         val ALERT_ACTIONS = setOf("alerts.send_sos", "alerts.sos", "alerts.sos_gate_runner",
             "alerts.start_manual", "alerts.cancel")
         val ROUTINE_BUILT_INS = setOf(

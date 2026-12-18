@@ -230,6 +230,7 @@
     <string name="host_command_title">Title</string>
     <string name="host_command_marker_delete">Delete marker</string>
     <string name="host_command_clear_last_point">Clear last point</string>
+    <string name="host_command_clear_point_by_title">Clear point by title</string>
     <string name="host_command_marker_target">Show marker on map</string>
     <string name="host_command_bloodhound_start">Bloodhound to marker</string>
     <string name="host_command_bloodhound_stop">Stop bloodhounding marker</string>

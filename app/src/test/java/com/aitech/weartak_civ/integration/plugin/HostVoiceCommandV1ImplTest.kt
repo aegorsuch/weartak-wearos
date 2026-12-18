@@ -217,7 +217,7 @@ class HostVoiceCommandV1ImplTest {
             "map.team.set", "map.role.set", "map.leo_role.set", "map.channel.set",
         )
         routine.forEach { assertFalse(it, commands.getValue("builtin.$it").confirmationRequired) }
-        listOf("marker.clear_last", "marker.delete", "map.clear", "alerts.sos", "alerts.cancel").forEach {
+        listOf("marker.clear_last", "marker.clear_by_title", "marker.delete", "map.clear", "alerts.sos", "alerts.cancel").forEach {
             assertTrue(it, commands.getValue("builtin.$it").confirmationRequired)
         }
         assertTrue(commands.values.single { it.sourcePluginId == pluginId }.confirmationRequired)
@@ -752,6 +752,154 @@ class HostVoiceCommandV1ImplTest {
             assertEquals(HostCommandResult.Completed, requireNotNull(pending).invoke())
             assertEquals(setOf("older", "selected"), localRepo.droppedMarkerList.value.map { it.uid }.toSet())
         } finally {
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun clearNamedPointRejectsUnknownAmbiguousAndChangedTargets() = runBlocking {
+        MainActivity.device_uid = "voice-test-watch"
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("voice-marker-${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val localRepo = DataRepository(context, markerJournalPreferences = prefs)
+        every { app.repo } returns localRepo
+        mockkObject(LicenseManager)
+        val service = service()
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            val catalog = allCommands(service)
+            val command = catalog.commands.single { it.commandId == "builtin.marker.clear_by_title" }
+            assertTrue(command.confirmationRequired)
+            assertEquals(listOf("title"), command.arguments.map { it.name })
+            fun request(id: String, title: String) = VoiceCommandRequestV1(
+                id, catalog.revision!!, command.commandId,
+                listOf(VoiceCommandArgumentV1("title", C.TYPE_STRING, stringValue = title)),
+            )
+            assertEquals(C.NOT_FOUND, service.invoke(request("missing", "Pizza")).code)
+            assertNull(pending)
+            assertTrue(localRepo.requestMarkerDrop("friendly", "Pizza", "", 100, 38.0, -77.0, "pizza"))
+            assertTrue(localRepo.requestMarkerDrop("friendly", "Other", "", 200, 39.0, -78.0, "other"))
+            val adapter = HostCommandCatalog(app, coordinator, HostCommandConfirmation { _, _, _ -> true })
+            val localCommand = adapter.catalog().commands.single { it.id == HostCommandId.BuiltIn("marker.clear_by_title") }
+            val args = mapOf("title" to "pizza")
+            val prepared = requireNotNull(adapter.prepareConfirmation(localCommand, args))
+            assertTrue(adapter.confirmationTargetCurrent(prepared, args))
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("edit", " pizza ")).code)
+            assertTrue(requireNotNull(confirmationDetails).contains("Pizza"))
+            assertTrue(requireNotNull(confirmationDetails).contains("pizza"))
+            assertTrue(localRepo.requestChangeMarkerTitle("pizza", "Changed"))
+            assertFalse(adapter.confirmationTargetCurrent(prepared, args))
+            assertTrue(requireNotNull(pending).invoke() is HostCommandResult.Unavailable)
+            assertEquals(setOf("pizza", "other"), localRepo.droppedMarkerList.value.map { it.uid }.toSet())
+
+            assertTrue(localRepo.requestChangeMarkerTitle("pizza", "Pizza"))
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("duplicate-after-stage", "Pizza")).code)
+            assertTrue(localRepo.requestMarkerDrop("friendly", "PIZZA", "", 300, 40.0, -79.0, "duplicate"))
+            assertTrue(requireNotNull(pending).invoke() is HostCommandResult.Unavailable)
+            pending = null
+            assertEquals(C.NOT_FOUND, service.invoke(request("duplicate", "pizza")).code)
+            assertNull(pending)
+            assertEquals(setOf("pizza", "other", "duplicate"), localRepo.droppedMarkerList.value.map { it.uid }.toSet())
+            localRepo.removeMarkerByUid("duplicate")
+            val marker = localRepo.droppedMarkerList.value.single { it.uid == "pizza" }
+            localRepo.appendDroppedMarker(marker.copy(title = "Different"))
+            assertEquals(C.NOT_FOUND, service.invoke(request("duplicate-uid", "Pizza")).code)
+            assertEquals(3, localRepo.droppedMarkerList.value.size)
+            localRepo.storeDroppedMarkerList(listOf(marker.copy(title = "Diverged")))
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("diverged", "Diverged")).code)
+            assertTrue(requireNotNull(pending).invoke() is HostCommandResult.Unavailable)
+            assertEquals(listOf("pizza"), localRepo.droppedMarkerList.value.map { it.uid })
+        } finally {
+            service.close()
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun clearLastNeverSkipsNewerUnresolvedMarker() = runBlocking {
+        MainActivity.device_uid = "voice-test-watch"
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("voice-marker-${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val localRepo = DataRepository(context, markerJournalPreferences = prefs)
+        every { app.repo } returns localRepo
+        mockkObject(LicenseManager)
+        val service = service()
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            assertTrue(localRepo.requestMarkerDrop("friendly", "Older", "", 100, 38.0, -77.0, "older"))
+            val catalog = allCommands(service)
+            fun request(id: String) = VoiceCommandRequestV1(id, catalog.revision!!, "builtin.marker.clear_last")
+            val unresolved = DataRepository.DroppedMarker(
+                DataRepository.MarkerCotType.DROP, "newer", DataRepository.MarkerType.FRIENDLY, "Newer", "",
+                200, null, true, true,
+            )
+            localRepo.appendDroppedMarker(unresolved)
+            assertEquals(C.NOT_FOUND, service.invoke(request("newer-pending")).code)
+            assertNull(pending)
+            assertEquals(setOf("older", "newer"), localRepo.droppedMarkerList.value.map { it.uid }.toSet())
+            localRepo.removeMarkerByUid("newer")
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("pending-after-stage")).code)
+            localRepo.appendDroppedMarker(unresolved)
+            assertTrue(requireNotNull(pending).invoke() is HostCommandResult.Unavailable)
+            assertEquals(setOf("older", "newer"), localRepo.droppedMarkerList.value.map { it.uid }.toSet())
+            localRepo.removeMarkerByUid("newer")
+            localRepo.appendDroppedMarker(unresolved.copy(timeDropped = 100))
+            assertEquals(C.NOT_FOUND, service.invoke(request("newest-tie")).code)
+            localRepo.removeMarkerByUid("newer")
+            val older = localRepo.droppedMarkerList.value.single()
+            localRepo.appendDroppedMarker(older.copy(title = "Duplicate UID", timeDropped = 200))
+            assertEquals(C.NOT_FOUND, service.invoke(request("duplicate-uid-last")).code)
+            localRepo.storeDroppedMarkerList(listOf(older.copy(title = "Diverged")))
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request("diverged-last")).code)
+            assertTrue(requireNotNull(pending).invoke() is HostCommandResult.Unavailable)
+            assertEquals(listOf("older"), localRepo.droppedMarkerList.value.map { it.uid })
+        } finally {
+            service.close()
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun clearNamedPointUsesContextualConfirmationBeforeDeletingExactTarget() = runBlocking {
+        MainActivity.device_uid = "voice-test-watch"
+        available = false
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("voice-marker-${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val localRepo = DataRepository(context, markerJournalPreferences = prefs)
+        every { app.repo } returns localRepo
+        mockkObject(LicenseManager)
+        val service = service()
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            assertTrue(localRepo.requestMarkerDrop("friendly", "Pizza", "", 100, 38.0, -77.0, "pizza"))
+            assertTrue(localRepo.requestMarkerDrop("friendly", "Newest", "", 200, 39.0, -78.0, "newest"))
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            val catalog = allCommands(service)
+            val command = catalog.commands.single { it.commandId == "builtin.marker.clear_by_title" }
+            assertEquals(Confirmation.RISK_DELETION,
+                service.confirmationControl.getPolicy(command.commandId, catalog.revision).riskFlags)
+            val request = VoiceCommandRequestV1("context-pizza", catalog.revision!!, command.commandId,
+                listOf(VoiceCommandArgumentV1("title", C.TYPE_STRING, stringValue = "pizza")))
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request).code)
+            assertEquals(2, localRepo.droppedMarkerList.value.size)
+            val launch = service.confirmationControl.getLaunch(request.requestId)
+            Robolectric.buildActivity(HostInContextConfirmationActivity::class.java,
+                shadowOf(requireNotNull(launch.pendingIntent)).savedIntent).setup()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            var dialog = ShadowAlertDialog.getLatestAlertDialog()
+            while (dialog == null && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                dialog = ShadowAlertDialog.getLatestAlertDialog()
+                if (dialog == null) Thread.sleep(10)
+            }
+            assertNotNull(dialog)
+            assertEquals(2, localRepo.droppedMarkerList.value.size)
+            requireNotNull(dialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            while (localRepo.droppedMarkerList.value.size != 1 && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            assertEquals(listOf("newest"), localRepo.droppedMarkerList.value.map { it.uid })
+            assertEquals(Confirmation.CONSUMED, service.confirmationControl.getLaunch(request.requestId).code)
+        } finally {
+            service.close()
             unmockkObject(LicenseManager)
         }
     }
