@@ -91,6 +91,26 @@ internal fun alertPreferenceEntries(context: Context, page: String): List<Pair<S
 }
 
 @Composable
+internal fun BatteryAlertControl(
+    enabled: Boolean,
+    warning: Int,
+    alert: Int,
+    onToggle: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
+    WearTAKSplitToggleChip(
+        title = stringResource(R.string.battery_alerts),
+        label = "$warning% / $alert%",
+        checked = enabled,
+        onCheckedChange = onToggle,
+        onClick = onClick,
+        modifier = Modifier.testTag("settings_battery_alerts"),
+        singleLineTitle = true,
+        fitSingleLineTitle = true,
+    )
+}
+
+@Composable
 internal fun SettingsGroupControl(
     title: String,
     route: String,
@@ -158,7 +178,9 @@ internal fun AlertGroupDetailsPage(
                         route, label, navController, environmentalEnabled, immersionEnabled, onImmersionToggle,
                     )
                 } else if (route == "passivity_alert") {
-                    PassivityAlertToggle(passivityEnabled, onPassivityToggle)
+                    PassivityAlertToggle(passivityEnabled, onPassivityToggle) {
+                        navController.navigate("passivity_alert")
+                    }
                 } else {
                     WearTAKTitleChip(route = route, title = label, navController = navController)
                 }

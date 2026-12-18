@@ -56,6 +56,23 @@ class PassivityDetectorTest {
         assertEquals(PassivityDetector.Level.ALERT, detector.level)
     }
 
+    @Test fun customizedTimeoutsApplyToCurrentStillnessAndNeverClearAnIssuedAlert() {
+        detector.setTimeouts(2, 4)
+        arm()
+        stillUntil(119_900)
+        assertEquals(PassivityDetector.Level.NONE, detector.level)
+        stillUntil(120_000)
+        assertEquals(PassivityDetector.Level.WARNING, detector.level)
+        stillUntil(179_900)
+        assertEquals(PassivityDetector.Level.WARNING, detector.level)
+        detector.setTimeouts(1, 3)
+        stillUntil(180_000)
+        assertEquals(PassivityDetector.Level.ALERT, detector.level)
+        detector.setTimeouts(2, 4)
+        stillUntil(180_100)
+        assertEquals(PassivityDetector.Level.ALERT, detector.level)
+    }
+
     @Test fun removalUnknownWornAndDisablingEraseAccumulatedTimeAndEmergency() {
         for ((enabled, worn) in listOf(false to true, true to false, true to null)) {
             arm()

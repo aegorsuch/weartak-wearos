@@ -19,6 +19,14 @@ internal class PassivityDetector {
     private var motionResets = 0L
     private var lastResetReason = "none"
     private var lastRejection = "none"
+    private var warnAfterMs = WARN_AFTER_MS
+    private var alertAfterMs = ALERT_AFTER_MS
+
+    fun setTimeouts(warningMinutes: Int, alertMinutes: Int) {
+        require(warningMinutes in 1..1439 && alertMinutes in 2..1440 && warningMinutes < alertMinutes)
+        warnAfterMs = warningMinutes * 60_000L
+        alertAfterMs = alertMinutes * 60_000L
+    }
 
     fun setTracking(enabled: Boolean, worn: Boolean?) {
         tracking = enabled && worn == true
@@ -73,8 +81,8 @@ internal class PassivityDetector {
         if (level != Level.ALERT) {
             val elapsed = timestampMs - requireNotNull(stillSinceMs)
             level = when {
-                elapsed >= ALERT_AFTER_MS -> Level.ALERT
-                elapsed >= WARN_AFTER_MS -> Level.WARNING
+                elapsed >= alertAfterMs -> Level.ALERT
+                elapsed >= warnAfterMs -> Level.WARNING
                 else -> Level.NONE
             }
         }

@@ -39,6 +39,9 @@ class CompanionWatchInfoTest {
         assertEquals("test-version", payload.wtVrs)
         assertEquals(72, payload.bat)
         assertEquals(60, payload.int)
+        assertEquals(1, payload.phoneRouteVersion)
+        assertEquals(1, payload.phoneRoutePartialVersion)
+        assertNull(payload.phoneRouteSession)
         verify(exactly = 0) { context.getSystemService(Context.BLUETOOTH_SERVICE) }
         verify(exactly = 0) { context.checkPermission(any(), any(), any()) }
 
@@ -50,5 +53,19 @@ class CompanionWatchInfoTest {
         assertFalse(json.has("mac"))
         assertEquals("PHONE", json.getString("cs"))
         assertEquals("WATCH", json.getString("standaloneCallsign"))
+        assertEquals(1, json.getInt("phoneRouteVersion"))
+        assertEquals(1, json.getInt("phoneRoutePartialVersion"))
+        assertFalse(json.has("phoneRedXVersion"))
+        assertFalse(json.has("phoneRedXSession"))
+        val capable = JSONObject(repository.envelopeToJson(
+            repository.buildWatchInfoEnvelope("route-session", "red-x-session")
+        )).getJSONObject("payload")
+        assertEquals(1, capable.getInt("phoneRedXVersion"))
+        assertEquals("red-x-session", capable.getString("phoneRedXSession"))
+        assertEquals("route-session", capable.getString("phoneRouteSession"))
+        val repeated = JSONObject(repository.envelopeToJson(
+            repository.buildWatchInfoEnvelope("route-session", "red-x-session")
+        )).getJSONObject("payload")
+        assertEquals(capable.getString("phoneRedXSession"), repeated.getString("phoneRedXSession"))
     }
 }

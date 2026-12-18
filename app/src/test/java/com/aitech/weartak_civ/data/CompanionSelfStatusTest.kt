@@ -138,7 +138,7 @@ class CompanionSelfStatusTest {
 
     @Test fun noneMoppRemarkRequiresSavedSelectionAndActivePlugin() {
         val savedNone = input.copy(policy = input.policy.copy(savedMopp = SavedMoppStatus(MoppStatus.NONE, now)))
-        assertEquals("MOPP: None",
+        assertEquals("MOPP:None",
             SelfStatusSnapshot(selfStatusSnapshot(savedNone, now).ppe, null).remarksLine(now))
         assertEquals("",
             SelfStatusSnapshot(selfStatusSnapshot(savedNone.copy(

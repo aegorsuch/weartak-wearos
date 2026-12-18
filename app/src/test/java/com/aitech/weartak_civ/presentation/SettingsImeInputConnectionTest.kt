@@ -24,6 +24,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.compose.rememberNavController
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -124,6 +127,39 @@ class SettingsImeInputConnectionTest {
         compose.pressPlatformImeDone()
         assertEquals(1, doneCount)
         assertEquals("5", compose.platformText())
+    }
+
+    @Test fun integerEditorRejectsOverflowAndAcceptsValidReplacement() {
+        var saved: Int? = null
+        compose.setContent {
+            WearTAKIntEntryPage(
+                navController = rememberNavController(),
+                item = 50,
+                label = "Battery Warning Threshold",
+                maximum = 100,
+                minimum = 0,
+                context = LocalContext.current,
+                confirmFunction = { saved = it }
+            )
+        }
+        val field = compose.platformField()
+        compose.runOnUiThread {
+            field.requestFocus()
+            connection = requireNotNull(field.onCreateInputConnection(editor))
+            connection.setSelection(0, 2)
+            connection.commitText("99999999999999999999999", 1)
+        }
+        compose.waitForIdle()
+        compose.pressPlatformImeDone()
+        compose.onNodeWithTag("form_confirm").performClick()
+        compose.runOnIdle { assertNull(saved) }
+        compose.runOnUiThread {
+            connection.setSelection(0, 23)
+            connection.commitText("75", 1)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("form_confirm").performClick()
+        compose.runOnIdle { assertEquals(75, saved) }
     }
 
     @Test

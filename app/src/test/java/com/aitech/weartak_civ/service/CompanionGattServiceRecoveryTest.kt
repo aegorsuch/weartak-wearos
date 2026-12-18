@@ -51,6 +51,7 @@ class CompanionGattServiceRecoveryTest {
     private val openedServers = mutableListOf<BluetoothGattServer>()
     private val addedServices = mutableMapOf<BluetoothGattServer, MutableList<BluetoothGattService>>()
     private var bluetoothOn = true
+    private var acceptRegistration = true
 
     @Before fun setup() {
         every { adapter.isEnabled } answers { bluetoothOn }
@@ -61,7 +62,7 @@ class CompanionGattServiceRecoveryTest {
             val server = mockk<BluetoothGattServer>(relaxed = true)
             every { server.addService(any()) } answers {
                 addedServices.getOrPut(server) { mutableListOf() }.add(firstArg())
-                true
+                acceptRegistration
             }
             openedServers += server
             server
@@ -77,6 +78,7 @@ class CompanionGattServiceRecoveryTest {
         inject("repo\$delegate", lazyOf(mockk<DataRepository>(relaxed = true)))
         inject("locationDiagnostics\$delegate", lazyOf(mockk<BondedLocationDiagnostics>(relaxed = true)))
         invoke("initBle")
+        confirmRegistration()
         assertCompanionServiceExposed()
     }
 
@@ -98,6 +100,7 @@ class CompanionGattServiceRecoveryTest {
         service.onBluetoothAdapterStateChanged(BluetoothAdapter.STATE_ON)
 
         assertEquals(2, openedServers.size)
+        confirmRegistration()
         assertCompanionServiceExposed()
         verifyStarts(2)
     }
@@ -108,6 +111,7 @@ class CompanionGattServiceRecoveryTest {
 
         verify(exactly = 1) { stale.close() }
         assertEquals(2, openedServers.size)
+        confirmRegistration()
         assertCompanionServiceExposed()
     }
 
@@ -119,6 +123,7 @@ class CompanionGattServiceRecoveryTest {
 
         verify(exactly = 1) { stale.close() }
         assertEquals(2, openedServers.size)
+        confirmRegistration()
         assertCompanionServiceExposed()
     }
 
@@ -147,6 +152,7 @@ class CompanionGattServiceRecoveryTest {
 
         verify(exactly = 1) { previous.close() }
         assertEquals(2, openedServers.size)
+        confirmRegistration()
         assertCompanionServiceExposed()
     }
 
@@ -158,26 +164,77 @@ class CompanionGattServiceRecoveryTest {
         bluetoothOn = true
         service.onBluetoothAdapterStateChanged(BluetoothAdapter.STATE_ON)
 
+        confirmRegistration()
         assertCompanionServiceExposed()
-        verifyStarts(1)
+        verifyStarts(2)
     }
 
     @Test fun failedServiceRegistrationIsRetriedAndBounded() {
-        val gatt = gattCallback()
-        val failed = addedServices.getValue(currentServer()).single()
-
-        gatt.onServiceAdded(BluetoothGatt.GATT_FAILURE, failed)
-        assertEquals(false, field("gattServiceAdded"))
-        idle(1)
-        assertEquals(2, openedServers.size)
-        assertCompanionServiceExposed()
-
-        repeat(5) {
-            gatt.onServiceAdded(BluetoothGatt.GATT_FAILURE, addedServices.getValue(currentServer()).single())
+        invokeForceBleReset("registration test")
+        repeat(4) {
+            gattCallback().onServiceAdded(BluetoothGatt.GATT_FAILURE, currentService())
             idle(1)
         }
-        assertEquals(4, openedServers.size)
+        assertEquals(5, openedServers.size)
+        assertEquals(false, field("gattServiceAdded"))
+        verifyStarts(1)
         verify { cap.updateBleConnectionState(CompanionAppRepository.BleConnectionState.ERROR) }
+    }
+
+    @Test fun advertisingWaitsForCurrentRegistrationAndIgnoresStaleCallbacks() {
+        invokeForceBleReset("registration test")
+        val stale = currentService()
+        startAdvertising()
+        verifyStarts(1)
+        gattCallback().onServiceAdded(BluetoothGatt.GATT_FAILURE, stale)
+        idle(1)
+        val current = currentService()
+        gattCallback().onServiceAdded(BluetoothGatt.GATT_SUCCESS, stale)
+        verifyStarts(1)
+        gattCallback().onServiceAdded(BluetoothGatt.GATT_SUCCESS, current)
+        verifyStarts(2)
+        assertCompanionServiceExposed()
+    }
+
+    @Test fun synchronousRegistrationRejectionRetriesAndStopsAtBound() {
+        acceptRegistration = false
+        invokeForceBleReset("registration test")
+        repeat(5) { idle(1) }
+        assertEquals(5, openedServers.size)
+        verifyStarts(1)
+        verify { cap.updateBleConnectionState(CompanionAppRepository.BleConnectionState.ERROR) }
+    }
+
+    @Test fun missingRegistrationCallbackRetriesAndLateSuccessIsIgnored() {
+        invokeForceBleReset("registration test")
+        val stale = currentService()
+        idle(31)
+        assertEquals(3, openedServers.size)
+        gattCallback().onServiceAdded(BluetoothGatt.GATT_SUCCESS, stale)
+        verifyStarts(1)
+        confirmRegistration()
+        verifyStarts(2)
+    }
+
+    @Test fun destroyedServiceRejectsLateRegistrationAndRetry() {
+        invokeForceBleReset("registration test")
+        val pending = currentService()
+        service.onDestroy()
+        gattCallback().onServiceAdded(BluetoothGatt.GATT_SUCCESS, pending)
+        idle(60)
+        assertEquals(2, openedServers.size)
+        verifyStarts(1)
+    }
+
+    @Test fun oldTimeoutCannotInvalidateReplacementRegistration() {
+        invokeForceBleReset("first registration")
+        val staleTimeout = field("gattServiceAddTimeout") as Runnable
+        invokeForceBleReset("replacement registration")
+        staleTimeout.run()
+        idle(1)
+        assertEquals(3, openedServers.size)
+        confirmRegistration()
+        verifyStarts(2)
     }
 
     private fun assertCompanionServiceExposed() {
@@ -188,6 +245,11 @@ class CompanionGattServiceRecoveryTest {
     }
 
     private fun currentServer(): BluetoothGattServer = field("gattServer") as BluetoothGattServer
+
+    private fun currentService(): BluetoothGattService = addedServices.getValue(currentServer()).single()
+
+    private fun confirmRegistration() =
+        gattCallback().onServiceAdded(BluetoothGatt.GATT_SUCCESS, currentService())
 
     private fun startAdvertising() = invoke("startAdvertising")
 

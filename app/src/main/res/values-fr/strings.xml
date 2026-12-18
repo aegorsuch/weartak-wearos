@@ -652,4 +652,21 @@
     <string name="market_install_error">Impossible de préparer le package pour l’installation.</string>
     <string name="crm_settings_change_failed">Impossible de modifier CRM. Vérifiez la connexion du module et réessayez.</string>
     <string name="crm_settings_open_failed">Impossible de consulter les paramètres CRM. Vérifiez la connexion du module et réessayez.</string>
+    <string name="battery_warning_threshold">Seuil d’avertissement de batterie</string>
+    <string name="battery_alert_threshold">Seuil d’alerte de batterie</string>
+    <string name="battery_threshold_invalid">Utilisez une valeur de 0 à 100 %. Le seuil d’avertissement doit dépasser celui d’alerte.</string>
+    <string name="battery_threshold_managed">Ce seuil est géré par votre administrateur.</string>
+    <string name="invalid_number">Saisissez un nombre valide.</string>
+    <string name="value_below_minimum">La valeur est inférieure au minimum.</string>
+    <string name="passivity_warning_time">Délai d’avertissement</string>
+    <string name="passivity_alert_time">Délai d’alerte</string>
+    <string name="passivity_warning_minutes">Délai d’avertissement (minutes)</string>
+    <string name="passivity_alert_minutes">Délai d’alerte (minutes)</string>
+    <string name="passivity_time_invalid">Le délai d’avertissement doit être d’au moins 1 minute et précéder le délai d’alerte. Le délai maximal est de 1440 minutes.</string>
+    <string name="high_hr_warning_length">Délai d’avertissement FC élevée</string>
+    <string name="high_hr_alert_length">Délai d’alerte FC élevée</string>
+    <string name="low_hr_warning_length">Délai d’avertissement FC basse</string>
+    <string name="low_hr_alert_length">Délai d’alerte FC basse</string>
+    <string name="exertion_warning_length">Délai d’avertissement effort</string>
+    <string name="exertion_alert_length">Délai d’alerte effort</string>
 </resources>

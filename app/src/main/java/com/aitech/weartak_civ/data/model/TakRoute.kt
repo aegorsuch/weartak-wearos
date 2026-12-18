@@ -30,7 +30,8 @@ data class TakRoute(
 
     val eventTime: Long? = null,
     val method: String = "Walking",
-    val staleTime: Long? = null
+    val staleTime: Long? = null,
+    val phoneMirror: Boolean = false
 
 )
 

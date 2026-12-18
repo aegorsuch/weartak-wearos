@@ -89,9 +89,10 @@ internal class PassivityMonitor(
         check(configuration == null && !closed)
         configuration = scope.launch {
             combine(repo.getEnablePassivityAlert, repo.getEnablePhysiologicalServices,
-                repo.getEnablePhysiologicalAlerts, repo.latestDeviceWornObservation
-            ) { enabled, physio, alerts, _ -> Gates(enabled, physio, alerts) }
-                .collect { next ->
+                repo.getEnablePhysiologicalAlerts, repo.latestDeviceWornObservation, repo.getPassivityTimeouts
+            ) { enabled, physio, alerts, _, timeouts -> Gates(enabled, physio, alerts) to timeouts }
+                .collect { (next, timeouts) ->
+                    detector.setTimeouts(timeouts.warningMinutes, timeouts.alertMinutes)
                     gates = next
                     updateTracking()
                 }

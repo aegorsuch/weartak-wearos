@@ -156,6 +156,82 @@ class AdbTestControlsTest {
         assertFalse(logs.any { it.msg.contains("\"received\"") })
     }
 
+    @Test fun companionCommandsRejectDisabledAndNonShellCallers() {
+        for (command in listOf("companion-enable", "companion-disable", "companion-status", "companion-policy-status")) {
+            setEnabled(false)
+            ShadowLog.clear()
+            val receiver = spyk(AdbTestControlReceiver())
+            val intent = Intent(AdbTestControlReceiver.ACTION)
+                .putExtra("request_id", java.util.UUID.randomUUID().toString())
+                .putExtra("command", command)
+            every { receiver.sentFromUid } returns Process.SHELL_UID
+            receiver.onReceive(context, intent)
+            setEnabled(true)
+            every { receiver.sentFromUid } returns 10001
+            receiver.onReceive(context, intent)
+            val logs = ShadowLog.getLogsForTag(AdbTestControlReceiver.TAG)
+            assertTrue(logs.any { it.msg.contains("rejected=disabled") })
+            assertTrue(logs.any { it.msg.contains("rejected=caller") })
+            assertFalse(logs.any { it.msg.contains("\"command\":\"$command\"") })
+        }
+    }
+
+    @Test fun companionSettingFailsClosedForConflictingOrMalformedRestrictions() {
+        for (enabled in listOf(true, false)) {
+            assertFalse(AdbTestControlReceiver.companionSettingAllowed(null, enabled))
+            assertTrue(AdbTestControlReceiver.companionSettingAllowed(android.os.Bundle(), enabled))
+            assertTrue(AdbTestControlReceiver.companionSettingAllowed(
+                android.os.Bundle().apply { putBoolean("enable_companion_plugin", enabled) }, enabled))
+            assertFalse(AdbTestControlReceiver.companionSettingAllowed(
+                android.os.Bundle().apply { putBoolean("enable_companion_plugin", !enabled) }, enabled))
+            assertFalse(AdbTestControlReceiver.companionSettingAllowed(
+                android.os.Bundle().apply { putString("enable_companion_plugin", "true") }, enabled))
+        }
+    }
+
+    @Test fun companionPolicyDiagnosticReportsOnlyTheRequestedRestriction() {
+        val missing = AdbTestControlReceiver.companionPolicyStatusResult("id", null)
+        assertEquals(6, missing.length())
+        assertEquals("id", missing.getString("requestId"))
+        assertEquals("companion-policy-status", missing.getString("command"))
+        assertFalse(missing.getBoolean("available"))
+        assertTrue(missing.isNull("present"))
+        assertTrue(missing.isNull("type"))
+        assertTrue(missing.isNull("value"))
+
+        val empty = AdbTestControlReceiver.companionPolicyStatusResult("id", android.os.Bundle())
+        assertTrue(empty.getBoolean("available"))
+        assertFalse(empty.getBoolean("present"))
+        assertTrue(empty.isNull("type"))
+        assertTrue(empty.isNull("value"))
+
+        for (value in listOf(false, true)) {
+            val bundle = android.os.Bundle().apply {
+                putBoolean("enable_companion_plugin", value)
+                putString("unrelated", "private-value")
+            }
+            val result = AdbTestControlReceiver.companionPolicyStatusResult("id", bundle)
+            assertTrue(result.getBoolean("present"))
+            assertEquals("boolean", result.getString("type"))
+            assertEquals(value, result.getBoolean("value"))
+            assertFalse(result.toString().contains("private-value"))
+        }
+
+        val malformed = AdbTestControlReceiver.companionPolicyStatusResult("id", android.os.Bundle().apply {
+            putString("enable_companion_plugin", "private-value")
+        })
+        assertEquals("string", malformed.getString("type"))
+        assertTrue(malformed.isNull("value"))
+        assertFalse(malformed.toString().contains("private-value"))
+
+        val nullValue = AdbTestControlReceiver.companionPolicyStatusResult("id", android.os.Bundle().apply {
+            putString("enable_companion_plugin", null)
+        })
+        assertTrue(nullValue.getBoolean("present"))
+        assertEquals("null", nullValue.getString("type"))
+        assertTrue(nullValue.isNull("value"))
+    }
+
     @Test fun disablingRejectsImmediatelyAndWaitsForAnAdmittedWrite() = runBlocking {
         AdbTestControls.setEnabled(context, true)
         val generation = requireNotNull(AdbTestControls.consumeRequest(context))

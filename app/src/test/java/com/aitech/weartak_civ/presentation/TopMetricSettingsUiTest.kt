@@ -36,14 +36,14 @@ class TopMetricSettingsUiTest {
     val compose = createComposeRule()
     @get:Rule val composeRules = org.junit.rules.RuleChain.outerRule(registerComposeTestActivity()).around(compose)
 
-    @Test fun passivityAlertIsAnInlineToggleWithoutHelperTextOrNavigation() =
-        verifyPassivityToggle()
+    @Test fun passivityAlertSplitChipTogglesAndOpensEditor() =
+        verifyPassivityControl()
 
     @Test
     @Config(qualifiers = "w227dp-h227dp-round")
-    fun passivityAlertFitsOneLineOnLargeRoundWatch() = verifyPassivityToggle()
+    fun passivityAlertFitsOneLineOnLargeRoundWatch() = verifyPassivityControl()
 
-    private fun verifyPassivityToggle() {
+    private fun verifyPassivityControl() {
         val label = RuntimeEnvironment.getApplication().getString(R.string.passivity_alert)
         val enabled = mutableStateOf(false)
         lateinit var navigation: androidx.navigation.NavHostController
@@ -54,9 +54,12 @@ class TopMetricSettingsUiTest {
                 NavHost(navController, startDestination = "physiological_alerts") {
                     composable("physiological_alerts") {
                         Box(Modifier.width(150.dp)) {
-                            PassivityAlertToggle(enabled.value, { enabled.value = it })
+                            PassivityAlertToggle(enabled.value, { enabled.value = it }) {
+                                navController.navigate("passivity_alert")
+                            }
                         }
                     }
+                    composable("passivity_alert") { }
                 }
             }
         }
@@ -66,13 +69,12 @@ class TopMetricSettingsUiTest {
         assertEquals(1, layouts.single().lineCount)
         assertFalse(layouts.single().didOverflowWidth)
         assertFalse(layouts.single().isLineEllipsized(0))
-        compose.onNodeWithTag("settings_passivity_toggle").assertIsOff().performClick().assertIsOn()
+        compose.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()
         compose.onNodeWithText(label).performClick()
-        compose.onNodeWithTag("settings_passivity_toggle").assertIsOff()
-        compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true).assertCountEquals(1)
-        compose.onNodeWithTag("settings_open_passivity_alert").assertDoesNotExist()
-        compose.onNodeWithTag("settings_passivity_alert").assertDoesNotExist()
-        compose.runOnIdle { assertEquals("physiological_alerts", navigation.currentDestination?.route) }
+        compose.runOnIdle {
+            assertTrue(enabled.value)
+            assertEquals("passivity_alert", navigation.currentDestination?.route)
+        }
     }
 
     @Test fun adminLocksUseCompactSwitchesAndKeepIndependentStates() {
@@ -118,6 +120,22 @@ class TopMetricSettingsUiTest {
         toggle.performClick().assertIsOn()
         compose.onNodeWithText("Logging").performClick()
         compose.runOnIdle { assertTrue(checked.value); assertEquals(1, opens) }
+    }
+
+    @Test fun batteryAlertSplitChipTogglesAndOpensEditorIndependently() {
+        val enabled = mutableStateOf(false)
+        var opens = 0
+        val label = RuntimeEnvironment.getApplication().getString(R.string.battery_alerts)
+        compose.setContent {
+            WearTAKCIVTheme {
+                BatteryAlertControl(enabled.value, 50, 25, { enabled.value = it }, { opens++ })
+            }
+        }
+        compose.onNodeWithText("50% / 25%").assertExists()
+        compose.onNode(isToggleable()).assertIsOff().performClick().assertIsOn()
+        compose.runOnIdle { assertEquals(0, opens) }
+        compose.onNodeWithText(label).performClick()
+        compose.runOnIdle { assertTrue(enabled.value); assertEquals(1, opens) }
     }
 
     @Test fun missionNameFitsAndSubscriptionRemainsAccessible() {

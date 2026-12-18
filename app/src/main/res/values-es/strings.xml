@@ -652,4 +652,21 @@
     <string name="market_install_error">No se pudo preparar el paquete para la instalación.</string>
     <string name="crm_settings_change_failed">No se pudo cambiar CRM. Comprueba la conexión del complemento y vuelve a intentarlo.</string>
     <string name="crm_settings_open_failed">No se pudo abrir la configuración de CRM. Comprueba la conexión del complemento y vuelve a intentarlo.</string>
+    <string name="battery_warning_threshold">Umbral de aviso de batería</string>
+    <string name="battery_alert_threshold">Umbral de alerta de batería</string>
+    <string name="battery_threshold_invalid">Use 0–100 %. El aviso debe superar la alerta.</string>
+    <string name="battery_threshold_managed">El administrador controla este umbral.</string>
+    <string name="invalid_number">Introduzca un número válido.</string>
+    <string name="value_below_minimum">El valor está por debajo del mínimo.</string>
+    <string name="passivity_warning_time">Tiempo de aviso</string>
+    <string name="passivity_alert_time">Tiempo de alerta</string>
+    <string name="passivity_warning_minutes">Tiempo de aviso (minutos)</string>
+    <string name="passivity_alert_minutes">Tiempo de alerta (minutos)</string>
+    <string name="passivity_time_invalid">El aviso debe ser de al menos 1 minuto y anterior a la alerta. El máximo para la alerta es 1440 minutos.</string>
+    <string name="high_hr_warning_length">Tiempo de aviso de FC alta</string>
+    <string name="high_hr_alert_length">Tiempo de alerta de FC alta</string>
+    <string name="low_hr_warning_length">Tiempo de aviso de FC baja</string>
+    <string name="low_hr_alert_length">Tiempo de alerta de FC baja</string>
+    <string name="exertion_warning_length">Tiempo de aviso de esfuerzo</string>
+    <string name="exertion_alert_length">Tiempo de alerta de esfuerzo</string>
 </resources>

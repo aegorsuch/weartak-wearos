@@ -52,6 +52,7 @@ class CompanionForeignLinkTest {
         set("repo\$delegate", lazyOf(repo))
         set("capRepo\$delegate", lazyOf(cap))
         set("gattServer", server)
+        set("gattServiceAdded", true)
         set("advertiser", advertiser)
         shadowOf(peer).setBondState(BluetoothDevice.BOND_BONDED)
         shadowOf(other).setBondState(BluetoothDevice.BOND_BONDED)

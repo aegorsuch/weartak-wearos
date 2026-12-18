@@ -1,10 +1,14 @@
 package com.aitech.weartak_civ.data
 
 import android.app.Application
+import android.content.RestrictionsManager
 import android.os.Bundle
 import androidx.datastore.preferences.core.edit
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.ManagedNetworkToggles
+import com.aitech.weartak_civ.cot.CotTestDispatch
+import com.aitech.weartak_civ.service.AdbTestControlReceiver
+import com.aitech.weartak_civ.service.AdbTestControls
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -13,11 +17,115 @@ import org.junit.Before
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class NetworkTogglePersistenceTest {
+    @Test fun passivityTimeoutsDefaultPersistAndRejectInvalidOrder() = runBlocking {
+        val repo = DataRepository(RuntimeEnvironment.getApplication())
+        assertEquals(DataRepository.PassivityTimeouts(), repo.getPassivityTimeouts.first())
+        assertTrue(repo.updatePassivityTimeout(warning = false, minutes = 5))
+        assertTrue(repo.updatePassivityTimeout(warning = true, minutes = 2))
+        assertEquals(DataRepository.PassivityTimeouts(2, 5),
+            DataRepository(RuntimeEnvironment.getApplication()).getPassivityTimeouts.first())
+        assertFalse(repo.updatePassivityTimeout(warning = true, minutes = 5))
+        assertFalse(repo.updatePassivityTimeout(warning = false, minutes = 2))
+        assertFalse(repo.updatePassivityTimeout(warning = true, minutes = 0))
+        assertFalse(repo.updatePassivityTimeout(warning = false, minutes = 1441))
+        assertEquals(DataRepository.PassivityTimeouts(2, 5), repo.getPassivityTimeouts.first())
+    }
+
+    @Test fun batteryThresholdEditsPersistAndRespectOrderingAndManagedValues() = runBlocking {
+        val app = RuntimeEnvironment.getApplication()
+        val repo = DataRepository(app)
+        val restrictions = shadowOf(app.getSystemService(RestrictionsManager::class.java))
+        try {
+            restrictions.setApplicationRestrictions(Bundle())
+            assertEquals(DataRepository.BatteryThresholdResult.SAVED, repo.updateBatteryThreshold(true, 60))
+            assertEquals(DataRepository.BatteryThresholdResult.SAVED, repo.updateBatteryThreshold(false, 20))
+            val recreated = DataRepository(app)
+            assertEquals(60, recreated.getBatteryWarnPercentage.first())
+            assertEquals(20, recreated.getBatteryAlertPercentage.first())
+            assertEquals(DataRepository.BatteryThresholdResult.INVALID, repo.updateBatteryThreshold(true, 20))
+            assertEquals(DataRepository.BatteryThresholdResult.INVALID, repo.updateBatteryThreshold(false, 60))
+            assertEquals(DataRepository.BatteryThresholdResult.INVALID, repo.updateBatteryThreshold(true, 101))
+            assertEquals(DataRepository.BatteryThresholdResult.INVALID, repo.updateBatteryThreshold(false, -1))
+            restrictions.setApplicationRestrictions(Bundle().apply {
+                putInt("batt_warn_percent", 70)
+                putInt("batt_alert_percent", 15)
+            })
+            assertEquals(DataRepository.BatteryThresholdResult.MANAGED, repo.updateBatteryThreshold(true, 70))
+            assertEquals(DataRepository.BatteryThresholdResult.MANAGED, repo.updateBatteryThreshold(false, 15))
+            assertEquals(60, recreated.getBatteryWarnPercentage.first())
+            assertEquals(20, recreated.getBatteryAlertPercentage.first())
+        } finally {
+            restrictions.setApplicationRestrictions(Bundle())
+        }
+    }
+
+    @Test fun adbCompanionSettingRespectsAuthorizationAndNetworkLocks() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val repo = DataRepository(context)
+        val restrictions = shadowOf(context.getSystemService(RestrictionsManager::class.java))
+        restrictions.setApplicationRestrictions(Bundle())
+        try {
+            for (enabled in listOf(true, false)) {
+                repo.storeEnableCompanionAppService(!enabled)
+                AdbTestControls.setEnabled(context, true)
+                val generation = requireNotNull(AdbTestControls.consumeRequest(context))
+                val request = CotTestDispatch("id", null, generation, android.os.SystemClock.elapsedRealtime() + 60_000)
+                repo.storeNetworkPreferencesLocked(true)
+                assertEquals("managed_or_locked", AdbTestControlReceiver.setCompanion(context, repo, request, enabled))
+                assertEquals(!enabled, repo.getEnableCompanionAppService.first())
+                repo.storeNetworkPreferencesLocked(false)
+                repo.enablePhoneManagedSettings("AA:BB")
+                repo.setPhoneManagementSessionActive(true)
+                assertEquals("managed_or_locked", AdbTestControlReceiver.setCompanion(context, repo, request, enabled))
+                assertEquals(!enabled, repo.getEnableCompanionAppService.first())
+                repo.setPhoneManagementSessionActive(false)
+                repo.clearPhoneManagedSettingsForPeer("AA:BB")
+                restrictions.setApplicationRestrictions(Bundle().apply {
+                    putBoolean("enable_companion_plugin", !enabled)
+                })
+                assertEquals("managed_or_locked", AdbTestControlReceiver.setCompanion(context, repo, request, enabled))
+                assertEquals(!enabled, repo.getEnableCompanionAppService.first())
+                restrictions.setApplicationRestrictions(Bundle())
+                val otherSettings = listOf(repo.getEnableTakEndpoint.first(), repo.getEnableMulticast.first())
+                assertNull(AdbTestControlReceiver.setCompanion(context, repo, request, enabled))
+                assertEquals(enabled, repo.getEnableCompanionAppService.first())
+                assertEquals(otherSettings, listOf(repo.getEnableTakEndpoint.first(), repo.getEnableMulticast.first()))
+                assertNull(AdbTestControlReceiver.setCompanion(context, repo, request, enabled))
+                repo.storeEnableCompanionAppService(!enabled)
+                val expired = request.copy(deadlineElapsedMillis = android.os.SystemClock.elapsedRealtime())
+                assertEquals("disabled_or_expired", AdbTestControlReceiver.setCompanion(context, repo, expired, enabled))
+                assertEquals(!enabled, repo.getEnableCompanionAppService.first())
+                AdbTestControls.setEnabled(context, false)
+                assertEquals("disabled_or_expired", AdbTestControlReceiver.setCompanion(context, repo, request, enabled))
+                assertEquals(!enabled, repo.getEnableCompanionAppService.first())
+                AdbTestControls.setEnabled(context, true)
+                assertEquals("disabled_or_expired", AdbTestControlReceiver.setCompanion(context, repo, request, enabled))
+                assertEquals(!enabled, repo.getEnableCompanionAppService.first())
+            }
+        } finally {
+            repo.setPhoneManagementSessionActive(false)
+            repo.clearPhoneManagedSettingsForPeer("AA:BB")
+            repo.storeNetworkPreferencesLocked(false)
+            restrictions.setApplicationRestrictions(Bundle())
+            AdbTestControls.setEnabled(context, false)
+        }
+    }
+
+    @Test fun adbCompanionPolicyRejectionIsAtomic() = runBlocking {
+        val repo = DataRepository(RuntimeEnvironment.getApplication())
+        for (enabled in listOf(true, false)) {
+            repo.storeEnableCompanionAppService(!enabled)
+            assertEquals("revoked", repo.setAdbCompanion(enabled) { "revoked" })
+            assertEquals(!enabled, repo.getEnableCompanionAppService.first())
+        }
+    }
+
     @Test fun takEndpointDiagnosticReportsStoredValuesAndDefaultWithoutWriting() = runBlocking {
         val repo = DataRepository(RuntimeEnvironment.getApplication())
         val before = repo.legacyDataStore().data.first()

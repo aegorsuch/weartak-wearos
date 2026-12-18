@@ -208,7 +208,8 @@ class DittoTrackLocationTest {
                 payload.getJSONObject("ppe").getString("level"))
             assertEquals(79, payload.getJSONObject("physio").getInt("hr"))
             val snapshot = repo.snapshotPli()
-            assertEquals(status != MoppStatus.NONE, snapshot.remarks.startsWith("MOPP${status.key}; "))
+            val moppRemark = if (status == MoppStatus.NONE) "MOPP:None" else "MOPP${status.key}"
+            assertTrue(snapshot.remarks.startsWith("$moppRemark; "))
             assertTrue(snapshot.remarks.contains("HR: 79 bpm @ "))
             assertTrue(snapshot.remarks.contains("; Skin: 91.1F @ "))
             assertTrue(snapshot.remarks.contains("; Exert: "))

@@ -645,4 +645,21 @@
     <string name="market_install_error">설치할 패키지를 준비하지 못했습니다.</string>
     <string name="crm_settings_change_failed">CRM을 변경할 수 없습니다. 플러그인 연결을 확인하고 다시 시도하세요.</string>
     <string name="crm_settings_open_failed">CRM 설정을 열 수 없습니다. 플러그인 연결을 확인하고 다시 시도하세요.</string>
+    <string name="battery_warning_threshold">배터리 경고 임계값</string>
+    <string name="battery_alert_threshold">배터리 알림 임계값</string>
+    <string name="battery_threshold_invalid">0–100%를 입력하세요. 경고 임계값은 알림 임계값보다 커야 합니다.</string>
+    <string name="battery_threshold_managed">이 임계값은 관리자가 관리합니다.</string>
+    <string name="invalid_number">유효한 숫자를 입력하세요.</string>
+    <string name="value_below_minimum">값이 최솟값보다 작습니다.</string>
+    <string name="passivity_warning_time">경고 시간</string>
+    <string name="passivity_alert_time">알림 시간</string>
+    <string name="passivity_warning_minutes">경고 시간(분)</string>
+    <string name="passivity_alert_minutes">알림 시간(분)</string>
+    <string name="passivity_time_invalid">경고 시간은 1분 이상이어야 하며 알림 시간보다 빨라야 합니다. 최대 알림 시간은 1440분입니다.</string>
+    <string name="high_hr_warning_length">고심박 경고 시간</string>
+    <string name="high_hr_alert_length">고심박 알림 시간</string>
+    <string name="low_hr_warning_length">저심박 경고 시간</string>
+    <string name="low_hr_alert_length">저심박 알림 시간</string>
+    <string name="exertion_warning_length">운동 부하 경고 시간</string>
+    <string name="exertion_alert_length">운동 부하 알림 시간</string>
 </resources>

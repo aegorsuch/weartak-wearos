@@ -7,15 +7,15 @@ import java.util.Locale
 
 private val remarksClock = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US).withZone(ZoneOffset.UTC)
 
-// Matches Companion WatchSelfStatus.Contribution.remarksLine, including actual sample clocks.
+// Sample clocks match Companion WatchSelfStatus.Contribution.remarksLine.
 internal fun SelfStatusSnapshot.remarksLine(now: Long, allowOlderSamples: Boolean = false): String {
     fun eligible(time: Long?) = time != null && time > 0 && time <= now + 30_000L &&
         (allowOlderSamples || time > now - 120_000L)
     fun clock(time: Long) = if (allowOlderSamples && time <= now - 120_000L)
         Instant.ofEpochMilli(time).toString() else remarksClock.format(Instant.ofEpochMilli(time)) + "Z"
     return buildList {
-        ppe?.status?.let { status ->
-            add(if (status == MoppStatus.NONE) "MOPP: None" else "MOPP${status.key}")
+        ppe?.status?.let {
+            add(if (it == MoppStatus.NONE) "MOPP:None" else "MOPP${it.key}")
         }
         lace?.let { add(it.remarksSegment()) }
         physio?.let { p ->

@@ -49,6 +49,7 @@ class CompanionAdvertisingRecoveryTest {
             UUID.fromString("0000A11A-0000-1000-8000-00805F9B34FB")
         inject("bluetoothAdapter", adapter)
         inject("advertiser", advertiser)
+        inject("gattServiceAdded", true)
         inject("capRepo\$delegate", lazyOf(cap))
         inject("repo\$delegate", lazyOf(mockk<DataRepository>(relaxed = true)))
         inject("locationDiagnostics\$delegate", lazyOf(mockk<BondedLocationDiagnostics>(relaxed = true)))

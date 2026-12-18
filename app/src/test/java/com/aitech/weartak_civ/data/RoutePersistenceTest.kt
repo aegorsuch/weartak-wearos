@@ -75,6 +75,16 @@ class RoutePersistenceTest {
             """<event uid="bad" type="b-m-r" stale="bad"><detail><link point="0,0"/></detail></event>""", "multicast"))
     }
 
+    @Test fun phoneMirrorOwnershipSurvivesRepositoryRecreation() {
+        val mirror = route.copy(
+            uid = "phone-mirror",
+            serverId = "companion-phone-map:phone",
+            phoneMirror = true
+        )
+        DataRepository(app).upsertTakRoute(mirror)
+        assertTrue(DataRepository(app).takRouteCopies.single().phoneMirror)
+    }
+
     @Test fun expirySchedulerPrunesLiveRouteWithoutAnotherIngressEvent() = runBlocking {
         val repo = DataRepository(app)
         repo.upsertTakRoute(route.copy(staleTime = System.currentTimeMillis() + 300))

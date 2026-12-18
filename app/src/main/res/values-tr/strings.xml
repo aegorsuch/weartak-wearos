@@ -649,4 +649,21 @@
     <string name="market_install_error">Paket yükleme için hazırlanamadı.</string>
     <string name="crm_settings_change_failed">CRM değiştirilemiyor. Eklenti bağlantısını kontrol edip tekrar deneyin.</string>
     <string name="crm_settings_open_failed">CRM ayarları açılamıyor. Eklenti bağlantısını kontrol edip tekrar deneyin.</string>
+    <string name="battery_warning_threshold">Pil uyarı eşiği</string>
+    <string name="battery_alert_threshold">Pil alarm eşiği</string>
+    <string name="battery_threshold_invalid">%0–100 girin. Uyarı eşiği alarm eşiğinden yüksek olmalıdır.</string>
+    <string name="battery_threshold_managed">Bu eşik yöneticiniz tarafından yönetiliyor.</string>
+    <string name="invalid_number">Geçerli bir sayı girin.</string>
+    <string name="value_below_minimum">Değer minimumun altında.</string>
+    <string name="passivity_warning_time">Uyarı süresi</string>
+    <string name="passivity_alert_time">Alarm süresi</string>
+    <string name="passivity_warning_minutes">Uyarı süresi (dakika)</string>
+    <string name="passivity_alert_minutes">Alarm süresi (dakika)</string>
+    <string name="passivity_time_invalid">Uyarı süresi en az 1 dakika olmalı ve alarm süresinden önce gelmelidir. En fazla alarm süresi 1440 dakikadır.</string>
+    <string name="high_hr_warning_length">Yüksek nabız uyarı süresi</string>
+    <string name="high_hr_alert_length">Yüksek nabız alarm süresi</string>
+    <string name="low_hr_warning_length">Düşük nabız uyarı süresi</string>
+    <string name="low_hr_alert_length">Düşük nabız alarm süresi</string>
+    <string name="exertion_warning_length">Efor uyarı süresi</string>
+    <string name="exertion_alert_length">Efor alarm süresi</string>
 </resources>
