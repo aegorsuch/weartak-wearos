@@ -93,20 +93,20 @@ internal class HostCommandCatalog(
             HostCommand(HostCommandId.BuiltIn("query.role"), app.getString(R.string.role), true),
             HostCommand(HostCommandId.BuiltIn("query.battery"), app.getString(R.string.host_command_battery), true),
             HostCommand(HostCommandId.BuiltIn("marker.drop_friendly_at_location"),
-                app.getString(R.string.host_command_drop_friendly), false, confirmationRequired = true),
+                app.getString(R.string.host_command_drop_friendly), false),
             HostCommand(HostCommandId.BuiltIn("marker.drop_at_location"),
-                app.getString(R.string.host_command_drop_marker), false, confirmationRequired = true,
+                app.getString(R.string.host_command_drop_marker), false,
                 arguments = listOf(
                     HostCommandArgument("type", app.getString(R.string.host_command_type)),
                     HostCommandArgument("title", app.getString(R.string.host_command_title)),
                 )),
             HostCommand(HostCommandId.BuiltIn("chat.send"), app.getString(R.string.host_command_send_chat),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("room_id", app.getString(R.string.host_command_room_id)),
                     HostCommandArgument("message", app.getString(R.string.host_command_message)),
                 )),
             HostCommand(HostCommandId.BuiltIn("marker.change_title"), app.getString(R.string.host_command_marker_title),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("marker_id", app.getString(R.string.host_command_marker_id)),
                     HostCommandArgument("title", app.getString(R.string.host_command_title)),
                 )),
@@ -117,15 +117,15 @@ internal class HostCommandCatalog(
             HostCommand(HostCommandId.BuiltIn("marker.clear_last"), app.getString(R.string.host_command_clear_last_point),
                 false, confirmationRequired = true),
             HostCommand(HostCommandId.BuiltIn("marker.target"), app.getString(R.string.host_command_marker_target),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("marker_id", app.getString(R.string.host_command_marker_id)),
                 )),
             HostCommand(HostCommandId.BuiltIn("bloodhound.start_marker"), app.getString(R.string.host_command_bloodhound_start),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("marker_id", app.getString(R.string.host_command_marker_id)),
                 )),
             HostCommand(HostCommandId.BuiltIn("bloodhound.stop_marker"), app.getString(R.string.host_command_bloodhound_stop),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("marker_id", app.getString(R.string.host_command_marker_id)),
                 )),
             HostCommand(HostCommandId.BuiltIn("map.clear"), app.getString(R.string.host_command_clear_map),
@@ -146,28 +146,28 @@ internal class HostCommandCatalog(
                     HostCommandArgument("activation_id", app.getString(R.string.host_command_activation_id)),
                 )),
             HostCommand(HostCommandId.BuiltIn("chat.send_preset"), app.getString(R.string.host_command_send_preset),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("room_id", app.getString(R.string.host_command_room_id)),
                     HostCommandArgument("preset", app.getString(R.string.host_command_preset)),
                 )),
             HostCommand(HostCommandId.BuiltIn("marker.change_remark"), app.getString(R.string.host_command_marker_remark),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("marker_id", app.getString(R.string.host_command_marker_id)),
                     HostCommandArgument("remark", app.getString(R.string.host_command_remark)),
                 )),
             HostCommand(HostCommandId.BuiltIn("marker.change_type"), app.getString(R.string.host_command_marker_type),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("marker_id", app.getString(R.string.host_command_marker_id)),
                     HostCommandArgument("type", app.getString(R.string.host_command_type)),
                 )),
             HostCommand(HostCommandId.BuiltIn("route.start"), app.getString(R.string.host_command_route_start),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("server_id", app.getString(R.string.host_command_server_id)),
                     HostCommandArgument("route_id", app.getString(R.string.host_command_route_id)),
                     HostCommandArgument("mode", app.getString(R.string.host_command_route_mode)),
                 )),
             HostCommand(HostCommandId.BuiltIn("route.stop"), app.getString(R.string.host_command_route_stop),
-                false, confirmationRequired = true, arguments = listOf(
+                false, arguments = listOf(
                     HostCommandArgument("session_id", app.getString(R.string.host_command_session_id)),
                 )),
             HostCommand(HostCommandId.BuiltIn("query.route_session"), app.getString(R.string.host_command_session_id), true),
@@ -181,7 +181,7 @@ internal class HostCommandCatalog(
         }
         listOf("callsign", "team", "role").forEach { key ->
             commands += HostCommand(HostCommandId.BuiltIn("settings.$key"),
-                app.getString(R.string.host_command_set_setting, key), false, confirmationRequired = true,
+                app.getString(R.string.host_command_set_setting, key), false,
                 arguments = listOf(HostCommandArgument("value", app.getString(R.string.host_command_value))))
         }
         listOf("zoom_in", "zoom_out", "center", "pitch").forEach { action ->
@@ -191,8 +191,7 @@ internal class HostCommandCatalog(
                 "center" -> R.string.host_command_center
                 else -> R.string.host_command_pitch
             }
-            commands += HostCommand(HostCommandId.BuiltIn("map.$action"), app.getString(label), false,
-                confirmationRequired = action == "pitch")
+            commands += HostCommand(HostCommandId.BuiltIn("map.$action"), app.getString(label), false)
         }
         listOf("layer", "team", "role", "leo_role", "channel").forEach { kind ->
             val name = if (kind == "leo_role") "role" else kind
@@ -206,7 +205,7 @@ internal class HostCommandCatalog(
             )
             commands += HostCommand(HostCommandId.BuiltIn("map.$kind.set"),
                 app.getString(R.string.host_command_map_filter, kind), false,
-                confirmationRequired = true, arguments = arguments)
+                arguments = arguments)
         }
         val unavailable = mutableMapOf<String, String>()
         coordinator.pluginConnections.value.keys.sorted().forEach { pluginId ->
@@ -456,6 +455,7 @@ internal class HostCommandCatalog(
         if (age !in 0..3_000 || !location.latitude.isFinite() || !location.longitude.isFinite() ||
             location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0
         ) return HostCommandResult.Unavailable("Current location fix unavailable")
+        if (!eligible()) return HostCommandResult.Unavailable("Session inactive")
         return if (app.repo.requestMarkerDrop(
                 type.displayName, title, "", System.currentTimeMillis(),
                 lat = location.latitude, lon = location.longitude,

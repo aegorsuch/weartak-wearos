@@ -1,26 +1,37 @@
 package com.aitech.weartak_civ.integration.plugin
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
 import android.os.Process
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
+import android.os.Looper
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.data.BloodhoundRepository
+import com.aitech.weartak_civ.cot.ChatRoom
 import com.aitech.weartak_civ.CAT_MANUAL_ALERT
 import com.aitech.weartak_civ.DESC_SOS_ALERT
 import com.aitech.weartak_civ.R
 import com.aitech.weartak_civ.service.LicenseManager
 import com.aitech.weartak_civ.service.BloodhoundService
 import com.aitech.weartak_civ.presentation.MapActivity
+import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.requestBloodhoundComplicationUpdate
 import com.weartak.plugin.sdk.commands.v1.VoiceCommandArgumentV1
+import com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1 as Confirmation
+import com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationValidatorV1
 import com.weartak.plugin.sdk.commands.v1.VoiceCommandCatalogV1
 import com.weartak.plugin.sdk.commands.v1.VoiceCommandContractV1 as C
 import com.weartak.plugin.sdk.commands.v1.VoiceCommandRequestV1
 import com.weartak.plugin.sdk.model.MainUiCardParcel
 import com.weartak.plugin.sdk.model.PluginCapabilitiesParcel
 import com.weartak.plugin.sdk.model.PluginMainUiSchemaParcel
+import com.weartak.plugin.sdk.validation.ContractValidationResult
 import io.mockk.every
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -44,8 +55,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAlertDialog
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class HostVoiceCommandV1ImplTest {
@@ -94,6 +109,8 @@ class HostVoiceCommandV1ImplTest {
         confirmationsAvailable = { available },
         queueConfirmation = { _, _, details, execute -> confirmationDetails = details; pending = execute; true },
         cancelConfirmations = { pending = null },
+        hasLegacyPending = { pending != null },
+        confirmationContext = RuntimeEnvironment.getApplication(),
     )
 
     private fun allCommands(service: HostVoiceCommandV1Impl): VoiceCommandCatalogV1 {
@@ -174,6 +191,150 @@ class HostVoiceCommandV1ImplTest {
         assertNull(pending)
     }
 
+    @Test fun routineBuiltInsNeedNoConfirmationButAlertsDeletionsAndUnknownPluginsDo() {
+        val commands = allCommands(service()).commands.associateBy { it.commandId }
+        val routine = listOf(
+            "marker.drop_at_location", "marker.drop_friendly_at_location", "marker.change_title",
+            "marker.change_remark", "marker.change_type", "marker.target", "bloodhound.start_marker",
+            "bloodhound.stop_marker", "chat.send", "chat.send_preset", "route.start", "route.stop",
+            "settings.callsign", "settings.team", "settings.role", "map.pitch", "map.layer.set",
+            "map.team.set", "map.role.set", "map.leo_role.set", "map.channel.set",
+        )
+        routine.forEach { assertFalse(it, commands.getValue("builtin.$it").confirmationRequired) }
+        listOf("marker.clear_last", "marker.delete", "map.clear", "alerts.sos", "alerts.cancel").forEach {
+            assertTrue(it, commands.getValue("builtin.$it").confirmationRequired)
+        }
+        assertTrue(commands.values.single { it.sourcePluginId == pluginId }.confirmationRequired)
+    }
+
+    @Test fun optInStagesAlertsWithoutNotificationsAndExcludesUnknownPluginActions() {
+        available = false
+        val service = service()
+        try {
+            val before = allCommands(service)
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            assertEquals(C.STALE_CATALOG, service.invoke(
+                VoiceCommandRequestV1("old", before.revision!!, "builtin.map.open"),
+            ).code)
+            val catalog = allCommands(service)
+            assertFalse(catalog.commands.any { it.sourcePluginId == pluginId })
+            val alert = catalog.commands.single { it.commandId == "builtin.alerts.sos" }
+            val routine = catalog.commands.single { it.commandId == "builtin.marker.drop_friendly_at_location" }
+            val deletion = catalog.commands.single { it.commandId == "builtin.marker.delete" }
+            for ((command, expected) in listOf(
+                alert to Confirmation.RISK_ALERT, routine to Confirmation.RISK_ROUTINE,
+                deletion to Confirmation.RISK_DELETION,
+            )) {
+                val policy = service.confirmationControl.getPolicy(command.commandId, catalog.revision)
+                assertEquals(expected, policy.riskFlags)
+                assertTrue(VoiceCommandConfirmationValidatorV1.validatePolicy(
+                    policy, command, catalog.revision!!,
+                ) is ContractValidationResult.Ok)
+            }
+            val request = VoiceCommandRequestV1("alert", catalog.revision!!, alert.commandId)
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request).code)
+            assertNull(pending)
+            coVerify(exactly = 0) { repo.addManualAlertRequest(any(), any(), any(), any(), any()) }
+            val launch = service.confirmationControl.getLaunch(request.requestId)
+            assertEquals(Confirmation.OK, launch.code)
+            assertEquals(launch, service.confirmationControl.getLaunch(request.requestId))
+            val context = RuntimeEnvironment.getApplication()
+            val pendingIntent = requireNotNull(launch.pendingIntent)
+            shadowOf(pendingIntent).setCreatorPackage(context.packageName)
+            shadowOf(pendingIntent).setCreatorUid(Process.myUid())
+            val validation = VoiceCommandConfirmationValidatorV1.validateLaunch(
+                launch, request, context.packageName, Process.myUid(), android.os.SystemClock.elapsedRealtime(),
+            )
+            assertTrue(validation.toString(), validation is ContractValidationResult.Ok)
+            schema("changed")
+            assertEquals(Confirmation.STALE_CATALOG,
+                service.confirmationControl.getPolicy(routine.commandId, "old-revision").code)
+        } finally {
+            service.close()
+        }
+    }
+
+    @Test fun contextualOptInRejectsUnauthorizedAndLegacyPendingSessions() {
+        val wrongUid = service(Process.myUid() + 1)
+        assertEquals(Confirmation.UNAUTHORIZED, wrongUid.confirmationControl.enableInContext())
+        val service = service()
+        val catalog = allCommands(service)
+        val action = catalog.commands.single { it.sourcePluginId == pluginId }
+        assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(
+            VoiceCommandRequestV1("legacy", catalog.revision!!, action.commandId),
+        ).code)
+        assertEquals(Confirmation.BUSY, service.confirmationControl.enableInContext())
+        service.close()
+        assertEquals(Confirmation.INACTIVE, service.confirmationControl.enableInContext())
+    }
+
+    @Test fun contextualAlertExecutesOnlyAfterHostDialogApproval() {
+        available = false
+        every { repo.isAdbAlertPipelineReady(false) } returns true
+        every { repo.manualAlertList } returns MutableStateFlow(emptyList())
+        mockkObject(LicenseManager)
+        val service = service()
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+            val catalog = allCommands(service)
+            val request = VoiceCommandRequestV1("dialog-alert", catalog.revision!!, "builtin.alerts.sos")
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request).code)
+            val launch = service.confirmationControl.getLaunch(request.requestId)
+            Robolectric.buildActivity(HostInContextConfirmationActivity::class.java,
+                shadowOf(requireNotNull(launch.pendingIntent)).savedIntent).setup()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            var dialog = ShadowAlertDialog.getLatestAlertDialog()
+            while (dialog == null && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                dialog = ShadowAlertDialog.getLatestAlertDialog()
+                if (dialog == null) Thread.sleep(10)
+            }
+            assertNotNull(dialog)
+            coVerify(exactly = 0) { repo.addManualAlertRequest(any(), any(), any(), any(), any()) }
+            requireNotNull(dialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            coVerify(timeout = 5000, exactly = 1) {
+                repo.addManualAlertRequest(DataRepository.AlertState.ALERT, CAT_MANUAL_ALERT, DESC_SOS_ALERT, any(), any())
+            }
+            assertEquals(Confirmation.CONSUMED, service.confirmationControl.getLaunch(request.requestId).code)
+            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request).code)
+        } finally {
+            service.close()
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun directChatRequiresExistingRoomAndReadyPipeline() {
+        available = false
+        val rooms = MutableStateFlow(listOf(ChatRoom("room", "Room", emptyList(), false, 0, 0)))
+        every { repo.chatRoomsFlow } returns rooms
+        every { repo.isVoiceChatPipelineReady() } returns true
+        mockkObject(LicenseManager)
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            val service = service()
+            val catalog = allCommands(service)
+            fun request(id: String) = VoiceCommandRequestV1(id, catalog.revision!!, "builtin.chat.send", listOf(
+                VoiceCommandArgumentV1("room_id", C.TYPE_STRING, stringValue = "room"),
+                VoiceCommandArgumentV1("message", C.TYPE_STRING, stringValue = "Hello"),
+            ))
+            assertEquals(C.ACCEPTED, service.invoke(request("chat-send")).code)
+            assertEquals(C.ACCEPTED, service.invoke(request("chat-send")).code)
+            coVerify(exactly = 1) { repo.requestChatMessageSendFromUI("room", "Room", "Hello", any()) }
+            rooms.value = emptyList()
+            assertEquals(C.FAILED, service.invoke(request("missing-room")).code)
+            rooms.value = listOf(ChatRoom("room", "Room", emptyList(), false, 0, 0))
+            every { repo.isVoiceChatPipelineReady() } returns false
+            assertEquals(C.FAILED, service.invoke(request("not-ready")).code)
+            assertNull(pending)
+            coVerify(exactly = 1) { repo.requestChatMessageSendFromUI(any(), any(), any(), any()) }
+        } finally {
+            unmockkObject(LicenseManager)
+        }
+    }
+
     @Test fun manualAlertValidatesTypeAndWaitsForHostApproval() = runBlocking {
         mockkObject(LicenseManager)
         try {
@@ -222,21 +383,95 @@ class HostVoiceCommandV1ImplTest {
         }
     }
 
-    @Test fun markerDropRejectsUnsupportedTypeBeforeConfirmation() {
-        val service = service()
-        val catalog = allCommands(service)
-        val request = VoiceCommandRequestV1("marker", catalog.revision!!, "builtin.marker.drop_at_location",
-            listOf(
-                VoiceCommandArgumentV1("type", C.TYPE_STRING, stringValue = "2525D"),
+    @Test fun markerDropsExecuteOnceWithoutNotificationsOrConfirmation() {
+        available = false
+        val location = Location("test").apply {
+            latitude = 38.0
+            longitude = -77.0
+            time = System.currentTimeMillis()
+        }
+        mockkObject(LicenseManager)
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
+                PackageManager.PERMISSION_GRANTED
+            every { repo.bestKnownLocation() } returns location
+            coEvery { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) } returns true
+            val service = service()
+            val catalog = allCommands(service)
+            val typed = catalog.commands.single { it.commandId == "builtin.marker.drop_at_location" }
+            val friendly = catalog.commands.single { it.commandId == "builtin.marker.drop_friendly_at_location" }
+            assertFalse(typed.confirmationRequired)
+            assertFalse(friendly.confirmationRequired)
+            assertFalse(catalog.commands.any { it.commandId in setOf(
+                "builtin.marker.clear_last", "builtin.marker.delete", "builtin.alerts.sos",
+            ) })
+            val request = VoiceCommandRequestV1("typed", catalog.revision!!, typed.commandId, listOf(
+                VoiceCommandArgumentV1("type", C.TYPE_STRING, stringValue = "Friendly"),
                 VoiceCommandArgumentV1("title", C.TYPE_STRING, stringValue = "Pizza"),
             ))
-        assertEquals(C.INVALID_REQUEST, service.invoke(request).code)
-        assertNull(pending)
-        val valid = request.copy(requestId = "marker-valid", arguments = listOf(
-            VoiceCommandArgumentV1("type", C.TYPE_STRING, stringValue = "Friendly"),
-            VoiceCommandArgumentV1("title", C.TYPE_STRING, stringValue = "Pizza"),
-        ))
-        assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(valid).code)
+            assertEquals(C.ACCEPTED, service.invoke(request).code)
+            assertEquals(C.ACCEPTED, service.invoke(request).code)
+            assertEquals(C.ACCEPTED, service.invoke(
+                VoiceCommandRequestV1("friendly", catalog.revision!!, friendly.commandId),
+            ).code)
+            assertNull(pending)
+            coVerify(exactly = 1) {
+                repo.requestMarkerDrop("Friendly", "Pizza", "", any(), 38.0, -77.0, any(), any())
+            }
+            coVerify(exactly = 1) {
+                repo.requestMarkerDrop("Friendly", "", "", any(), 38.0, -77.0, any(), any())
+            }
+        } finally {
+            unmockkObject(LicenseManager)
+        }
+    }
+
+    @Test fun directMarkerDropRejectsInvalidOrUnavailableRequests() {
+        available = false
+        val location = Location("test").apply {
+            latitude = 38.0
+            longitude = -77.0
+            time = System.currentTimeMillis()
+        }
+        mockkObject(LicenseManager)
+        try {
+            every { LicenseManager.isLicenseValid() } returns true
+            every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
+                PackageManager.PERMISSION_GRANTED
+            every { repo.bestKnownLocation() } returns location
+            coEvery { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) } returns false
+            val service = service()
+            val catalog = allCommands(service)
+            fun request(id: String, type: String, title: String) = VoiceCommandRequestV1(
+                id, catalog.revision!!, "builtin.marker.drop_at_location", listOf(
+                    VoiceCommandArgumentV1("type", C.TYPE_STRING, stringValue = type),
+                    VoiceCommandArgumentV1("title", C.TYPE_STRING, stringValue = title),
+                ),
+            )
+            assertEquals(C.INVALID_REQUEST, service.invoke(request("type", "2525D", "Pizza")).code)
+            assertEquals(C.INVALID_REQUEST, service.invoke(request("title", "Friendly", " ")).code)
+            every { LicenseManager.isLicenseValid() } returns false
+            assertEquals(C.FAILED, service.invoke(request("license", "Friendly", "Pizza")).code)
+            every { LicenseManager.isLicenseValid() } returns true
+            every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
+                PackageManager.PERMISSION_DENIED
+            assertEquals(C.FAILED, service.invoke(request("permission", "Friendly", "Pizza")).code)
+            every { app.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns
+                PackageManager.PERMISSION_GRANTED
+            location.time = System.currentTimeMillis() - 10_000
+            assertEquals(C.FAILED, service.invoke(request("stale-fix", "Friendly", "Pizza")).code)
+            coVerify(exactly = 0) { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) }
+            location.time = System.currentTimeMillis()
+            assertEquals(C.FAILED, service.invoke(request("rejected", "Friendly", "Pizza")).code)
+            available = true
+            assertEquals(C.STALE_CATALOG, service.invoke(request("stale-catalog", "Friendly", "Pizza")).code)
+            active = false
+            assertEquals(C.INACTIVE, service.invoke(request("inactive", "Friendly", "Pizza")).code)
+            coVerify(exactly = 1) { repo.requestMarkerDrop(any(), any(), any(), any(), any(), any(), any(), any()) }
+        } finally {
+            unmockkObject(LicenseManager)
+        }
     }
 
     @Test fun closedSessionCannotExecuteQueuedCommand() = runBlocking {
@@ -250,7 +485,7 @@ class HostVoiceCommandV1ImplTest {
         assertEquals(C.INACTIVE, service.getCatalog(null).code)
     }
 
-    @Test fun markerTargetAndBloodhoundRequireConfirmationAndRejectStaleMarker() = runBlocking {
+    @Test fun markerTargetAndBloodhoundRejectUnavailableMarkerWithoutConfirmation() = runBlocking {
         val bloodhounds = mockk<BloodhoundRepository>(relaxed = true)
         val marker = DataRepository.DroppedMarker(
             DataRepository.MarkerCotType.EDIT, "pin", DataRepository.MarkerType.FRIENDLY, "Pin", "",
@@ -268,16 +503,14 @@ class HostVoiceCommandV1ImplTest {
             val catalog = allCommands(service)
             for (id in listOf("builtin.marker.target", "builtin.bloodhound.start_marker", "builtin.bloodhound.stop_marker")) {
                 val command = catalog.commands.single { it.commandId == id }
-                assertTrue(command.confirmationRequired)
+                assertFalse(command.confirmationRequired)
                 assertEquals(listOf("marker_id"), command.arguments.map { it.name })
                 val invalid = VoiceCommandRequestV1("invalid-$id", catalog.revision!!, id)
                 assertEquals(C.INVALID_REQUEST, service.invoke(invalid).code)
                 val request = VoiceCommandRequestV1("valid-$id", catalog.revision!!, id,
                     listOf(VoiceCommandArgumentV1("marker_id", C.TYPE_STRING, stringValue = "pin")))
-                assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(request).code)
-                verify(exactly = 0) { bloodhounds.startLocalMarkerIfAvailable(any(), any()) }
                 markers.value = emptyList()
-                assertTrue(requireNotNull(pending).invoke() is HostCommandResult.Unavailable)
+                assertEquals(C.FAILED, service.invoke(request).code)
                 markers.value = listOf(marker)
             }
             verify(exactly = 0) { bloodhounds.startLocalMarkerIfAvailable(any(), any()) }
@@ -289,7 +522,7 @@ class HostVoiceCommandV1ImplTest {
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    @Test fun approvedMarkerCommandsFocusAndTrackTheSelectedLocalMarker() = runBlocking {
+    @Test fun directMarkerCommandsFocusAndTrackTheSelectedLocalMarker() = runBlocking {
         val bloodhounds = BloodhoundRepository(mockk<Context>(relaxed = true))
         val marker = DataRepository.DroppedMarker(
             DataRepository.MarkerCotType.EDIT, "pin", DataRepository.MarkerType.FRIENDLY, "Pin", "",
@@ -312,21 +545,16 @@ class HostVoiceCommandV1ImplTest {
             fun command(id: String) = VoiceCommandRequestV1(id, catalog.revision!!, id,
                 listOf(VoiceCommandArgumentV1("marker_id", C.TYPE_STRING, stringValue = "pin")))
 
-            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(command("builtin.marker.target")).code)
-            verify(exactly = 0) { app.startActivity(any()) }
-            assertEquals(HostCommandResult.Completed, requireNotNull(pending).invoke())
+            assertEquals(C.ACCEPTED, service.invoke(command("builtin.marker.target")).code)
             assertEquals(38.0, intent.captured.getDoubleExtra(MapActivity.EXTRA_FOCUS_LAT, 0.0), 0.0)
             assertEquals(-77.0, intent.captured.getDoubleExtra(MapActivity.EXTRA_FOCUS_LON, 0.0), 0.0)
 
-            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(command("builtin.bloodhound.start_marker")).code)
-            assertNull(bloodhounds.activeUid.value)
-            assertEquals(HostCommandResult.Completed, requireNotNull(pending).invoke())
+            assertEquals(C.ACCEPTED, service.invoke(command("builtin.bloodhound.start_marker")).code)
             assertEquals("pin", bloodhounds.activeUid.value)
 
-            assertEquals(C.CONFIRMATION_REQUIRED, service.invoke(command("builtin.bloodhound.stop_marker")).code)
-            assertEquals("pin", bloodhounds.activeUid.value)
-            assertEquals(HostCommandResult.Completed, requireNotNull(pending).invoke())
+            assertEquals(C.ACCEPTED, service.invoke(command("builtin.bloodhound.stop_marker")).code)
             assertNull(bloodhounds.activeUid.value)
+            assertNull(pending)
         } finally {
             Dispatchers.resetMain()
             BloodhoundService.isRunning.set(wasRunning)
@@ -336,6 +564,7 @@ class HostVoiceCommandV1ImplTest {
     }
 
     @Test fun clearLastPointConfirmsExactMarkerAndRejectsChangedSelection() = runBlocking {
+        MainActivity.device_uid = "voice-test-watch"
         val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("voice-marker-${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val localRepo = DataRepository(context, markerJournalPreferences = prefs)

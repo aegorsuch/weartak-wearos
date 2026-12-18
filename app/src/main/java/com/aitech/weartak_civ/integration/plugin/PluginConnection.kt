@@ -726,6 +726,10 @@ class PluginConnection(
                     com.weartak.plugin.sdk.commands.v1.VoiceCommandContractV1.VERSION)
                 putBinder(com.weartak.plugin.sdk.commands.v1.VoiceCommandContractV1.EXTRA_CONTROL,
                     voiceCommands.asBinder())
+                putInt(com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1.EXTRA_VERSION,
+                    com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1.VERSION)
+                putBinder(com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1.EXTRA_CONTROL,
+                    voiceCommands.confirmationControl.asBinder())
                 if (openVpnServices != null) {
                     putInt(OpenVpnHostContract.EXTRA_VERSION, OpenVpnHostContract.API_VERSION)
                     putBinder(OpenVpnHostContract.EXTRA_BINDER, openVpnServices.asBinder())

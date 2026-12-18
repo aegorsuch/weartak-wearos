@@ -56,6 +56,10 @@ internal object HostCommandConfirmations {
     }
 
     @Synchronized
+    fun hasPending(owner: Any): Boolean =
+        pending.values.any { it.owner === owner && it.expiresAt > SystemClock.elapsedRealtime() }
+
+    @Synchronized
     fun enqueue(
         context: Context,
         owner: Any,
@@ -97,8 +101,10 @@ internal object HostCommandConfirmations {
 
     @Synchronized
     fun cancelOwner(context: Context, owner: Any) {
+        val owned = pending.entries.filter { it.value.owner === owner }
+        if (owned.isEmpty()) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        pending.entries.filter { it.value.owner === owner }.forEach {
+        owned.forEach {
             if (pending.remove(it.key, it.value)) manager.cancel(it.value.notificationId)
         }
     }

@@ -121,6 +121,11 @@
             android:exported="false"
             android:excludeFromRecents="true" />
         <activity
+            android:name=".integration.plugin.HostInContextConfirmationActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog" />
+        <activity
             android:name=".presentation.CertificateImportActivity"
             android:exported="false"
             android:excludeFromRecents="true" />

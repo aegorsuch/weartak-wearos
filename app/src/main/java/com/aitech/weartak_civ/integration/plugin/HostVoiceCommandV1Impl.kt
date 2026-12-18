@@ -1,7 +1,13 @@
 package com.aitech.weartak_civ.integration.plugin
 
+import android.content.Context
 import android.os.Binder
+import android.os.Build
 import com.aitech.weartak_civ.WearTakApplication
+import com.weartak.plugin.sdk.commands.confirmation.v1.IVoiceCommandConfirmationHostV1
+import com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1 as Confirmation
+import com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationLaunchV1
+import com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandPolicyV1
 import com.weartak.plugin.sdk.commands.v1.IVoiceCommandHostV1
 import com.weartak.plugin.sdk.commands.v1.VoiceCommandArgumentSpecV1
 import com.weartak.plugin.sdk.commands.v1.VoiceCommandArgumentV1
@@ -26,10 +32,13 @@ internal class HostVoiceCommandV1Impl(
     private val queueConfirmation: (Any, String, String, suspend () -> HostCommandResult) -> Boolean =
         { owner, title, details, execute -> HostCommandConfirmations.enqueue(app, owner, title, details, execute) },
     private val cancelConfirmations: (Any) -> Unit = { HostCommandConfirmations.cancelOwner(app, it) },
+    private val hasLegacyPending: (Any) -> Boolean = { HostCommandConfirmations.hasPending(it) },
+    private val confirmationContext: Context = app,
 ) : IVoiceCommandHostV1.Stub() {
     private val adapter = HostCommandCatalog(app, coordinator, HostCommandConfirmation { _, _, _ -> false }) { active() }
     private val lock = Any()
     @Volatile private var closed = false
+    private var inContext = false
     private var snapshot: Snapshot? = null
     private val requests = mutableMapOf<String, Pair<VoiceCommandRequestV1, VoiceCommandResultV1>>()
 
@@ -108,16 +117,38 @@ internal class HostVoiceCommandV1Impl(
                 if (!adapter.validArguments(entry.local, arguments)) return@synchronized record(C.INVALID_REQUEST)
                 val prepared = adapter.prepareConfirmation(entry.local) ?: return@synchronized record(C.NOT_FOUND)
                 val details = confirmationDetails(prepared, arguments)
-                val queued = queueConfirmation(this, entry.wire.label, details) {
+                val stillCurrent: suspend () -> Boolean = {
                     synchronized(lock) {
-                        if (!active() || readEntries() != current.entries) {
+                        active() && snapshot?.revision == current.revision && readEntries() == current.entries
+                    }
+                }
+                val execute: suspend () -> HostCommandResult = {
+                    synchronized(lock) {
+                        if (!active() || snapshot?.revision != current.revision || readEntries() != current.entries) {
                             HostCommandResult.Unavailable("Command or session changed")
                         } else {
                             runBlocking { adapter.dispatchApproved(prepared, arguments) }
                         }
                     }
                 }
+                val queued = if (inContext) {
+                    HostInContextConfirmations.stage(confirmationContext, this, request.requestId,
+                        entry.wire.label, details, stillCurrent, execute)
+                } else {
+                    queueConfirmation(this, entry.wire.label, details, execute)
+                }
+                if (!active()) {
+                    HostInContextConfirmations.cancelOwner(this)
+                    cancelConfirmations(this)
+                    return@synchronized record(C.INACTIVE)
+                }
                 result(if (queued) C.CONFIRMATION_REQUIRED else C.FAILED)
+            } else if ((entry.local.id as? HostCommandId.BuiltIn)?.key in DIRECT_BUILT_IN_ACTIONS) {
+                val arguments = request.arguments.associate { it.name to requireNotNull(it.stringValue) }
+                if (arguments.values.any(String::isBlank) || !adapter.validArguments(entry.local, arguments)) {
+                    return@synchronized record(C.INVALID_REQUEST)
+                }
+                resultFor(request, entry, runBlocking { adapter.dispatchApproved(entry.local, arguments) })
             } else {
                 resultFor(request, entry, runBlocking { adapter.dispatch(entry.local.id) })
             }
@@ -133,8 +164,10 @@ internal class HostVoiceCommandV1Impl(
     private fun readEntries(): List<Entry>? {
         val catalog = runBlocking { adapter.catalog() }
         if (catalog.unavailablePlugins.isNotEmpty()) return null
-        val canConfirm = confirmationsAvailable()
-        val entries = catalog.commands.filter { !it.confirmationRequired || canConfirm }.map { command ->
+        val canConfirm = inContext || confirmationsAvailable()
+        val entries = catalog.commands.filter {
+            (!it.confirmationRequired || canConfirm) && (!inContext || risk(it) != Confirmation.RISK_UNCLASSIFIED)
+        }.map { command ->
             val id = when (val localId = command.id) {
                 is HostCommandId.BuiltIn ->
                     if (localId.key == "open.map") "builtin.map.open" else "builtin.${localId.key}"
@@ -208,6 +241,85 @@ internal class HostVoiceCommandV1Impl(
     fun close() {
         closed = true
         cancelConfirmations(this)
+        HostInContextConfirmations.cancelOwner(this)
+    }
+
+    val confirmationControl = object : IVoiceCommandConfirmationHostV1.Stub() {
+        override fun enableInContext(): Int = synchronized(lock) {
+            if (!authorized()) return@synchronized Confirmation.UNAUTHORIZED
+            if (!active()) return@synchronized Confirmation.INACTIVE
+            if (inContext) return@synchronized Confirmation.OK
+            if (Build.VERSION.SDK_INT < Confirmation.MIN_LAUNCH_API) return@synchronized Confirmation.UNSUPPORTED
+            if (hasLegacyPending(this@HostVoiceCommandV1Impl)) return@synchronized Confirmation.BUSY
+            inContext = true
+            snapshot = null
+            Confirmation.OK
+        }
+
+        override fun getPolicy(commandId: String?, catalogRevision: String?): VoiceCommandPolicyV1 =
+            synchronized(lock) {
+                val id = commandId.orEmpty()
+                val revision = catalogRevision.orEmpty()
+                fun result(code: Int, risk: Int = Confirmation.RISK_UNCLASSIFIED) =
+                    VoiceCommandPolicyV1(id, revision, code, risk)
+                if (!authorized()) return@synchronized result(Confirmation.UNAUTHORIZED)
+                if (!active()) return@synchronized result(Confirmation.INACTIVE)
+                if (!inContext) return@synchronized result(Confirmation.UNSUPPORTED)
+                if (id.isBlank() || revision.isBlank()) return@synchronized result(Confirmation.INVALID_REQUEST)
+                val identity = Binder.clearCallingIdentity()
+                try {
+                    val current = snapshot ?: return@synchronized result(Confirmation.STALE_CATALOG)
+                    val entries = readEntries() ?: return@synchronized result(Confirmation.FAILED)
+                    if (!active()) return@synchronized result(Confirmation.INACTIVE)
+                    if (current.revision != revision || current.entries != entries) {
+                        snapshot = null
+                        return@synchronized result(Confirmation.STALE_CATALOG)
+                    }
+                    val entry = current.entries.firstOrNull { it.wire.commandId == id }
+                        ?: return@synchronized result(Confirmation.NOT_FOUND)
+                    val classification = risk(entry.local)
+                    if (classification == Confirmation.RISK_UNCLASSIFIED) {
+                        return@synchronized result(Confirmation.UNCLASSIFIED)
+                    }
+                    result(Confirmation.OK, classification)
+                } finally {
+                    Binder.restoreCallingIdentity(identity)
+                }
+            }
+
+        override fun getLaunch(requestId: String?): VoiceCommandConfirmationLaunchV1 = synchronized(lock) {
+            val id = requestId.orEmpty()
+            fun result(code: Int) = VoiceCommandConfirmationLaunchV1(id, code)
+            if (!authorized()) return@synchronized result(Confirmation.UNAUTHORIZED)
+            if (!active()) return@synchronized result(Confirmation.INACTIVE)
+            if (!inContext) return@synchronized result(Confirmation.UNSUPPORTED)
+            if (id.isBlank()) return@synchronized result(Confirmation.INVALID_REQUEST)
+            val request = requests[id]?.takeIf { it.second.code == C.CONFIRMATION_REQUIRED }?.first
+                ?: return@synchronized result(Confirmation.NOT_FOUND)
+            val identity = Binder.clearCallingIdentity()
+            try {
+                when (val launch = HostInContextConfirmations.lookup(this@HostVoiceCommandV1Impl, id)) {
+                    HostInContextConfirmations.Lookup.NotFound -> result(Confirmation.NOT_FOUND)
+                    HostInContextConfirmations.Lookup.Expired -> result(Confirmation.EXPIRED)
+                    HostInContextConfirmations.Lookup.Consumed -> result(Confirmation.CONSUMED)
+                    is HostInContextConfirmations.Lookup.Ready -> VoiceCommandConfirmationLaunchV1(
+                        id, Confirmation.OK, request.commandId, launch.intent, launch.expiresAt,
+                    )
+                }
+            } finally {
+                Binder.restoreCallingIdentity(identity)
+            }
+        }
+    }
+
+    private fun risk(command: HostCommand): Int {
+        val key = (command.id as? HostCommandId.BuiltIn)?.key ?: return Confirmation.RISK_UNCLASSIFIED
+        return when {
+            key in DELETION_ACTIONS -> Confirmation.RISK_DELETION
+            key in ALERT_ACTIONS || key.startsWith("alerts.start_manual.") -> Confirmation.RISK_ALERT
+            key in DIRECT_BUILT_IN_ACTIONS || key in ROUTINE_BUILT_INS -> Confirmation.RISK_ROUTINE
+            else -> Confirmation.RISK_UNCLASSIFIED
+        }
     }
 
     private fun digest(value: String): String =
@@ -216,5 +328,21 @@ internal class HostVoiceCommandV1Impl(
 
     private companion object {
         const val MAX_REQUESTS = 1024
+        val DIRECT_BUILT_IN_ACTIONS = setOf(
+            "marker.drop_at_location", "marker.drop_friendly_at_location",
+            "marker.change_title", "marker.change_remark", "marker.change_type", "marker.target",
+            "bloodhound.start_marker", "bloodhound.stop_marker", "chat.send", "chat.send_preset",
+            "route.start", "route.stop", "settings.callsign", "settings.team", "settings.role",
+            "map.pitch", "map.layer.set", "map.team.set", "map.role.set", "map.leo_role.set",
+            "map.channel.set",
+        )
+        val DELETION_ACTIONS = setOf("marker.clear_last", "marker.delete", "map.clear")
+        val ALERT_ACTIONS = setOf("alerts.send_sos", "alerts.sos", "alerts.sos_gate_runner",
+            "alerts.start_manual", "alerts.cancel")
+        val ROUTINE_BUILT_INS = setOf(
+            "open.map", "open.chat", "open.alerts", "open.marker", "open.bloodhound",
+            "open.settings", "open.plugins", "query.callsign", "query.team", "query.role",
+            "query.battery", "query.route_session", "map.zoom_in", "map.zoom_out", "map.center",
+        )
     }
 }
