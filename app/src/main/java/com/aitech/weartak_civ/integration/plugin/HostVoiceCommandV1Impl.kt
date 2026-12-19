@@ -190,8 +190,9 @@ internal class HostVoiceCommandV1Impl(
                 else -> null
             }
             val output = when ((command.id as? HostCommandId.BuiltIn)?.key) {
-                "query.callsign", "query.team", "query.role", "query.route_session" -> C.TYPE_STRING
-                "query.battery" -> C.TYPE_LONG
+                "query.callsign", "query.team", "query.role", "query.route_session",
+                "query.time_local", "query.time_utc" -> C.TYPE_STRING
+                "query.battery", "query.route_point", "query.route_point_count" -> C.TYPE_LONG
                 else -> null
             }
             val wire = VoiceCommandV1(
@@ -376,7 +377,9 @@ internal class HostVoiceCommandV1Impl(
         val ROUTINE_BUILT_INS = setOf(
             "open.map", "open.chat", "open.alerts", "open.marker", "open.bloodhound",
             "open.settings", "open.plugins", "query.callsign", "query.team", "query.role",
-            "query.battery", "query.route_session", "map.zoom_in", "map.zoom_out", "map.center",
+            "query.battery", "query.route_session", "query.time_local", "query.time_utc",
+            "query.route_point", "query.route_point_count",
+            "map.zoom_in", "map.zoom_out", "map.center",
         )
     }
 }

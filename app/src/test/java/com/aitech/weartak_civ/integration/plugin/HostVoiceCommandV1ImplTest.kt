@@ -14,7 +14,11 @@ import com.aitech.weartak_civ.data.BloodhoundRepository
 import com.aitech.weartak_civ.data.ManualAlertPreferences
 import com.aitech.weartak_civ.data.ManualAlertPreferencesStore
 import com.aitech.weartak_civ.data.ManualAlertProfile
+import com.aitech.weartak_civ.data.RouteFollow
+import com.aitech.weartak_civ.data.RouteFollowSession
 import com.aitech.weartak_civ.data.SavedCustomAlertsStore
+import com.aitech.weartak_civ.data.model.TakRoute
+import com.aitech.weartak_civ.data.model.TakRoutePoint
 import com.aitech.weartak_civ.cot.ChatRoom
 import com.aitech.weartak_civ.cot.ManualAlertTypes
 import com.aitech.weartak_civ.CAT_MANUAL_ALERT
@@ -24,6 +28,7 @@ import com.aitech.weartak_civ.service.LicenseManager
 import com.aitech.weartak_civ.service.BloodhoundService
 import com.aitech.weartak_civ.presentation.MapActivity
 import com.aitech.weartak_civ.presentation.MainActivity
+import com.aitech.weartak_civ.presentation.formatHomeShortcutTime
 import com.aitech.weartak_civ.presentation.hostedPluginMainUiRoute
 import com.aitech.weartak_civ.presentation.settingsShortcutRoute
 import com.aitech.weartak_civ.presentation.requestBloodhoundComplicationUpdate
@@ -68,6 +73,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLog
 import java.util.UUID
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -183,6 +192,104 @@ class HostVoiceCommandV1ImplTest {
         assertEquals("builtin.query.callsign", result.provenance.single().sourceId)
         assertEquals(result, service.invoke(request))
         assertEquals(C.INVALID_REQUEST, service.invoke(request.copy(commandId = "builtin.query.team")).code)
+    }
+
+    @Test fun localAndUtcTimeQueriesUseHomeClockInBothCommandModes() {
+        listOf(false, true).forEach { inContext ->
+            val service = service()
+            try {
+                if (inContext) assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+                val catalog = allCommands(service)
+                listOf("time_local" to ZoneId.systemDefault(), "time_utc" to ZoneOffset.UTC).forEach { (key, zone) ->
+                    val id = "builtin.query.$key"
+                    val command = catalog.commands.single { it.commandId == id }
+                    assertTrue(command.readOnly)
+                    assertFalse(command.confirmationRequired)
+                    assertTrue(command.arguments.isEmpty())
+                    assertEquals(1, command.outputs.size)
+                    if (inContext) assertEquals(Confirmation.RISK_ROUTINE,
+                        service.confirmationControl.getPolicy(id, catalog.revision).riskFlags)
+
+                    val request = VoiceCommandRequestV1("$key-$inContext", catalog.revision!!, id)
+                    val before = Instant.now()
+                    val result = service.invoke(request)
+                    val after = Instant.now()
+                    val possibleValues = generateSequence(before.truncatedTo(ChronoUnit.MINUTES)) { it.plusSeconds(60) }
+                        .takeWhile { !it.isAfter(after) }
+                        .map { formatHomeShortcutTime(it, zone) }.toSet()
+                    assertEquals(C.OK, result.code)
+                    assertTrue(result.values.single().stringValue in possibleValues)
+                    assertEquals(id, result.provenance.single().sourceId)
+                    assertEquals(result, service.invoke(request))
+                    assertNull(pending)
+                }
+            } finally {
+                service.close()
+            }
+        }
+    }
+
+    @Test fun routePointQueriesUseLiveActiveRouteAndRejectMissingOrCompletedSessions() {
+        val bloodhounds = mockk<BloodhoundRepository>()
+        val sessions = MutableStateFlow<RouteFollowSession?>(null)
+        every { app.bhRepo } returns bloodhounds
+        every { bloodhounds.routeFollow } returns sessions
+        val points = listOf(
+            TakRoutePoint(0.0, 0.0), TakRoutePoint(0.0, 0.01, isCheckpoint = false),
+            TakRoutePoint(0.0, 0.02), TakRoutePoint(0.0, 0.03),
+        )
+        val route = TakRoute("route", "Route", points, "server")
+        val navigation = RouteFollow.start(points, RouteFollow.StartMode.BEGINNING).atIndex(2)
+        val session = RouteFollowSession(route, navigation, null)
+
+        listOf(false, true).forEach { inContext ->
+            sessions.value = null
+            val service = service()
+            try {
+                if (inContext) assertEquals(Confirmation.OK, service.confirmationControl.enableInContext())
+                val catalog = allCommands(service)
+                val pointId = "builtin.query.route_point"
+                val countId = "builtin.query.route_point_count"
+                listOf(pointId, countId).forEach { id ->
+                    val command = catalog.commands.single { it.commandId == id }
+                    assertTrue(command.readOnly)
+                    assertFalse(command.confirmationRequired)
+                    assertTrue(command.arguments.isEmpty())
+                    assertEquals(1, command.outputs.size)
+                    if (inContext) assertEquals(Confirmation.RISK_ROUTINE,
+                        service.confirmationControl.getPolicy(id, catalog.revision).riskFlags)
+                    assertEquals(C.FAILED, service.invoke(
+                        VoiceCommandRequestV1("missing-$inContext-$id", catalog.revision!!, id),
+                    ).code)
+                }
+
+                sessions.value = session
+                val pointRequest = VoiceCommandRequestV1("point-$inContext", catalog.revision!!, pointId)
+                val point = service.invoke(pointRequest)
+                val count = service.invoke(VoiceCommandRequestV1("count-$inContext", catalog.revision!!, countId))
+                assertEquals(C.OK, point.code)
+                assertEquals(3L, point.values.single().longValue)
+                assertEquals(pointId, point.provenance.single().sourceId)
+                assertEquals(C.OK, count.code)
+                assertEquals(4L, count.values.single().longValue)
+                assertEquals(countId, count.provenance.single().sourceId)
+
+                sessions.value = session.copy(navigation = navigation.atIndex(3))
+                assertEquals(point, service.invoke(pointRequest))
+                assertEquals(4L, service.invoke(
+                    VoiceCommandRequestV1("updated-$inContext", catalog.revision!!, pointId),
+                ).values.single().longValue)
+                sessions.value = session.copy(navigation = navigation.atIndex(3, completed = true))
+                listOf(pointId, countId).forEach { id ->
+                    assertEquals(C.FAILED, service.invoke(
+                        VoiceCommandRequestV1("complete-$inContext-$id", catalog.revision!!, id),
+                    ).code)
+                }
+                assertNull(pending)
+            } finally {
+                service.close()
+            }
+        }
     }
 
     @Test fun confirmationNeverDispatchesUntilHostApprovalAndRevalidates() = runBlocking {

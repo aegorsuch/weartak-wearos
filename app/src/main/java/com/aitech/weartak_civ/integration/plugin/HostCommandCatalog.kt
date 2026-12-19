@@ -19,6 +19,7 @@ import com.aitech.weartak_civ.presentation.HomeShortcut
 import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.MapActivity
 import com.aitech.weartak_civ.presentation.MapVoiceActions
+import com.aitech.weartak_civ.presentation.formatHomeShortcutTime
 import com.aitech.weartak_civ.presentation.homeShortcutIntent
 import com.aitech.weartak_civ.presentation.hostedPluginMainUiRoute
 import com.aitech.weartak_civ.presentation.requestBloodhoundComplicationUpdate
@@ -32,6 +33,9 @@ import androidx.core.content.ContextCompat
 import android.util.Log
 import java.io.IOException
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -127,6 +131,14 @@ internal class HostCommandCatalog(
             HostCommand(HostCommandId.BuiltIn("query.team"), app.getString(R.string.team), true),
             HostCommand(HostCommandId.BuiltIn("query.role"), app.getString(R.string.role), true),
             HostCommand(HostCommandId.BuiltIn("query.battery"), app.getString(R.string.host_command_battery), true),
+            HostCommand(HostCommandId.BuiltIn("query.time_local"),
+                app.getString(R.string.home_shortcut_time_local), true),
+            HostCommand(HostCommandId.BuiltIn("query.time_utc"),
+                app.getString(R.string.home_shortcut_time_utc), true),
+            HostCommand(HostCommandId.BuiltIn("query.route_point"),
+                app.getString(R.string.host_command_route_current_point), true),
+            HostCommand(HostCommandId.BuiltIn("query.route_point_count"),
+                app.getString(R.string.host_command_route_point_count), true),
             HostCommand(HostCommandId.BuiltIn("marker.drop_friendly_at_location"),
                 app.getString(R.string.host_command_drop_friendly), false),
             HostCommand(HostCommandId.BuiltIn("marker.drop_at_location"),
@@ -580,6 +592,15 @@ internal class HostCommandCatalog(
             "query.battery" -> app.repo.latestBatteryPercentage.value
                 ?.takeIf { it in 0..100 }?.let(HostCommandResult::IntegerValue)
                 ?: HostCommandResult.Unavailable("Battery level unavailable")
+            "query.time_local" -> HostCommandResult.TextValue(formatHomeShortcutTime(Instant.now(), ZoneId.systemDefault()))
+            "query.time_utc" -> HostCommandResult.TextValue(formatHomeShortcutTime(Instant.now(), ZoneOffset.UTC))
+            "query.route_point", "query.route_point_count" -> {
+                val navigation = app.bhRepo.routeFollow.value?.navigation?.takeUnless { it.completed }
+                    ?: return HostCommandResult.Unavailable("No active route")
+                HostCommandResult.IntegerValue(
+                    if (key == "query.route_point") navigation.pointNumber else navigation.points.size,
+                )
+            }
             "query.route_session" -> app.bhRepo.routeFollow.value?.localSessionId?.let(HostCommandResult::TextValue)
                 ?: HostCommandResult.Unavailable("No active route")
             "map.zoom_in", "map.zoom_out", "map.center" -> mapAction(key, emptyMap())

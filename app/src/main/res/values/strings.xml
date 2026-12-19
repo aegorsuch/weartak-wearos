@@ -252,6 +252,8 @@
     <string name="host_command_type">Type</string>
     <string name="host_command_route_start">Start route</string>
     <string name="host_command_route_stop">Stop route</string>
+    <string name="host_command_route_current_point">Current route target point</string>
+    <string name="host_command_route_point_count">Total route points</string>
     <string name="host_command_server_id">Server ID</string>
     <string name="host_command_route_id">Route ID</string>
     <string name="host_command_route_mode">Start mode</string>
