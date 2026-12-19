@@ -1,3 +1,4 @@
+import fnmatch
 import itertools
 from pathlib import Path
 import re
@@ -50,6 +51,24 @@ class PipelineWorkflowTests(unittest.TestCase):
                      "wear_version_check"):
             job = ci.split(f"\n{name}:", 1)[1].split("\n\n", 1)[0]
             self.assertIn('$CI_PIPELINE_SOURCE == "merge_request_event"', job)
+
+    def test_host_regression_selects_voice_log_share_and_position_suites(self):
+        ci = (ROOT / ".gitlab-ci.yml").read_text(encoding="utf-8")
+        job = ci.split("\nandroid_host_regression:", 1)[1].split("\nverify_tak_sdk_source_access:", 1)[0]
+        selectors = re.findall(r"--tests\s+['\"]([^'\"]+)['\"]", job)
+        suites = (
+            "HostCommandCatalogTest", "HostInContextConfirmationsTest",
+            "HostVoiceCommandV1ImplTest", "PluginActivityLauncherTest",
+            "HostPluginLogShareV1Test", "PluginLogShareSessionsTest", "PluginLogSnapshotTest",
+            "PluginLogShareReviewRegistryTest", "DiagnosticsDeliveryCorrelationTest",
+            "DiagnosticsOfferTest", "DiagnosticsDeliveryDestinationsTest",
+            "PositionLogTest", "DiagnosticsPackageTest",
+        )
+        for suite in suites:
+            with self.subTest(suite=suite):
+                matches = list((ROOT / "app" / "src" / "test" / "java").rglob(f"{suite}.kt"))
+                self.assertEqual(len(matches), 1, f"Expected exactly one {suite} test source")
+                self.assertTrue(any(fnmatch.fnmatchcase(suite, selector) for selector in selectors))
 
 
 if __name__ == "__main__":
