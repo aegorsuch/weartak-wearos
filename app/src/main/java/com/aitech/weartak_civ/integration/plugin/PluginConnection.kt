@@ -91,6 +91,7 @@ class PluginConnection(
     @Volatile private var pluginOnlyPliProducer: PluginOnlyPliProducer? = null
     private var hostServicesV1: HostServicesV1Impl? = null
     private var hostVoiceCommandV1: HostVoiceCommandV1Impl? = null
+    @Volatile private var hostLogShareV1: HostPluginLogShareV1? = null
     @Volatile private var hostOpenVpnServicesV1: HostOpenVpnServicesV1Impl? = null
     private val stateLock = Any()
     @Volatile private var closed = false
@@ -256,6 +257,7 @@ class PluginConnection(
         hostMoppControl?.close()
         hostLaceControl?.close()
         closeHostPcmControlV3()
+        hostLogShareV1?.close()
         sessionActive = false
         certificateImport?.close()
         serverPackages?.close()
@@ -620,6 +622,10 @@ class PluginConnection(
             !closed && ready && trustVerified && pluginBinder === service && service.isBinderAlive &&
                 manager.connectionFor(pluginPackage) === this
         })
+        val logShare = HostPluginLogShareV1(app, pluginUid, sessionActive = {
+            !closed && ready && trustVerified && pluginBinder === service && service.isBinderAlive &&
+                manager.connectionFor(pluginPackage) === this
+        })
         val openVpnServices = if (pluginPackage == OpenVpnHostContract.PLUGIN_PACKAGE) {
             HostOpenVpnServicesV1Impl(
                 app,
@@ -694,6 +700,7 @@ class PluginConnection(
                 controlV3?.close()
                 services.close()
                 voiceCommands.close()
+                logShare.close()
                 openVpnServices?.close()
                 transportV1.closeBinding(TransportCloseReason.STOPPED)
                 return
@@ -703,6 +710,7 @@ class PluginConnection(
             hostPcmControlV3 = controlV3
             hostServicesV1 = services
             hostVoiceCommandV1 = voiceCommands
+            hostLogShareV1 = logShare
             hostOpenVpnServicesV1 = openVpnServices
             hostMoppControl = moppControl
             hostLaceControl = laceControl
@@ -734,6 +742,9 @@ class PluginConnection(
                     com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1.VERSION)
                 putBinder(com.weartak.plugin.sdk.commands.confirmation.v1.VoiceCommandConfirmationContractV1.EXTRA_CONTROL,
                     voiceCommands.confirmationControl.asBinder())
+                putInt(com.weartak.plugin.sdk.logshare.v1.LogShareContractV1.EXTRA_VERSION,
+                    com.weartak.plugin.sdk.logshare.v1.LogShareContractV1.VERSION)
+                putBinder(com.weartak.plugin.sdk.logshare.v1.LogShareContractV1.EXTRA_CONTROL, logShare.asBinder())
                 if (openVpnServices != null) {
                     putInt(OpenVpnHostContract.EXTRA_VERSION, OpenVpnHostContract.API_VERSION)
                     putBinder(OpenVpnHostContract.EXTRA_BINDER, openVpnServices.asBinder())
@@ -953,6 +964,7 @@ class PluginConnection(
 
     private fun revokeCertificateSessions() {
         sessionActive = false
+        hostLogShareV1?.close()
         wearerLaunchUntil.set(0)
         certificateImport?.close()
         serverPackages?.close()
@@ -1025,6 +1037,8 @@ class PluginConnection(
             hostServicesV1?.close()
             hostVoiceCommandV1?.close()
             hostVoiceCommandV1 = null
+            hostLogShareV1?.close()
+            hostLogShareV1 = null
             hostOpenVpnServicesV1?.close()
             closeHostPcmControlV3()
             transportToClose = hostTransportV1

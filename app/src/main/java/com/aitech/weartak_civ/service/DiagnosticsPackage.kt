@@ -8,6 +8,32 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal object DiagnosticsPackage {
+    fun pluginLogBytes(log: ByteArray): ByteArray {
+        val output = LimitedPackageBuffer()
+        val manifest = """
+            <MissionPackageManifest version="2">
+              <Configuration>
+                <Parameter name="uid" value="${UUID.randomUUID()}"/>
+                <Parameter name="name" value="WearTAK plugin diagnostics"/>
+                <Parameter name="onReceiveImport" value="false"/>
+                <Parameter name="onReceiveDelete" value="false"/>
+              </Configuration>
+              <Contents>
+                <Content zipEntry="FILES/plugin-log.txt" ignore="false"><Parameter name="isCOT" value="false"/></Content>
+              </Contents>
+            </MissionPackageManifest>
+        """.trimIndent()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("MANIFEST/manifest.xml"))
+            zip.write(manifest.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("FILES/plugin-log.txt"))
+            zip.write(log)
+            zip.closeEntry()
+        }
+        return output.toByteArray()
+    }
+
     suspend fun bytes(
         positionLog: PositionLog,
         diagnostics: AppDiagnostics,

@@ -31,6 +31,23 @@ class DiagnosticsPackageTest {
         app.deleteDatabase("position-log.db")
     }
 
+    @Test fun pluginPackageContainsOnlyPluginLogAndSafeManifest() {
+        val entries = mutableMapOf<String, String>()
+        val log = "plugin diagnostic\n"
+        ZipInputStream(DiagnosticsPackage.pluginLogBytes(log.toByteArray()).inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+                zip.closeEntry()
+            }
+        }
+        assertEquals(setOf("MANIFEST/manifest.xml", "FILES/plugin-log.txt"), entries.keys)
+        assertEquals(log, entries["FILES/plugin-log.txt"])
+        val manifest = entries.getValue("MANIFEST/manifest.xml")
+        assertTrue(manifest.contains("""name="onReceiveImport" value="false""""))
+        assertTrue(manifest.contains("""name="onReceiveDelete" value="false""""))
+    }
+
     @Test fun packageContainsManifestAndBothLogs() = runBlocking {
         val positions = PositionLog(app)
         positions.setEnabled(true)
