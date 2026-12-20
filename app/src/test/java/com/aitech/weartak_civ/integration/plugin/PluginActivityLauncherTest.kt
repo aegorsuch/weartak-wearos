@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import com.aitech.weartak_civ.WearTakApplication
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -52,6 +53,20 @@ class PluginActivityLauncherTest {
 
             verify(exactly = 1) { context.startActivity(intent) }
         }
+    }
+
+    @Test fun voiceLaunchDoesNotGrantWearerCertificateReview() {
+        val app = mockk<WearTakApplication>()
+        val manager = mockk<PluginManager>()
+        val connection = mockk<PluginConnection>(relaxed = true)
+        every { context.applicationContext } returns app
+        every { app.pluginManager } returns manager
+        every { manager.connectionFor(packageName) } returns connection
+        every { packageManager.getLaunchIntentForPackage(packageName) } returns Intent()
+
+        assertTrue(PluginActivityLauncher.launch(context, packageName, allowWearerReview = false))
+        verify(exactly = 0) { manager.connectionFor(any()) }
+        verify(exactly = 0) { connection.allowCertificateReviewFromWearerLaunch() }
     }
 
     @Test
