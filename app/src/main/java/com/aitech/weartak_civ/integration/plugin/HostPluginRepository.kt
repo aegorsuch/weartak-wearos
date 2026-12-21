@@ -221,6 +221,7 @@ class HostPluginRepository(
             identityStore.lastKnownPluginId(packageName)
         }
         val title = info?.displayName
+            ?: component?.let { PluginServiceQuery.displayName(app.packageManager, it) }
             ?: packageInfo?.applicationInfo?.loadLabel(app.packageManager)?.toString()
             ?: packageName
         val versionName = info?.versionName

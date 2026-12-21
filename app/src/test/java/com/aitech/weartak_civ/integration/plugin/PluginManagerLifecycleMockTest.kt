@@ -4,11 +4,14 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
+import android.os.Bundle
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.cep.plugin.PluginTrust
+import com.weartak.plugin.sdk.model.PluginInfoParcel
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -138,6 +141,84 @@ class PluginManagerLifecycleMockTest {
             val plugin = repository.plugins.value.single()
             assertEquals(pluginPkg, plugin.packageName)
             assertEquals(PluginLoadingStatus.NOT_LOADED, plugin.loadingStatus)
+        } finally {
+            repository.close()
+            manager.shutdownAll()
+            store.remove(pluginPkg)
+        }
+    }
+
+    @Test
+    fun pluginTitlePrefersConnectedNameThenOptInMetadataThenApplicationLabel() {
+        val component = ComponentName(pluginPkg, ".FakeSvc")
+        val app = mockHostApp(emptyList())
+        val pm = app.packageManager
+        val service = ServiceInfo().apply {
+            metaData = Bundle().apply { putString(PluginServiceQuery.DISPLAY_NAME, "MOPP") }
+        }
+        every { pm.getServiceInfo(component, any<PackageManager.ComponentInfoFlags>()) } returns service
+        every { pm.getPackageInfo(pluginPkg, any<PackageManager.PackageInfoFlags>()) } returns
+            PackageInfo().apply {
+                applicationInfo = ApplicationInfo().apply { nonLocalizedLabel = "WearTAK Plugin MOPP" }
+            }
+        val manager = mockk<PluginManager>(relaxed = true)
+        val connection = mockk<PluginConnection>()
+        every { manager.discoverPluginComponents() } returns listOf(component)
+        every { manager.connectionFor(pluginPkg) } returns null
+        val repository = HostPluginRepository(app, manager, mockk(relaxed = true))
+        try {
+            assertEquals("MOPP", repository.plugins.value.single().title)
+            assertFalse(repository.plugins.value.single().isEnabled)
+            assertFalse(repository.plugins.value.single().isLoaded)
+            service.metaData.putString(PluginServiceQuery.DISPLAY_NAME, "MOPP Dev")
+            repository.refresh()
+            assertEquals("MOPP Dev", repository.plugins.value.single().title)
+            every { manager.connectionFor(pluginPkg) } returns connection
+            every { connection.pluginInfoSnapshot() } returns PluginInfoParcel(
+                pluginId = pluginPkg, displayName = "Connected", versionName = "1", packageName = pluginPkg,
+            )
+            repository.refresh()
+            assertEquals("Connected", repository.plugins.value.single().title)
+            every { manager.connectionFor(pluginPkg) } returns null
+            service.metaData.clear()
+            repository.refresh()
+            assertEquals("WearTAK Plugin MOPP", repository.plugins.value.single().title)
+        } finally {
+            repository.close()
+        }
+    }
+
+    @Test
+    fun installEnablesPluginUpdatePreservesDisableAndUninstallRemovesEntry() {
+        val context = RuntimeEnvironment.getApplication()
+        val store = PluginStateStore(context)
+        store.remove(pluginPkg)
+        val app = mockHostApp(emptyList())
+        every { app.getSharedPreferences("plugin_loading", any()) } returns
+            context.getSharedPreferences("plugin_loading", android.content.Context.MODE_PRIVATE)
+        val manager = PluginManager(app, mockk(relaxed = true), noopPluginTrust(), pluginStateStore = store)
+        val repository = HostPluginRepository(app, manager, store)
+        try {
+            assertTrue(repository.plugins.value.isEmpty())
+            every { app.packageManager.queryIntentServices(any<Intent>(), any<PackageManager.ResolveInfoFlags>()) } returns
+                listOf(resolveInfoFor(pluginPkg, ".FakeSvc"))
+            repository.onPackageChanged(pluginPkg)
+            assertTrue(store.isEnabled(pluginPkg))
+            assertTrue(manager.hasConnectionForTest(pluginPkg))
+            assertEquals(pluginPkg, repository.plugins.value.single().packageName)
+
+            repository.unloadPlugin(pluginPkg)
+            assertFalse(PluginStateStore(context).isEnabled(pluginPkg))
+            repository.onPackageChanged(pluginPkg)
+            assertFalse(store.isEnabled(pluginPkg))
+            assertFalse(manager.hasConnectionForTest(pluginPkg))
+            assertEquals(pluginPkg, repository.plugins.value.single().packageName)
+
+            every { app.packageManager.queryIntentServices(any<Intent>(), any<PackageManager.ResolveInfoFlags>()) } returns emptyList()
+            PluginDiagnostics.markDiscovered(listOf(pluginPkg))
+            repository.onPackageRemoved(pluginPkg)
+            assertTrue(repository.plugins.value.isEmpty())
+            assertTrue(store.isEnabled(pluginPkg))
         } finally {
             repository.close()
             manager.shutdownAll()

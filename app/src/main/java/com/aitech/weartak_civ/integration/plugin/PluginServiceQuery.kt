@@ -13,14 +13,21 @@ import com.weartak.plugin.sdk.WearTakPluginContract
  */
 internal object PluginServiceQuery {
     const val MENU_SUBTITLE = "com.weartak.plugin.MENU_SUBTITLE"
+    const val DISPLAY_NAME = "com.weartak.plugin.DISPLAY_NAME"
 
-    fun menuSubtitle(pm: PackageManager, component: ComponentName): String? {
+    fun menuSubtitle(pm: PackageManager, component: ComponentName): String? =
+        serviceMetadata(pm, component, MENU_SUBTITLE)
+
+    fun displayName(pm: PackageManager, component: ComponentName): String? =
+        serviceMetadata(pm, component, DISPLAY_NAME)
+
+    private fun serviceMetadata(pm: PackageManager, component: ComponentName, key: String): String? {
         return try {
             val service = pm.getServiceInfo(
                 component,
                 PackageManager.ComponentInfoFlags.of(PackageManager.GET_META_DATA.toLong()),
             )
-            service.metaData?.getString(MENU_SUBTITLE)?.takeIf { it.isNotBlank() }
+            service.metaData?.getString(key)?.takeIf { it.isNotBlank() }
         } catch (e: PackageManager.NameNotFoundException) {
             Log.w("PluginServiceQuery", "Plugin service unavailable: $component", e)
             null
