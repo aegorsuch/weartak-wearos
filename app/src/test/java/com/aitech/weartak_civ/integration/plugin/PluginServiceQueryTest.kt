@@ -79,6 +79,29 @@ class PluginServiceQueryTest {
         assertNull(PluginServiceQuery.menuSubtitle(pm, component))
     }
 
+    @Test
+    fun displayName_readsOnlyNonBlankServiceMetadata() {
+        for (name in listOf("MOPP", "MOPP Dev")) {
+            val metadata = Bundle().apply { putString(PluginServiceQuery.DISPLAY_NAME, name) }
+            assertEquals(name, PluginServiceQuery.displayName(metadataPackageManager(metadata), component))
+        }
+        for (metadata in listOf(null, Bundle(), Bundle().apply {
+            putString(PluginServiceQuery.DISPLAY_NAME, " \n ")
+        })) {
+            assertNull(PluginServiceQuery.displayName(metadataPackageManager(metadata), component))
+        }
+    }
+
+    @Test
+    fun displayName_fallsBackWhenServiceIsRemovedOrAccessDenied() {
+        for (error in listOf(PackageManager.NameNotFoundException("Removed"), SecurityException("Denied"))) {
+            val pm = mockk<PackageManager> {
+                every { getServiceInfo(component, any<PackageManager.ComponentInfoFlags>()) } throws error
+            }
+            assertNull(PluginServiceQuery.displayName(pm, component))
+        }
+    }
+
     private fun packageManager(vararg services: ResolveInfo): PackageManager = mockk {
         every {
             queryIntentServices(
