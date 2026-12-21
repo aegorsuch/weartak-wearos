@@ -203,14 +203,24 @@ class PluginSettingsCoordinator(
         }
     }
 
-    internal fun invokeHostedMainUiAction(pluginId: String, cardId: String): HostedPluginMainUiResult {
+    internal fun invokeHostedMainUiAction(
+        pluginId: String,
+        cardId: String,
+        expectedPlugin: IWearTakPlugin? = null,
+        expectedAction: HostedPluginActionSnapshot? = null,
+    ): HostedPluginMainUiResult {
         val plugin = pluginRefs[pluginId] ?: return HostedPluginMainUiResult.NotConnected
+        if (expectedPlugin != null && plugin !== expectedPlugin) return HostedPluginMainUiResult.NotConnected
         try {
             if (!plugin.capabilities.hostedMainUi) return HostedPluginMainUiResult.Unsupported
             val cards = HostedPluginMainUiContract.parse(plugin.mainUiSchema)
-            val action = cards.firstOrNull { it.cardId == cardId }?.action
+            val card = cards.firstOrNull { it.cardId == cardId }
+            val action = card?.action
                 ?: return HostedPluginMainUiResult.Failed("Plugin action is unavailable")
             if (!action.enabled) return HostedPluginMainUiResult.Failed("Plugin action is disabled")
+            if (expectedAction != null && card.actionSnapshot() != expectedAction) {
+                return HostedPluginMainUiResult.Failed("Plugin action changed; confirm it again")
+            }
             if (pluginRefs[pluginId] !== plugin) return HostedPluginMainUiResult.NotConnected
             val admission = trafficAdmissionForPlugin(pluginId)
             val ticket = admission?.invoke()

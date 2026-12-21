@@ -196,6 +196,7 @@ import com.aitech.weartak_civ.cep.model.payloads.Spo2TierEventPayload
 import com.aitech.weartak_civ.manager.NetworkManager
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -492,6 +493,27 @@ class DataRepository(
             "Phone route catalog exceeds retained limits"
         }
         publishRoutes(merged)
+    }
+
+    internal fun removeCompanionRouteIfUnchanged(
+        expected: TakRoute,
+        bloodhoundRepository: BloodhoundRepository
+    ): Boolean {
+        val key = expected.serverId to expected.uid
+        val current = synchronized(routeRemovals) {
+            _takRoutes.value[key]?.takeIf {
+                it == expected && it.phoneMirror &&
+                    it.serverId.startsWith(CompanionRouteCatalog.SOURCE_PREFIX)
+            }
+        } ?: return false
+        bloodhoundRepository.stopPhoneRouteIfMatches(current)
+        val removed = synchronized(routeRemovals) {
+            if (_takRoutes.value[key] != current) return@synchronized false
+            publishRoutes(_takRoutes.value - key)
+            true
+        }
+        if (removed) bloodhoundRepository.reconcileRoutes(takRouteCopies)
+        return removed
     }
 
     fun removeRouteFromWatch(route: TakRoute, bloodhoundRepository: BloodhoundRepository) {
@@ -2041,7 +2063,9 @@ class DataRepository(
             snapshotLocation(bestKnownLocation()), System.currentTimeMillis()
         )
 
-    suspend fun snapshotPli(): PliSnapshot {
+    suspend fun snapshotPli(): PliSnapshot = snapshotPli(omitUncertainContributions = false)
+
+    private suspend fun snapshotPli(omitUncertainContributions: Boolean): PliSnapshot {
         val reportingGeneration = selfPliReportingState.first().generation
         val timeSnap = CotEventTimeFactory.now(
             startOffset = CotTimeOffset(),
@@ -2051,7 +2075,16 @@ class DataRepository(
         val physio = snapshotPhysio()
         val moppGeneration = com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.generation()
         val now = System.currentTimeMillis()
-        val input = selfStatusInputs().first()
+        val rawInput = selfStatusInputs().first()
+        val input = if (omitUncertainContributions) rawInput.copy(
+            policy = rawInput.policy.copy(
+                moppEnabled = rawInput.policy.moppEnabled &&
+                    com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.isCurrent(moppGeneration),
+                lace = rawInput.policy.lace.takeIf {
+                    com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(rawInput.laceGeneration)
+                },
+            ),
+        ) else rawInput
         val selfStatus = selfStatusSnapshot(input, now)
         val policy = input.policy
         return PliSnapshot(
@@ -2062,9 +2095,10 @@ class DataRepository(
             // Older readings are dated in remarks; structured metrics remain fresh-only.
             remarks = selfStatusSnapshot(input, now, allowOlderSamples = true)
                 .remarksLine(now, allowOlderSamples = true),
-            moppGeneration = moppGeneration,
+            // An omitted contribution contains no plugin data to fence. Included data keeps its token.
+            moppGeneration = moppGeneration.takeIf { !omitUncertainContributions || selfStatus.ppe != null },
             reportingGeneration = reportingGeneration,
-            laceGeneration = input.laceGeneration,
+            laceGeneration = input.laceGeneration.takeIf { !omitUncertainContributions || selfStatus.lace != null },
             monitoredPhysio = physio.data.takeIf { policy.monitoring && policy.worn }?.let {
                 it.copy(
                     heartRateBpm = selfStatus.physio?.hr,
@@ -2083,7 +2117,13 @@ class DataRepository(
     }
 
     suspend fun snapshotInteractionPli(location: Location): PliSnapshot =
-        snapshotPli().copy(
+        snapshotPli().withInteractionLocation(location)
+
+    internal suspend fun snapshotStatusChangePli(location: Location): PliSnapshot =
+        snapshotPli(omitUncertainContributions = true).withInteractionLocation(location)
+
+    private suspend fun PliSnapshot.withInteractionLocation(location: Location): PliSnapshot =
+        copy(
             loc = snapshotLocation(location),
             time = CotEventTimeFactory.at(
                 location.time,
@@ -2606,42 +2646,47 @@ class DataRepository(
     // Backend-only mutators (UI never calls these)
     suspend fun appendDroppedMarker(item: DroppedMarker) = markerIngressMutex.withLock {
         deletedLocalPointUids.remove(item.uid)
-        _droppedMarkerList.emit(_droppedMarkerList.value + item)
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value + item
+        }
     }
 
     suspend fun changeDroppedMarkerCotTypeStatusByUid(uid: String, cotType: MarkerCotType, enqueuedToBeSent: Boolean, waitingForUpdatedLocation: Boolean) {
-        val updatedMarkers = _droppedMarkerList.value.map {
-            if (it.uid == uid) {
-                it.copy(cotType = cotType, enqueuedToBeSent = enqueuedToBeSent, waitingForUpdatedLocation = waitingForUpdatedLocation)
-            } else { it }
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value.map {
+                if (it.uid == uid) {
+                    it.copy(cotType = cotType, enqueuedToBeSent = enqueuedToBeSent, waitingForUpdatedLocation = waitingForUpdatedLocation)
+                } else { it }
+            }
         }
-        _droppedMarkerList.emit(updatedMarkers)
     }
 
     suspend fun changeDroppedMarkerLocationByUid(uid: String, location: LocationSnapshot?) {
-        val updatedMarkers = _droppedMarkerList.value.map {
-            if (it.uid == uid) {
-                it.copy(location = location)
-            } else { it }
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value.map {
+                if (it.uid == uid) it.copy(location = location) else it
+            }
         }
-        _droppedMarkerList.emit(updatedMarkers)
     }
 
     suspend fun changeDroppedMarkerCotTypeByUid(uid: String, cotType: MarkerCotType) {
-        val updatedMarkers = _droppedMarkerList.value.map {
-            if (it.uid == uid) {
-                it.copy(cotType = cotType)
-            } else { it }
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value.map {
+                if (it.uid == uid) it.copy(cotType = cotType) else it
+            }
         }
-        _droppedMarkerList.emit(updatedMarkers)
     }
 
     suspend fun removeMarkerByUid(uid: String) {
-        _droppedMarkerList.emit(_droppedMarkerList.value.filterNot { it.uid == uid })
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = _droppedMarkerList.value.filterNot { it.uid == uid }
+        }
     }
 
     suspend fun storeDroppedMarkerList(droppedMarkerList: List<DroppedMarker>) {
-        _droppedMarkerList.emit(droppedMarkerList)
+        synchronized(markerJournalLock) {
+            _droppedMarkerList.value = droppedMarkerList
+        }
     }
 
     private val importedMapShapePersistence = ImportedMapShapePersistence(
@@ -3497,6 +3542,53 @@ class DataRepository(
         updateJournalMarker(last.uid) { null }
     }
 
+    internal fun latestVoiceClearMarker(): DroppedMarker? = synchronized(markerJournalLock) {
+        val active = _droppedMarkerList.value.filter { it.cotType != MarkerCotType.CLEAR }
+        val newest = active.maxOfOrNull { it.timeDropped } ?: return@synchronized null
+        active.singleOrNull { it.timeDropped == newest }?.takeIf { marker ->
+            val location = marker.location
+            marker.uid.isNotBlank() && _droppedMarkerList.value.count { it.uid == marker.uid } == 1 &&
+                !marker.waitingForUpdatedLocation && location != null &&
+                location.lat.isFinite() && location.lon.isFinite() &&
+                location.lat in -90.0..90.0 && location.lon in -180.0..180.0
+        }
+    }
+
+    internal fun requestVoiceClearLastIfUnchanged(marker: DroppedMarker, eligible: () -> Boolean): Boolean =
+        synchronized(markerJournalLock) {
+            if (!eligible() || latestVoiceClearMarker() != marker || !voiceMarkerMatchesJournal(marker))
+                return@synchronized false
+            updateJournalMarker(marker.uid) { null }
+        }
+
+    internal fun voiceMarkerByTitle(title: String): DroppedMarker? = synchronized(markerJournalLock) {
+        val normalized = title.trim().takeIf { it.isNotEmpty() && it.none(Char::isISOControl) }
+            ?: return@synchronized null
+        val marker = _droppedMarkerList.value.filter {
+            it.cotType != MarkerCotType.CLEAR && it.title.trim().equals(normalized, ignoreCase = true)
+        }.singleOrNull()?.takeIf { it.uid.isNotBlank() } ?: return@synchronized null
+        marker.takeIf { selected -> _droppedMarkerList.value.count { it.uid == selected.uid } == 1 }
+    }
+
+    internal fun requestVoiceClearTitleIfUnchanged(
+        title: String, marker: DroppedMarker, eligible: () -> Boolean,
+    ): Boolean = synchronized(markerJournalLock) {
+        if (!eligible() || voiceMarkerByTitle(title) != marker || !voiceMarkerMatchesJournal(marker))
+            return@synchronized false
+        updateJournalMarker(marker.uid) { null }
+    }
+
+    private fun voiceMarkerMatchesJournal(marker: DroppedMarker): Boolean {
+        val effective = markerIntentJournal.read().effective
+        if (effective.containsKey(marker.uid)) {
+            val recorded = effective[marker.uid] ?: return false
+            if (recorded.copy(enqueuedToBeSent = marker.enqueuedToBeSent,
+                    waitingForUpdatedLocation = marker.waitingForUpdatedLocation) != marker
+            ) return false
+        }
+        return true
+    }
+
     suspend fun requestClearAll(): Boolean = synchronized(markerJournalLock) {
         val uids = _droppedMarkerList.value.map { it.uid }.distinct()
         if (uids.isEmpty()) return@synchronized false
@@ -3599,6 +3691,14 @@ class DataRepository(
 
     val getCallsign: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[CALLSIGN] ?: ""
+    }
+
+    init {
+        repoScope.launch {
+            getCallsign.collect { callsign ->
+                _deviceInfo.value = DeviceInfo(MainActivity.device_uid, callsign)
+            }
+        }
     }
 
     val getStandaloneCallsign: Flow<String> = context.dataStore.data.map { prefs ->
@@ -3880,6 +3980,7 @@ class DataRepository(
             prefs[CALLSIGN] = callsign
             prefs.recordWatchOwnedValue(PHONE_MANAGED_PREVIOUS_CALLSIGN, callsign, identity = true)
         }
+        _deviceInfo.update { it.copy(callsign = callsign) }
         if (changed) requestInteractionPliRefresh(PliRefreshReason.CALLSIGN_CHANGED)
     }
 
@@ -4622,6 +4723,8 @@ class DataRepository(
 
     private val _chatRequestFromUI = MutableSharedFlow<SendChatRequest>(extraBufferCapacity = 64)
     val chatRequestFromUI: SharedFlow<SendChatRequest> = _chatRequestFromUI
+    internal fun isVoiceChatPipelineReady(): Boolean =
+        _chatRequestFromUI.subscriptionCount.value > 0 && _chatRequestSend.subscriptionCount.value > 0
 
     private val _automatedChatRequest = MutableSharedFlow<SendChatRequest>(extraBufferCapacity = 64)
     val automatedChatRequest: SharedFlow<SendChatRequest> = _automatedChatRequest

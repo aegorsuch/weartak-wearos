@@ -31,10 +31,27 @@ class DiagnosticsPackageTest {
         app.deleteDatabase("position-log.db")
     }
 
+    @Test fun pluginPackageContainsOnlyPluginLogAndSafeManifest() {
+        val entries = mutableMapOf<String, String>()
+        val log = "plugin diagnostic\n"
+        ZipInputStream(DiagnosticsPackage.pluginLogBytes(log.toByteArray()).inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+                zip.closeEntry()
+            }
+        }
+        assertEquals(setOf("MANIFEST/manifest.xml", "FILES/plugin-log.txt"), entries.keys)
+        assertEquals(log, entries["FILES/plugin-log.txt"])
+        val manifest = entries.getValue("MANIFEST/manifest.xml")
+        assertTrue(manifest.contains("""name="onReceiveImport" value="false""""))
+        assertTrue(manifest.contains("""name="onReceiveDelete" value="false""""))
+    }
+
     @Test fun packageContainsManifestAndBothLogs() = runBlocking {
         val positions = PositionLog(app)
         positions.setEnabled(true)
-        positions.record("watch", Location("gps").apply {
+        positions.record("watch", "RESOURCE-7", Location("gps").apply {
             time = 1_700_000_000_000
             elapsedRealtimeNanos = 123_000_000
             latitude = 41.5
@@ -59,7 +76,8 @@ class DiagnosticsPackageTest {
             parser.nextTag()
             assertEquals("MissionPackageManifest", parser.name)
             assertEquals("2", parser.getAttributeValue(null, "version"))
-            assertTrue(entries.getValue("FILES/positions.csv").contains("watch,2023-11-14T22:13:20Z,41.5,-87.25"))
+            assertTrue(entries.getValue("FILES/positions.csv")
+                .contains("RESOURCE-7,watch,2023-11-14T22:13:20Z,41.5,-87.25"))
             assertTrue(entries.getValue("FILES/diagnostics.json").contains("\"events\""))
             assertTrue(entries.getValue("FILES/README.txt").contains("68%"))
         } finally {

@@ -72,4 +72,27 @@ class BloodhoundLocalMarkerTest {
         assertFalse(repository.refreshLocalMarkerTargets(emptyList()))
         assertEquals(38.001, repository.activeTrackingItem()!!.target.point.lat, 0.0)
     }
+
+    @Test fun voiceStartAndStopRequireCurrentLocalMarkerAndDoNotReplaceTracking() {
+        val repository = BloodhoundRepository(mockk<Context>(relaxed = true))
+        val pin = marker()
+        assertFalse(repository.startLocalMarkerIfAvailable(pin) { false })
+        assertFalse(repository.startLocalMarkerIfAvailable(pin.copy(location = null)) { true })
+        assertFalse(repository.startLocalMarkerIfAvailable(pin.copy(cotType = DataRepository.MarkerCotType.CLEAR)) { true })
+        assertTrue(repository.startLocalMarkerIfAvailable(pin) { true })
+        assertEquals(pin.uid, repository.activeUid.value)
+        assertFalse(repository.startLocalMarkerIfAvailable(marker(uid = "other")) { true })
+        assertFalse(repository.stopLocalMarkerIfActive(pin.uid, pin.timeDropped + 1))
+        assertEquals(pin.uid, repository.activeUid.value)
+        assertTrue(repository.stopLocalMarkerIfActive(pin.uid, pin.timeDropped))
+        assertNull(repository.activeUid.value)
+    }
+
+    @Test fun voiceStartDoesNotReplaceNonLocalTargetWithSameUid() {
+        val repository = BloodhoundRepository(mockk<Context>(relaxed = true))
+        repository.addMarkerTarget("pin", "Other", "a-f-G", 38.0, -77.0, 100, tracksLocalMarker = false)
+        assertFalse(repository.startLocalMarkerIfAvailable(marker()) { true })
+        assertFalse(repository.stopLocalMarkerIfActive("pin", 100))
+        assertEquals("Other", repository.bloodhoundMap.value.getValue("pin").target.name)
+    }
 }

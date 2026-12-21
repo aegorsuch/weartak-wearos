@@ -1,7 +1,7 @@
 {
   "repository": "https://git.tak.gov/weartak-plugins/weartak-plugin-sdk.git",
-  "commit": "ed442aeb33ed51e9b3a5a89f218a2d92ab796b87",
-  "tree": "3739c338fe58cf9eb1dd3f21788ba9c35b05bbe8",
+  "commit": "9400d4a8a8fb0f1589d4ffbf0bcc9d073f3fb47e",
+  "tree": "7a2b7e545805aa0a860284ffe2415b4fa4c4c932",
   "overlay": {
     "archive": "ci/plugin-sdk-transport/transport-v1-overlay.zip",
     "archive_sha256": "75e0e44550b46c08deb52705635fb36a74596c9b805779d66c53dd64695f4e1b",
@@ -9,7 +9,7 @@
     "source_sha256": "f8820814b9c889d7190f072c50f028689fd18c10a0cfd65154adbd8d4de0bfa6"
   },
   "release_sha256": {
-    "linux": "48fe0f7203c06ddab667ff39343bb70d501d1bc40fba56d8433bcbe189f8dd95",
-    "windows": "2ac45ec593f6d0b9cc259b63378d60ad1a3ef1eacad1fb04334ac9725bb7bfda"
+    "linux": "d5dd3e67bd7167a1e12633e23b30f7549e7f521504985975cfd9287a2b37a09f",
+    "windows": "1e588f6e2813fe6fc5bc277c22dc19f7b28d5c3893d4e9e1445d85574b820b15"
   }
 }
