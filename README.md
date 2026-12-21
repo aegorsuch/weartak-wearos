@@ -274,6 +274,7 @@ feature-specific testing/acceptance instructions follow.
 
 #### 5.9.0
 
+- Keep short plugin names in the Plugins list while plugins are disabled or disconnected.
 - Effective MOPP (including None) and LACE changes request fresh location and promptly resend PLI using an available valid fix. Location/reporting privacy settings still apply; unchanged values do not force rebroadcast.
 - Opt-in, on-wrist Passivity Alert: yellow warning/vibration at 1 minute; red TAK alert at 3 minutes total. Single inline toggle, disabled by default.
 - [p1118](https://git.tak.gov/core/weartak-core/wearos-tak-civ/-/pipelines/1910950) (Posted 040653Z DEC 26) — Fixed Market catalog compatibility and Stable self-updates; preserved plugin access for older clients.
@@ -764,6 +765,13 @@ The host reads service metadata without requiring the plugin to be loaded. Appli
 is not used for this override. Missing, empty, or whitespace-only values retain the loading-status
 subtitle. This changes only the menu subtitle: the info popup still shows the actual loading status,
 and the toggle, tap-to-open, and swipe remove/info actions are unchanged.
+
+Plugins can also supply `com.weartak.plugin.DISPLAY_NAME` as service metadata with
+`android:value="@string/plugin_display_name"`. When the plugin is not connected, the host uses
+this nonblank value as its Plugins list title before falling back to the application label.
+When connected, the plugin's `PluginInfoParcel.displayName` takes precedence. Keep both short
+names consistent; the application label can independently describe the app in Android settings.
+Older hosts ignore this metadata.
 
 WearTAK Companion has a built-in split chip in Plugins and an enable switch in Network Preferences,
 with the same icon as the ATAK-side WearTAK Companion plugin.
