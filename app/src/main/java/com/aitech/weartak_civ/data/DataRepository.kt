@@ -2063,7 +2063,9 @@ class DataRepository(
             snapshotLocation(bestKnownLocation()), System.currentTimeMillis()
         )
 
-    suspend fun snapshotPli(): PliSnapshot {
+    suspend fun snapshotPli(): PliSnapshot = snapshotPli(omitUncertainContributions = false)
+
+    private suspend fun snapshotPli(omitUncertainContributions: Boolean): PliSnapshot {
         val reportingGeneration = selfPliReportingState.first().generation
         val timeSnap = CotEventTimeFactory.now(
             startOffset = CotTimeOffset(),
@@ -2073,7 +2075,16 @@ class DataRepository(
         val physio = snapshotPhysio()
         val moppGeneration = com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.generation()
         val now = System.currentTimeMillis()
-        val input = selfStatusInputs().first()
+        val rawInput = selfStatusInputs().first()
+        val input = if (omitUncertainContributions) rawInput.copy(
+            policy = rawInput.policy.copy(
+                moppEnabled = rawInput.policy.moppEnabled &&
+                    com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability.isCurrent(moppGeneration),
+                lace = rawInput.policy.lace.takeIf {
+                    com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(rawInput.laceGeneration)
+                },
+            ),
+        ) else rawInput
         val selfStatus = selfStatusSnapshot(input, now)
         val policy = input.policy
         return PliSnapshot(
@@ -2084,9 +2095,10 @@ class DataRepository(
             // Older readings are dated in remarks; structured metrics remain fresh-only.
             remarks = selfStatusSnapshot(input, now, allowOlderSamples = true)
                 .remarksLine(now, allowOlderSamples = true),
-            moppGeneration = moppGeneration,
+            // An omitted contribution contains no plugin data to fence. Included data keeps its token.
+            moppGeneration = moppGeneration.takeIf { !omitUncertainContributions || selfStatus.ppe != null },
             reportingGeneration = reportingGeneration,
-            laceGeneration = input.laceGeneration,
+            laceGeneration = input.laceGeneration.takeIf { !omitUncertainContributions || selfStatus.lace != null },
             monitoredPhysio = physio.data.takeIf { policy.monitoring && policy.worn }?.let {
                 it.copy(
                     heartRateBpm = selfStatus.physio?.hr,
@@ -2105,7 +2117,13 @@ class DataRepository(
     }
 
     suspend fun snapshotInteractionPli(location: Location): PliSnapshot =
-        snapshotPli().copy(
+        snapshotPli().withInteractionLocation(location)
+
+    internal suspend fun snapshotStatusChangePli(location: Location): PliSnapshot =
+        snapshotPli(omitUncertainContributions = true).withInteractionLocation(location)
+
+    private suspend fun PliSnapshot.withInteractionLocation(location: Location): PliSnapshot =
+        copy(
             loc = snapshotLocation(location),
             time = CotEventTimeFactory.at(
                 location.time,

@@ -274,6 +274,7 @@ feature-specific testing/acceptance instructions follow.
 
 #### 5.9.0
 
+- Effective MOPP (including None) and LACE changes request fresh location and promptly resend PLI using an available valid fix. Location/reporting privacy settings still apply; unchanged values do not force rebroadcast.
 - Opt-in, on-wrist Passivity Alert: yellow warning/vibration at 1 minute; red TAK alert at 3 minutes total. Single inline toggle, disabled by default.
 - [p1118](https://git.tak.gov/core/weartak-core/wearos-tak-civ/-/pipelines/1910950) (Posted 040653Z DEC 26) — Fixed Market catalog compatibility and Stable self-updates; preserved plugin access for older clients.
 
