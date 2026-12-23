@@ -822,7 +822,28 @@ class CotDispatchService : Service() {
                 return@withLock
             }
             val alert = manualAlertMap[uid]
-            if (alert?.testDispatch == null) {
+            if (alert == null) {
+                if (physioAndAutoGenAlertMap.containsKey(uid) ||
+                    pendingManualAlertQueue.any { it.alert.uuid == uid } ||
+                    pendingPhysioAndAutoGenAlertQueue.any { it.alert.uuid == uid }) {
+                    Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=alert_active_or_queued")
+                    return@withLock
+                }
+                val historical = trackedPluginAlert.recoverOwnedCancellation(uid, MainActivity.device_uid)
+                if (historical == null) {
+                    Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=unknown_owned_cancellation")
+                    return@withLock
+                }
+                if (!adbAlertRouteReady(test)) {
+                    Log.w("WearTAK-AdbTest", "request=${test.requestId} result=not_offered")
+                    return@withLock
+                }
+                sendEmergencyAlert(CustomEmergencyAlertWithAddedState(
+                    smsSent = false, alert = historical.copy(testDispatch = test),
+                ))
+                return@withLock
+            }
+            if (alert.testDispatch == null) {
                 Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=not_test_alert")
                 return@withLock
             }

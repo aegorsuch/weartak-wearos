@@ -97,9 +97,14 @@ Companion handoff, and the Disabled reporting strategy; they do not enable
 other endpoints. Disabled reporting does not suppress alerts or markers, which
 may include location information.
 Test chat is not queued for retry when its selected route is unavailable.
-For cancellation, use the alert creation request ID and the same route.
-Cancellation only applies to an active test alert in the running process and
-does not send another emergency SMS. A multicast cancellation gets up to two
+For an active test alert, use its creation request ID and the same route.
+The same command can retry a previously cancelled alert by its exact UID on an
+explicitly selected route if a positional cancellation is still stored in the
+plugin alert journal, its latest activation matches, and its sender matches this
+watch. This journal is not a complete alert history: unknown, superseded,
+active ordinary, and queued alerts are rejected. Historical retries rebuild a
+fresh cancellation through the alert service; they do not replay stored XML.
+Cancellation does not send another emergency SMS. A multicast cancellation gets up to two
 additional guarded sends while the service and test authorization remain active.
 These are best effort; socket writes do not confirm remote cancellation.
 Alert creation requires a valid location;
