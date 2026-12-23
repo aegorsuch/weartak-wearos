@@ -298,6 +298,56 @@ class CotDispatchServiceAlertReadinessTest {
     }
 
     @Test
+    fun adbHistoricalCancellationUsesNormalGuardedRouteWithoutSms() = runTest {
+        mockkObject(AdbTestControls, SMSManager.Companion)
+        try {
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            MainActivity.device_uid = "WEAROS_test"
+            MainActivity.enableSmsForAlerts = true
+            val fixture = Fixture(this)
+            MainActivity.enableSmsForAlerts = true
+            fixture.multicast.value = true
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            fixture.rememberHistoricalClear("historic", MainActivity.device_uid)
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "cancel-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            fixture.cancelAdbAlert("historic", test)
+            assertEquals(1, fixture.sent.size)
+            val event = requireNotNull(com.aitech.weartak_civ.cot.CotMessageParser.parseEmergencyOrNull(fixture.sent.single()))
+            assertEquals("historic", event.uid)
+            assertTrue(event.cancelled)
+            assertTrue(fixture.pluginDispatches.isEmpty())
+            coVerify(exactly = 0) { SMSManager.sendTestSMSMessage(any(), any(), any()) }
+        } finally {
+            MainActivity.enableSmsForAlerts = false
+            unmockkObject(AdbTestControls, SMSManager.Companion)
+        }
+    }
+
+    @Test
+    fun adbHistoricalCancellationRejectsQueuedAndInactiveRequests() = runTest {
+        mockkObject(AdbTestControls)
+        try {
+            MainActivity.device_uid = "WEAROS_test"
+            val fixture = Fixture(this)
+            fixture.multicast.value = true
+            fixture.snapshotLocation = fixture.location(System.currentTimeMillis())
+            fixture.rememberHistoricalClear("historic", MainActivity.device_uid)
+            val test = com.aitech.weartak_civ.cot.CotTestDispatch(
+                "cancel-id", com.aitech.weartak_civ.cot.CotRoute.MULTICAST, "generation", Long.MAX_VALUE)
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns true
+            fixture.queue(false).add(CotDispatchService.CustomEmergencyAlertWithAddedState(alert = fixture.alert("historic")))
+            fixture.cancelAdbAlert("historic", test)
+            fixture.queue(false).clear()
+            every { AdbTestControls.isActive(any(), any<com.aitech.weartak_civ.cot.CotTestDispatch>()) } returns false
+            fixture.cancelAdbAlert("historic", test)
+            assertTrue(fixture.sent.isEmpty())
+        } finally {
+            unmockkObject(AdbTestControls)
+        }
+    }
+
+    @Test
     fun adbCancelUsesOriginalRouteAndDoesNotSendAnotherEmergencySms() = runTest {
         mockkObject(AdbTestControls, SMSManager.Companion)
         try {
@@ -1212,6 +1262,17 @@ class CotDispatchServiceAlertReadinessTest {
 
         fun setTracker(tracker: TrackedPluginAlert) {
             field("trackedPluginAlert\$delegate").set(service, lazyOf(tracker))
+        }
+
+        fun rememberHistoricalClear(uid: String, sender: String) {
+            val preferences = RuntimeEnvironment.getApplication().getSharedPreferences(
+                "historical-alert-${java.util.UUID.randomUUID()}", android.content.Context.MODE_PRIVATE,
+            )
+            val tracker = TrackedPluginAlert(preferences)
+            val xml = """<event uid="$uid" type="b-a-o-can" time="2026-01-01T00:00:00Z" start="2026-01-01T00:00:00Z" stale="2026-01-01T00:15:00Z"><point lat="41" lon="-87"/><detail><physiology alertCategory="CAT_TEST" alertDescription="Test" alertPriority="2"><device><uid>$sender</uid></device></physiology><emergency cancel="true"/></detail></event>"""
+            check(tracker.activate(uid, "first"))
+            check(tracker.rememberClear(TrackedPluginAlert.PendingClear(uid, "first", true, xml, sender, "Callsign")))
+            setTracker(TrackedPluginAlert(preferences))
         }
 
         fun enableTrackedPlugin(
