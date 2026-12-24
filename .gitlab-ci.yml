@@ -576,7 +576,8 @@ agp_resolution_diagnostic:
   script:
     - sh ci/diagnose_agp_resolution.sh
 
-# Temporary CI-only Dev artifact for endpoint-control qualification; remove before merging.
+# Temporary CI-only Dev artifact for endpoint-control qualification; remove this job and
+# the weartakEndpointCiDevVersionCode override in app/build.gradle before merging.
 adb_endpoint_dev_apk:
   extends: .artifactory_credentials
   stage: build
@@ -599,8 +600,11 @@ adb_endpoint_dev_apk:
       --tests '*AdbTestControlsTest'
       --tests '*ServerFormValidationTest'
       --tests '*TakServerEndpointMigrationTest'
-      --tests '*ServerCaTrustEditorTest'
-      :app:assembleDebug --console=plain
+      --tests '*ServerCaTrustEditorTest' --console=plain
+    - sh ci/verify_endpoint_ci_version_guard.sh
+    - >-
+      ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+      -PweartakEndpointCiDevVersionCode=680 :app:assembleDebug --console=plain
     - sha256sum app/build/outputs/apk/debug/*.apk > app/build/outputs/apk/debug/sha256sums.txt
   artifacts:
     when: on_success
