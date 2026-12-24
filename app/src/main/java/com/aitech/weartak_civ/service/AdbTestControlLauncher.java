@@ -64,6 +64,7 @@ public final class AdbTestControlLauncher {
                 : command.equals("point-drop") ? Set.of("type", "title", "latitude", "longitude", "route")
                 : command.equals("point-remove") ? Set.of("uid", "route")
                 : command.equals("server-remove") ? Set.of("name", "address", "port")
+                : command.equals("server-edit-stage") ? Set.of("name", "address", "port", "new_address", "new_port")
                 : command.equals("server-enroll") ? Set.of("name", "address", "port")
                 : Set.of();
         Set<String> seen = new HashSet<>();
@@ -131,7 +132,7 @@ public final class AdbTestControlLauncher {
     static boolean isSupportedCommand(String command) {
         return Set.of("status", "companion-status", "companion-policy-status", "companion-enable", "companion-disable",
                 "tak-endpoint-status", "server-status", "pli-status", "pli", "chat",
-                "alert", "cancel-alert", "server-remove", "server-enroll", "point-drop", "point-remove",
+                "alert", "cancel-alert", "server-remove", "server-enroll", "server-edit-stage", "point-drop", "point-remove",
                 "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check",
                 "grid-import", "grid-export").contains(command);
     }
@@ -243,6 +244,9 @@ public final class AdbTestControlLauncher {
             }
             if (command.equals("server-remove") && !line.contains("result=removed")) {
                 throw new IllegalStateException("Server was not removed");
+            }
+            if (command.equals("server-edit-stage") && !line.contains("result=edit_staged")) {
+                throw new IllegalStateException("Server edit was not staged");
             }
             if (command.equals("server-enroll") && !line.contains("result=saved")) {
                 throw new IllegalStateException("Server was not saved");

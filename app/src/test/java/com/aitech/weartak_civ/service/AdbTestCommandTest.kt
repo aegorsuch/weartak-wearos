@@ -142,6 +142,18 @@ class AdbTestCommandTest {
             "address" to "host.example", "port" to "8089", "password" to "secret")))
     }
 
+    @Test fun serverEditStageRequiresBothValidEndpoints() {
+        val fields = arrayOf("name" to "Ops", "address" to "old.example", "port" to "8089",
+            "new_address" to "new.example", "new_port" to "8089")
+        assertNotNull(AdbTestCommandParser.parse(command("server-edit-stage", *fields)))
+        assertNull(AdbTestCommandParser.parse(command("server-edit-stage", *fields.dropLast(1).toTypedArray())))
+        assertNull(AdbTestCommandParser.parse(command("server-edit-stage", *fields, "route" to "tak")))
+        assertNull(AdbTestCommandParser.parse(command("server-edit-stage", *fields.copyOfRange(0, 3),
+            "new_address" to "https://new.example", "new_port" to "8089")))
+        assertNull(AdbTestCommandParser.parse(command("server-edit-stage", *fields.copyOfRange(0, 4),
+            "new_port" to "65536")))
+    }
+
     @Test fun serverEnrollmentRequiresBoundedCredentialsAndRedactsCommand() {
         val result = AdbTestCommandParser.parse(command("server-enroll", "name" to "Ops",
             "address" to "host.example", "port" to "8089", "username" to "operator",

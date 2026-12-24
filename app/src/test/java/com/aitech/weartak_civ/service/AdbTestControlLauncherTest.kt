@@ -26,6 +26,7 @@ class AdbTestControlLauncherTest {
         assertTrue(AdbTestControlLauncher.isSupportedCommand("alert"))
         assertTrue(AdbTestControlLauncher.isSupportedCommand("cancel-alert"))
         assertTrue(AdbTestControlLauncher.isSupportedCommand("server-remove"))
+        assertTrue(AdbTestControlLauncher.isSupportedCommand("server-edit-stage"))
         assertTrue(AdbTestControlLauncher.isSupportedCommand("point-drop"))
         assertTrue(AdbTestControlLauncher.isSupportedCommand("point-remove"))
         assertTrue(AdbTestControlLauncher.isSupportedCommand("server-enroll"))
@@ -33,7 +34,7 @@ class AdbTestControlLauncherTest {
 
     @Test fun launcherAndReceiverAgreeOnAvailableCommands() {
         listOf("status", "companion-enable", "companion-status", "companion-policy-status", "companion-disable",
-            "tak-endpoint-status", "server-status", "server-remove", "pli-status",
+            "tak-endpoint-status", "server-status", "server-remove", "server-edit-stage", "pli-status",
             "pli", "chat", "alert", "cancel-alert", "server-enroll", "point-drop", "point-remove", "ca-stage", "ca-stage-clear",
             "chat-received", "profile-set", "profile-check", "grid-import", "grid-export", "unknown").forEach { command ->
             assertEquals(command, AdbTestControlReceiver.isSupportedCommand(command),
@@ -165,6 +166,11 @@ class AdbTestControlLauncherTest {
         assertEquals(offered, AdbTestControlLauncher.matchingResult(requestId, "pli", offered))
         val removed = "request=$requestId result=removed"
         assertEquals(removed, AdbTestControlLauncher.matchingResult(requestId, "server-remove", removed))
+        val staged = "request=$requestId result=edit_staged"
+        assertEquals(staged, AdbTestControlLauncher.matchingResult(requestId, "server-edit-stage", staged))
+        assertThrows(IllegalStateException::class.java) {
+            AdbTestControlLauncher.matchingResult(requestId, "server-edit-stage", removed)
+        }
         val saved = "request=$requestId result=saved registration=requested"
         assertEquals(saved, AdbTestControlLauncher.matchingResult(requestId, "server-enroll", saved))
         assertThrows(IllegalStateException::class.java) {

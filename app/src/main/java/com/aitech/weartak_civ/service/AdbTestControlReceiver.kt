@@ -315,6 +315,36 @@ class AdbTestControlReceiver : BroadcastReceiver() {
                 }
                 Log.i(TAG, "request=$id result=removed")
             }
+            "server-edit-stage" -> {
+                if (repo.chatEnrollmentBlocked()) {
+                    Log.w(TAG, "request=$id rejected=server_locked")
+                    return
+                }
+                val args = command.arguments
+                val proposal = AdbServerEditProposal.select(
+                    repo.awaitTakServerList(), args.getValue("name"), args.getValue("address"),
+                    args.getValue("port").toInt(), args.getValue("new_address"),
+                    args.getValue("new_port").toInt(), generation,
+                )
+                if (proposal == null) {
+                    Log.w(TAG, "request=$id rejected=server_not_found_or_conflict")
+                    return
+                }
+                if (repo.chatEnrollmentBlocked()) {
+                    Log.w(TAG, "request=$id rejected=server_locked")
+                    return
+                }
+                val test = CotTestDispatch(id, null, generation, deadline)
+                val staged = AdbTestControls.whileActive(context, test) {
+                    AdbServerEditProposal.stage(proposal)
+                    true
+                } ?: false
+                if (!staged) {
+                    Log.w(TAG, "request=$id rejected=disabled_or_expired")
+                    return
+                }
+                Log.i(TAG, "request=$id result=edit_staged")
+            }
             "server-enroll" -> {
                 val test = CotTestDispatch(id, null, generation, deadline)
                 val eligible = { AdbTestControls.isActive(context, test) }
@@ -350,7 +380,7 @@ class AdbTestControlReceiver : BroadcastReceiver() {
 
         internal fun isSupportedCommand(name: String): Boolean =
             name in setOf("status", "companion-status", "companion-policy-status", "companion-enable", "companion-disable",
-                "tak-endpoint-status", "server-status", "server-remove", "server-enroll",
+                "tak-endpoint-status", "server-status", "server-remove", "server-enroll", "server-edit-stage",
                 "pli-status", "pli", "chat", "alert", "cancel-alert", "point-drop", "point-remove",
                 "ca-stage", "ca-stage-clear", "chat-received", "profile-set", "profile-check",
                 "grid-import", "grid-export")

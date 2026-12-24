@@ -114,7 +114,7 @@ class TakServerEndpointMigrationTest {
     @Test fun missingCaAndUnchangedNormalizedEndpointFailBeforeReadingIdentity() {
         assertThrows(IllegalArgumentException::class.java) { prepare(certificate = null) }
         assertThrows(IllegalArgumentException::class.java) { prepare(address = " 10.0.0.120 ") }
-        assertThrows(IllegalArgumentException::class.java) { prepare(certificate = "invalid") }
+        assertThrows(java.security.cert.CertificateException::class.java) { prepare(certificate = "invalid") }
     }
 
     @Test fun invalidDestinationAndNameFailBeforeReadingIdentity() {

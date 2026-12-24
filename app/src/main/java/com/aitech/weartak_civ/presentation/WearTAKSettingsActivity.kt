@@ -1717,9 +1717,22 @@ fun WearTAKSettingsNav(
             val index = backStackEntry.arguments?.getInt("index") ?: -1
             Log.d(TAG, "edit_server_screen index: $index")
             Log.d(TAG, "Edited TAK server list size=${takServerList.size}")
+            var editProposal by remember(index) {
+                mutableStateOf<com.aitech.weartak_civ.service.AdbServerEditProposal.Proposal?>(null)
+            }
+            var stagedIdentityMigration by rememberSaveable(index) { mutableStateOf(false) }
+            var proposalResolved by remember(index) { mutableStateOf(false) }
+            LaunchedEffect(index) {
+                editProposal = takServerList.getOrNull(index)?.let {
+                    com.aitech.weartak_civ.service.AdbServerEditProposal.take(context, it)
+                }
+                if (editProposal != null) stagedIdentityMigration = true
+                proposalResolved = true
+            }
+            if (!proposalResolved) return@composable
             var name by remember { mutableStateOf(takServerList.getOrNull(index)?.name.orEmpty()) }
-            var address by remember { mutableStateOf(takServerList.getOrNull(index)?.address.orEmpty()) }
-            var port by remember { mutableStateOf(takServerList.getOrNull(index)?.port.toString().orEmpty()) }
+            var address by remember { mutableStateOf(editProposal?.address ?: takServerList.getOrNull(index)?.address.orEmpty()) }
+            var port by remember { mutableStateOf(editProposal?.port?.toString() ?: takServerList.getOrNull(index)?.port.toString().orEmpty()) }
             var username by remember { mutableStateOf(takServerList.getOrNull(index)?.username.orEmpty()) }
             var password by remember { mutableStateOf(takServerList.getOrNull(index)?.password.orEmpty()) }
             var validationAttempted by remember { mutableStateOf(false) }
@@ -1768,7 +1781,7 @@ fun WearTAKSettingsNav(
                     caLoadFailed = true
                 }
             }
-            Log.d(TAG, "address=$address, serverSettingsChanged=${serverConnSettingsChanged.value}")
+            Log.d(TAG, "serverSettingsChanged=${serverConnSettingsChanged.value}")
 
             val importCa = backStackEntry.arguments?.getBoolean("importCa") == true
             val caTrustSettings: @Composable () -> Unit = {
@@ -1807,6 +1820,9 @@ fun WearTAKSettingsNav(
                 columnContent = {
                     // Compose recovery before offscreen form fields so its review opens immediately.
                     if (importCa) item { caTrustSettings() }
+                    if (stagedIdentityMigration) {
+                        item { Text(stringResource(R.string.endpoint_migration_adb_proposal)) }
+                    }
                     item {
                         Text(
                             stringResource(takServerStatusLabel(
@@ -1927,7 +1943,7 @@ fun WearTAKSettingsNav(
                     if (migrateIdentity && serverConnSettingsChanged.value) return@confirm
                     validationAttempted = true
                     if (requiresExplicitEndpointMigration(endpointChanged, migrateIdentity, isP12Cert,
-                            username, password)) {
+                            username, password, stagedIdentityMigration = stagedIdentityMigration)) {
                         Toast.makeText(mainActivity, mainActivity.getString(R.string.endpoint_migration_required),
                             Toast.LENGTH_LONG).show()
                         return@confirm

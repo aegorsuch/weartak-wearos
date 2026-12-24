@@ -37,6 +37,7 @@ adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) a
 Get-Content -Raw -Encoding UTF8 .\server-ca.pem | adb -s SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev ca-stage'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev ca-stage-clear'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-remove name=Ops address=tak.example.invalid port=8089'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-edit-stage name=Ops address=old.example.invalid port=8089 new_address=odin-takx-server.local new_port=8089'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=RECIPIENT_UID title=CALLSIGN message=TEST route=tak'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=All\ Chat\ Rooms title=All\ Chat\ Rooms message=TEST route=multicast'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat-received id=CHAT_REQUEST_ID'
@@ -130,6 +131,17 @@ It respects managed settings and removes that server's associated approved CA.
 Its success means the change was saved and any running TAK service refreshed.
 If refresh fails after saving, logcat reports `persisted=true`; inspect settings
 before retrying. Do not put credentials in these arguments.
+
+`server-edit-stage` requires a unique existing profile matching the supplied name,
+host, and port and an unused, different destination. It only prefills the existing
+profile editor; it does not save, change identity, or approve a CA. Open that
+profile on the watch within five minutes, select **Same server, new endpoint**,
+review and approve the destination CA fingerprint, and save. Staging expires
+after five minutes, process restart, or disabling ADB Test Controls, and a
+matching editor consumes it once. A successful `result=edit_staged` confirms
+only that the proposal was staged, not that any server was changed or connected.
+Managed or locked server settings reject the command. Use the Release package
+`com.weartak.wearos` in both package positions for Release.
 
 ### Home grid transfer
 

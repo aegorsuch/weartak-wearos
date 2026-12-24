@@ -34,6 +34,7 @@ class AdbTestControlsTest {
     private fun setEnabled(enabled: Boolean) = runBlocking { AdbTestControls.setEnabled(context, enabled) }
 
     @Before fun reset() {
+        AdbServerEditProposal.clear()
         context.getSharedPreferences("adb_test_controls", Context.MODE_PRIVATE).edit().clear().commit()
         context.packageManager.setComponentEnabledSetting(component,
             PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP)
@@ -83,6 +84,54 @@ class AdbTestControlsTest {
         setEnabled(true)
         assertFalse(AdbTestControls.isActive(context, generation))
         assertTrue(AdbTestControls.isActive(context, requireNotNull(AdbTestControls.consumeRequest(context))))
+    }
+
+    @Test fun stagedServerEditIsSingleUseBoundToIdentityAndRevoked() {
+        val server = com.aitech.weartak_civ.data.DataRepository.TakServerItem(
+            true, "Ops", "old.example", 8089, true, "", "", "", "", serverId = "id")
+        setEnabled(true)
+        val generation = requireNotNull(AdbTestControls.consumeRequest(context))
+        fun proposal() = requireNotNull(AdbServerEditProposal.select(listOf(server), "Ops",
+            "old.example", 8089, "new.example", 8089, generation))
+        assertNull(AdbServerEditProposal.select(listOf(server), "wrong", "old.example", 8089,
+            "new.example", 8089, generation))
+        assertNull(AdbServerEditProposal.select(listOf(server), "Ops", "old.example", 8089,
+            "OLD.EXAMPLE", 8089, generation))
+        assertNull(AdbServerEditProposal.select(listOf(server, server), "Ops", "old.example", 8089,
+            "new.example", 8089, generation))
+        assertNull(AdbServerEditProposal.select(listOf(server, server.copy(serverId = "id2",
+            address = "new.example")), "Ops", "old.example", 8089, "new.example", 8089, generation))
+        AdbServerEditProposal.stage(proposal())
+        assertNull(AdbServerEditProposal.take(context, server.copy(serverId = "other")))
+        assertNull(AdbServerEditProposal.take(context, server.copy(address = "changed.example")))
+        assertEquals("new.example", AdbServerEditProposal.take(context, server)?.address)
+        assertNull(AdbServerEditProposal.take(context, server))
+        AdbServerEditProposal.stage(proposal())
+        setEnabled(false)
+        setEnabled(true)
+        assertNull(AdbServerEditProposal.take(context, server))
+        AdbServerEditProposal.stage(AdbServerEditProposal.Proposal("id", "old.example:8089",
+            "new.example", 8089, requireNotNull(AdbTestControls.consumeRequest(context)),
+            android.os.SystemClock.elapsedRealtime()))
+        assertNull(AdbServerEditProposal.take(context, server))
+    }
+
+    @Test fun serverEditStageRejectsDisabledAndNonShellCallers() {
+        val receiver = spyk(AdbTestControlReceiver())
+        val intent = Intent(AdbTestControlReceiver.ACTION)
+            .putExtra("request_id", java.util.UUID.randomUUID().toString())
+            .putExtra("command", "server-edit-stage")
+            .putExtra("name", "Ops").putExtra("address", "old.example").putExtra("port", "8089")
+            .putExtra("new_address", "new.example").putExtra("new_port", "8089")
+        every { receiver.sentFromUid } returns Process.SHELL_UID
+        receiver.onReceive(context, intent)
+        setEnabled(true)
+        every { receiver.sentFromUid } returns 10001
+        receiver.onReceive(context, intent)
+        val logs = ShadowLog.getLogsForTag(AdbTestControlReceiver.TAG)
+        assertTrue(logs.any { it.msg.contains("rejected=disabled") })
+        assertTrue(logs.any { it.msg.contains("rejected=caller") })
+        assertFalse(logs.any { it.msg.contains("result=edit_staged") })
     }
 
     @Test fun expiredRequestIsNotActive() {
