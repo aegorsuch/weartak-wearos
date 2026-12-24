@@ -211,6 +211,37 @@ class PluginSdkTests(unittest.TestCase):
             self.assertIn("when: never", job)
             self.assertNotIn("release_sha256", job)
 
+    def test_nearby_drop_candidates_are_protected_manual_and_non_publishing(self):
+        ci = (ROOT / ".gitlab-ci.yml").read_text()
+        linux = ci.split("\nqualify_nearby_drop_sdk_linux_candidate:", 1)[1].split(
+            "\nqualify_nearby_drop_sdk_windows_candidate:", 1
+        )[0]
+        windows = ci.split("\nqualify_nearby_drop_sdk_windows_candidate:", 1)[1].split(
+            "\nqualify_weartak_438_plugin_sdk_linux_candidate:", 1
+        )[0]
+        self.assertIn(f"SDK_COMMIT={SDK.NEARBY_DROP_SDK_COMMIT}", linux)
+        self.assertIn(f"SDK_TREE={SDK.NEARBY_DROP_SDK_TREE}", linux)
+        self.assertIn("sh ci/build_plugin_sdk.sh --checksum-only", linux)
+        self.assertIn("trap 'cp \"$PIN_BACKUP\" ci/plugin-sdk.json", linux)
+        self.assertIn("candidate_only:true, review_required:true, publishing:false", linux)
+        self.assertIn("sha256sum -c SHA256SUMS", linux)
+        self.assertIn("python ci/build_plugin_sdk.py --candidate-nearby-drop-hash", windows)
+        for job in (linux, windows):
+            self.assertIn('CI_COMMIT_BRANCH == "main"', job)
+            self.assertIn('CI_COMMIT_REF_PROTECTED == "true"', job)
+            self.assertIn('CI_PROJECT_ID == "6739"', job)
+            self.assertIn("GIT_STRATEGY: clone", job)
+            self.assertIn("cache: []", job)
+            self.assertIn("dependencies: []", job)
+            self.assertIn("access: developer", job)
+            self.assertIn("when: manual", job)
+            self.assertIn("when: never", job)
+            self.assertNotIn("release_sha256", job)
+        shell = (ROOT / "ci" / "build_plugin_sdk.sh").read_text()
+        candidate = shell.split('if [ "$CHECKSUM_ONLY" -eq 1 ]; then', 1)[1].split("\nelse", 1)[0]
+        for flag in ("--rerun-tasks", "--no-build-cache", "--no-configuration-cache"):
+            self.assertIn(flag, candidate)
+
     def test_android_bootstrap_uses_existing_shell_tools(self):
         helper = ROOT / "ci" / "build_plugin_sdk.sh"
         shell = shutil.which("sh")

@@ -379,6 +379,93 @@ qualify_weartak_373_plugin_sdk_windows_candidate:
       allow_failure: true
     - when: never
 
+qualify_nearby_drop_sdk_linux_candidate:
+  extends: .artifactory_credentials
+  stage: test
+  image:
+    name: ${TAK_REGISTRY_HOST}/devsecops/gradle-build-launcher:17-${GRADLE_BUILD_LAUNCHER_TAG}
+    entrypoint: [""]
+  interruptible: true
+  dependencies: []
+  cache: []
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - |
+      set -eu
+      SDK_COMMIT=8fb3d63ac773d583cdd38e14b82d3dc3d0f86138
+      SDK_TREE=d0c7a05f2149d55bcfe984d823714d542509d23b
+      [ "$(git rev-parse HEAD)" = "$CI_COMMIT_SHA" ]
+      [ -z "$(git status --porcelain --untracked-files=normal)" ]
+      PIN_BACKUP=$(mktemp)
+      cp ci/plugin-sdk.json "$PIN_BACKUP"
+      trap 'cp "$PIN_BACKUP" ci/plugin-sdk.json; rm -f "$PIN_BACKUP"' EXIT
+      jq --arg commit "$SDK_COMMIT" --arg tree "$SDK_TREE" \
+        '.commit = $commit | .tree = $tree' "$PIN_BACKUP" > ci/plugin-sdk.json
+      sh ci/build_plugin_sdk.sh --checksum-only
+      SDK_REPOSITORY=$(jq -er .repository ci/plugin-sdk.json)
+      OVERLAY_SHA=$(jq -er .overlay.source_sha256 ci/plugin-sdk.json)
+      OVERLAY_ARCHIVE_SHA=$(jq -er .overlay.archive_sha256 ci/plugin-sdk.json)
+      SHORT="$(printf '%s' "$SDK_COMMIT" | cut -c1-12)-$(printf '%s' "$OVERLAY_SHA" | cut -c1-12)"
+      AAR=".gradle/sdk/$SHORT/build/outputs/aar/weartak-plugin-sdk-release.aar"
+      mkdir -p nearby-drop-sdk-linux-candidate
+      cp "$AAR" nearby-drop-sdk-linux-candidate/weartak-plugin-sdk-release.aar
+      (cd nearby-drop-sdk-linux-candidate && sha256sum weartak-plugin-sdk-release.aar > SHA256SUMS)
+      AAR_SHA=$(cut -d ' ' -f1 nearby-drop-sdk-linux-candidate/SHA256SUMS)
+      jq -n \
+        --arg sdk_repository "$SDK_REPOSITORY" --arg sdk_commit "$SDK_COMMIT" --arg sdk_tree "$SDK_TREE" \
+        --arg overlay_archive_sha256 "$OVERLAY_ARCHIVE_SHA" --arg overlay_inventory_sha256 "$OVERLAY_SHA" \
+        --arg aar_sha256 "$AAR_SHA" --arg core_commit "$CI_COMMIT_SHA" \
+        --arg core_tree "$(git rev-parse 'HEAD^{tree}')" \
+        --arg pipeline_id "$CI_PIPELINE_ID" --arg job_id "$CI_JOB_ID" \
+        --arg pipeline_url "$CI_PIPELINE_URL" --arg runner_id "$CI_RUNNER_ID" \
+        --arg runner_arch "$CI_RUNNER_EXECUTABLE_ARCH" --arg job_image "${CI_JOB_IMAGE:-unknown}" \
+        --arg platform "$(uname -s)/$(uname -m)" \
+        '{candidate_only:true, review_required:true, publishing:false, sdk_repository:$sdk_repository,
+          sdk_commit:$sdk_commit, sdk_tree:$sdk_tree, overlay_archive_sha256:$overlay_archive_sha256,
+          overlay_inventory_sha256:$overlay_inventory_sha256, aar_sha256:$aar_sha256,
+          core_commit:$core_commit, core_tree:$core_tree, pipeline_id:$pipeline_id,
+          job_id:$job_id, pipeline_url:$pipeline_url, runner_id:$runner_id,
+          runner_arch:$runner_arch, job_image:$job_image, platform:$platform}' \
+        > nearby-drop-sdk-linux-candidate/provenance.json
+      (cd nearby-drop-sdk-linux-candidate && sha256sum -c SHA256SUMS)
+  artifacts:
+    when: on_success
+    expire_in: 7 days
+    access: developer
+    paths:
+      - nearby-drop-sdk-linux-candidate/
+  rules:
+    - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_ID == "6739" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'
+      when: manual
+      allow_failure: true
+    - when: never
+
+qualify_nearby_drop_sdk_windows_candidate:
+  stage: test
+  tags:
+    - windows
+    - windows-vm
+  timeout: 30 minutes
+  interruptible: true
+  dependencies: []
+  cache: []
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - python ci/build_plugin_sdk.py --candidate-nearby-drop-hash
+  artifacts:
+    when: on_success
+    expire_in: 7 days
+    access: developer
+    paths:
+      - plugin-sdk-nearby-drop-windows-candidate.json
+  rules:
+    - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_ID == "6739" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "web")'
+      when: manual
+      allow_failure: true
+    - when: never
+
 qualify_weartak_438_plugin_sdk_linux_candidate:
   extends: .artifactory_credentials
   stage: test
