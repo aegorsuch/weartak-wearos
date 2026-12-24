@@ -188,8 +188,14 @@ sha256sum -c "$INVENTORY"
     echo "Unexpected files in combined plugin SDK checkout" >&2; exit 1;
 }
 chmod +x gradlew
-./gradlew assembleRelease --no-daemon --max-workers=2 \
-    -Pkotlin.compiler.execution.strategy=in-process --console=plain
+if [ "$CHECKSUM_ONLY" -eq 1 ]; then
+    ./gradlew assembleRelease --no-daemon --max-workers=2 \
+        -Pkotlin.compiler.execution.strategy=in-process --console=plain \
+        --rerun-tasks --no-build-cache --no-configuration-cache
+else
+    ./gradlew assembleRelease --no-daemon --max-workers=2 \
+        -Pkotlin.compiler.execution.strategy=in-process --console=plain
+fi
 java "$ROOT/ci/NormalizeSdkAarModes.java" build/outputs/aar/weartak-plugin-sdk-release.aar
 ACTUAL_SHA=$(sha256sum build/outputs/aar/weartak-plugin-sdk-release.aar | cut -d ' ' -f1)
 if [ "$CHECKSUM_ONLY" -eq 1 ]; then
