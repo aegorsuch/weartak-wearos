@@ -24,6 +24,8 @@ WEARTAK_373_SDK_COMMIT = "e9db0e6d88f2bcb23af90fa74e4b01fcc49c4dbd"
 WEARTAK_373_SDK_TREE = "fdc25c49c98a84e97b91a4fef1992386bf6223b9"
 WEARTAK_438_SDK_COMMIT = "9d4f53a25306af88d5a91193e8aa1d3533b43bd9"
 WEARTAK_438_SDK_TREE = "6c68cd240213980af9d2a9caf2352440c11b3114"
+NEARBY_DROP_SDK_COMMIT = "8fb3d63ac773d583cdd38e14b82d3dc3d0f86138"
+NEARBY_DROP_SDK_TREE = "d0c7a05f2149d55bcfe984d823714d542509d23b"
 GIT_ENVIRONMENT_KEYS = (
     "PATH", "LANG", "LC_ALL", "TMPDIR", "TMP", "TEMP", "SystemRoot",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH",
@@ -312,6 +314,13 @@ def main():
         const="438",
         help="Emit a non-publishing WEARTAK-438 Windows candidate checksum from protected CI",
     )
+    candidates.add_argument(
+        "--candidate-nearby-drop-hash",
+        dest="candidate",
+        action="store_const",
+        const="nearby-drop",
+        help="Emit a non-publishing Nearby Drop Windows candidate checksum from protected CI",
+    )
     parser.add_argument(
         "--local-source", type=Path,
         help="Fetch the pinned commit from an independently authenticated local Git checkout",
@@ -325,7 +334,11 @@ def main():
         validate_candidate_context(platform, os.environ)
         if args.local_source is not None:
             raise RuntimeError("Windows candidate checksum mode does not accept local sources")
-        if args.candidate == "438":
+        if args.candidate == "nearby-drop":
+            verify_candidate_core_checkout(ROOT, os.environ.get("CI_COMMIT_SHA"))
+            pin["commit"] = NEARBY_DROP_SDK_COMMIT
+            pin["tree"] = NEARBY_DROP_SDK_TREE
+        elif args.candidate == "438":
             verify_candidate_core_checkout(ROOT, os.environ.get("CI_COMMIT_SHA"))
             pin["commit"] = WEARTAK_438_SDK_COMMIT
             pin["tree"] = WEARTAK_438_SDK_TREE
@@ -443,10 +456,11 @@ def main():
             ],
             "aar_sha256": actual,
         }
-        if args.candidate == "438":
+        if args.candidate in ("438", "nearby-drop"):
             report["review_required"] = True
         report_path = ROOT / (
-            "plugin-sdk-438-windows-candidate.json" if args.candidate == "438"
+            "plugin-sdk-nearby-drop-windows-candidate.json" if args.candidate == "nearby-drop"
+            else "plugin-sdk-438-windows-candidate.json" if args.candidate == "438"
             else "plugin-sdk-windows-candidate.json"
         )
         if report_path.is_symlink():
