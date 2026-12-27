@@ -9,6 +9,7 @@ import android.content.pm.SigningInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import com.aitech.weartak_civ.BuildConfig
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,6 +36,41 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class MarketAdminLockTest {
+    @Test
+    fun installerBlocksPluginAboveHostMinimumBeforeDownload() {
+        val app = RuntimeEnvironment.getApplication()
+        val preferences = app.getSharedPreferences("market_admin", Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        try {
+            val context = mockk<Context>()
+            val packages = mockk<PackageManager>()
+            val repository = mockk<MarketCatalogRepository>()
+            every { context.packageManager } returns packages
+            every { context.packageName } returns "com.weartak.wearos.dev"
+            every { context.cacheDir } returns app.cacheDir
+            every { packages.canRequestPackageInstalls() } returns true
+            every {
+                packages.getPackageInfo(any<String>(), any<PackageManager.PackageInfoFlags>())
+            } throws PackageManager.NameNotFoundException()
+            coEvery { repository.downloadVerified(any(), any()) } throws MarketCatalogException("download reached")
+            val installer = MarketInstallCoordinator(context, repository, MarketAdminLock(app))
+            val hostVersion = BuildConfig.VERSION_CODE.toLong()
+
+            assertEquals(
+                MarketInstallResult.Blocked(MarketInstallState.INCOMPATIBLE),
+                runBlocking { installer.install(plugin().copy(minHostVersionCode = hostVersion + 1)) },
+            )
+            coVerify(exactly = 0) { repository.downloadVerified(any(), any()) }
+
+            assertThrows(MarketCatalogException::class.java) {
+                runBlocking { installer.install(plugin().copy(minHostVersionCode = hostVersion)) }
+            }
+            coVerify(exactly = 1) { repository.downloadVerified(any(), any()) }
+        } finally {
+            preferences.edit().clear().commit()
+        }
+    }
+
     @Test
     fun lockPersistsAndBlocksInstallerBeforePermissionOrDownload() = runBlocking {
         val context = RuntimeEnvironment.getApplication()

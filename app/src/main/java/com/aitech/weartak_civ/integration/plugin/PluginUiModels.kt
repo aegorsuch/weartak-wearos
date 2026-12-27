@@ -41,7 +41,11 @@ data class PluginUI(
                 "com.weartak.plugin.uastool",
                 "com.weartak.plugin.uastool.dev",
             ) -> null
-            pluginId in setOf("com.weartak.plugin.gotenna", "com.weartak.plugin.takcad") -> null
+            pluginId in setOf(
+                "com.weartak.plugin.gotenna",
+                "com.weartak.plugin.gotenna.dev",
+                "com.weartak.plugin.takcad",
+            ) -> null
             else -> menuSubtitle?.takeIf { it.isNotBlank() } ?: loadingStatus.toString()
         }
 }
