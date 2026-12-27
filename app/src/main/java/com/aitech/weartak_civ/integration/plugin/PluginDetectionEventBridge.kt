@@ -27,7 +27,7 @@ class PluginDetectionEventBridge(
 
     @Synchronized
     fun publish(event: DetectionEventParcel): V2HostResultParcel {
-        if (pluginPackage == DART_PACKAGE) {
+        if (isDartPackage(pluginPackage)) {
             return dartAudioConsent?.whileEnabled { publishAllowed(event) } ?: run {
                 Log.w(TAG, "DART detection rejected: monitoring is disabled")
                 rejected()
@@ -86,19 +86,29 @@ class PluginDetectionEventBridge(
             app: WearTakApplication,
             pluginPackage: String,
             dartAudioConsent: DartAudioConsent,
-        ): PluginDetectionEventBridge? =
-            when (pluginPackage) {
-                DART_PACKAGE -> PluginDetectionEventBridge(pluginPackage, "gunshot", dartAudioConsent) {
+        ): PluginDetectionEventBridge? {
+            if (!AudioDetectorPluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage)) {
+                return null
+            }
+            return when {
+                isDartPackage(pluginPackage) -> PluginDetectionEventBridge(pluginPackage, "gunshot", dartAudioConsent) {
                     app.gunshotDetectionRepo.acceptPluginEvent(it)
                 }
-                FALCON_PACKAGE -> PluginDetectionEventBridge(pluginPackage, "uas") {
+                isFalconPackage(pluginPackage) -> PluginDetectionEventBridge(pluginPackage, "uas") {
                     app.uasOnnxRepo.acceptPluginEvent(it)
                 }
                 else -> null
             }
+        }
 
         const val DART_PACKAGE = "com.weartak.plugin.dart"
+        const val DART_DEV_PACKAGE = "$DART_PACKAGE.dev"
         const val FALCON_PACKAGE = "com.weartak.plugin.falcon"
+        const val FALCON_DEV_PACKAGE = "$FALCON_PACKAGE.dev"
+        internal fun isDartPackage(pluginPackage: String): Boolean =
+            pluginPackage == DART_PACKAGE || pluginPackage == DART_DEV_PACKAGE
+        internal fun isFalconPackage(pluginPackage: String): Boolean =
+            pluginPackage == FALCON_PACKAGE || pluginPackage == FALCON_DEV_PACKAGE
         // True only while the detector has an active PCM stream and successful inference.
         const val DETECTOR_READY_EXTRA = "weartak.audio.detector.ready"
     }

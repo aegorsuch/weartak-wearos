@@ -4,6 +4,7 @@ import android.os.Bundle
 import com.aitech.weartak_civ.data.DataRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -12,6 +13,18 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class HailPliPolicyTest {
+    @Test fun onlyMatchingHostAndPluginChannelIsSelected() {
+        assertEquals(HailPliPolicy.PACKAGE, HailPliPolicy.packageForHost("com.weartak.wearos"))
+        assertEquals(HailPliPolicy.DEV_PACKAGE, HailPliPolicy.packageForHost(DevPluginPolicy.HOST))
+        assertEquals(null, HailPliPolicy.packageForHost("org.example.host"))
+        assertFalse(HailPliPolicy.isSelected(DevPluginPolicy.HOST, HailPliPolicy.PACKAGE))
+        assertFalse(HailPliPolicy.isSelected("com.weartak.wearos", HailPliPolicy.DEV_PACKAGE))
+        val signer = "a3ed63aa088d53fcd0b5e3f2dabeda4cf06775bbaa0b5d29e4d4a286a16d4830"
+        assertTrue(DevPluginPolicy.approvedIdentity(DevPluginPolicy.HOST, HailPliPolicy.DEV_PACKAGE, true, signer))
+        assertFalse(DevPluginPolicy.approvedIdentity(DevPluginPolicy.HOST, HailPliPolicy.DEV_PACKAGE, false, signer))
+        assertFalse(DevPluginPolicy.approvedIdentity(DevPluginPolicy.HOST, HailPliPolicy.DEV_PACKAGE, true, "wrong"))
+    }
+
     @Test fun policyMustMatchBothCurrentRestrictionsAndSnapshot() {
         val restrictions = Bundle()
         val unmanaged = DataRepository.ManagedHailServicePolicy(true, null)

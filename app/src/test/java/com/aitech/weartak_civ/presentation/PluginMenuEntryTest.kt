@@ -13,11 +13,23 @@ import org.robolectric.RobolectricTestRunner
 class PluginMenuEntryTest {
     @Test
     fun builtInTitlesUseDevSuffixOnlyForDevHost() {
-        for (title in listOf("WearTAK Companion", "Commands", "TAKwerx Market", "Data Sync")) {
+        for (title in listOf("WearTAK Companion", "Commands", "TAKwerx Market", "Data Sync", "OpenVPN", "DART", "FALCON")) {
             assertEquals("$title Dev", builtInMenuTitle(title, "com.weartak.wearos.dev"))
             assertEquals(title, builtInMenuTitle(title, "com.weartak.wearos"))
             assertEquals("$title Dev", builtInMenuTitle("$title Dev", "com.weartak.wearos.dev"))
         }
+    }
+
+    @Test
+    fun crmMenuTitlesDistinguishReleaseAndDev() {
+        assertEquals("CRM", PluginMenuEntry.Installed(pluginUi("com.weartak.plugin.crm", "Ignored")).title)
+        assertEquals("CRM Dev", PluginMenuEntry.Installed(pluginUi("com.weartak.plugin.crm.dev", "Ignored")).title)
+    }
+
+    @Test
+    fun handlerMenuTitlesDistinguishReleaseAndDev() {
+        assertEquals("Handler", PluginMenuEntry.Installed(pluginUi("com.weartak.plugin.handler", "Ignored")).title)
+        assertEquals("Handler Dev", PluginMenuEntry.Installed(pluginUi("com.weartak.plugin.handler.dev", "Ignored")).title)
     }
 
     @Test
@@ -49,6 +61,41 @@ class PluginMenuEntryTest {
             pluginUi("com.aitech.weartak.openvpn", "OpenVPN"))
         assertEquals(listOf(entries[0], entries[3], entries[4]), entries.withoutUninstalledPlaceholders(installed))
         assertEquals(listOf(entries[3]), entries.withoutUninstalledPlaceholders(emptyList()))
+    }
+
+    @Test
+    fun openVpnMenuUsesOnlyPackageMatchingHostChannel() {
+        val entry = PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, "OpenVPN")
+        val release = pluginUi("release-openvpn", "OpenVPN")
+            .copy(packageName = "com.aitech.weartak.openvpn")
+        val dev = pluginUi("dev-openvpn", "OpenVPN Dev")
+            .copy(packageName = "com.aitech.weartak.openvpn.dev")
+
+        assertEquals(listOf(entry), listOf(entry).withoutUninstalledPlaceholders(listOf(release), "com.weartak.wearos"))
+        assertEquals(listOf(entry), listOf(entry).withoutUninstalledPlaceholders(listOf(dev), "com.weartak.wearos.dev"))
+        assertEquals(emptyList<PluginMenuEntry>(),
+            listOf(entry).withoutUninstalledPlaceholders(listOf(dev), "com.weartak.wearos"))
+        assertEquals(emptyList<PluginMenuEntry>(),
+            listOf(entry).withoutUninstalledPlaceholders(listOf(release), "com.weartak.wearos.dev"))
+        assertEquals(emptyList<PluginMenuEntry>(),
+            listOf(release).installedPluginMenuEntries("com.weartak.wearos"))
+        assertEquals(emptyList<PluginMenuEntry>(),
+            listOf(dev).installedPluginMenuEntries("com.weartak.wearos.dev"))
+    }
+
+    @Test
+    fun devAudioDetectorsUseBuiltInMenuEntriesWithoutDuplicates() {
+        val entries = listOf(
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, "DART Dev"),
+            PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, "FALCON Dev"),
+        )
+        val plugins = listOf(
+            pluginUi("dart", "Dart Dev").copy(packageName = "com.weartak.plugin.dart.dev"),
+            pluginUi("falcon", "Falcon Dev").copy(packageName = "com.weartak.plugin.falcon.dev"),
+        )
+        assertEquals(entries, entries.withoutUninstalledPlaceholders(plugins, "com.weartak.wearos.dev"))
+        assertEquals(emptyList<PluginMenuEntry>(), plugins.installedPluginMenuEntries("com.weartak.wearos.dev"))
+        assertEquals(emptyList<PluginMenuEntry>(), entries.withoutUninstalledPlaceholders(plugins, "com.weartak.wearos"))
     }
 
     @Test

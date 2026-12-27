@@ -69,6 +69,31 @@ class HostPcmControlV3ImplTest {
     }
 
     @Test
+    fun dartDevPcmRequiresConsentAndStopsWhenRevoked() = runBlocking {
+        val repository = AudioCaptureRepository(context)
+        val consent = DartAudioConsent({ false }, {})
+        val dart = HostPcmControlV3Impl(
+            audioRepo = repository,
+            pluginPackage = PluginDetectionEventBridge.DART_DEV_PACKAGE,
+            expectedPluginUid = 101,
+            callerUidProvider = { 101 },
+            dispatcher = Dispatchers.Unconfined,
+            dartAudioConsent = consent,
+        )
+        try {
+            consent.initialize()
+            assertFalse(dart.subscribePcm(PcmSubscriptionRequestParcel(), RecordingPcmCallback()).accepted)
+            consent.setEnabled(true)
+            assertTrue(dart.subscribePcm(PcmSubscriptionRequestParcel(), RecordingPcmCallback()).accepted)
+            consent.setEnabled(false)
+            assertTrue(repository.activeConsumers.value.isEmpty())
+            assertFalse(dart.subscribePcm(PcmSubscriptionRequestParcel(), RecordingPcmCallback()).accepted)
+        } finally {
+            dart.close()
+        }
+    }
+
+    @Test
     fun dartOptOutDuringListeningCallbackDoesNotDispatchQueuedBatchAfterReenable() = runBlocking {
         val repository = AudioCaptureRepository(context)
         val consent = DartAudioConsent({ true }, {})

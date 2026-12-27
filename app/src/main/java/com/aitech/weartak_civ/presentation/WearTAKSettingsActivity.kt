@@ -189,6 +189,7 @@ import com.aitech.weartak_civ.integration.plugin.PluginActivityLauncher
 import com.aitech.weartak_civ.integration.plugin.DittoPdlMode
 import com.aitech.weartak_civ.integration.plugin.TrustedCommunityPlugin
 import com.aitech.weartak_civ.integration.plugin.PluginDetectionEventBridge
+import com.aitech.weartak_civ.integration.plugin.AudioDetectorPluginPolicy
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginRepositoryOutcome
 import com.aitech.weartak_civ.integration.plugin.PluginUninstallRequest
@@ -3103,16 +3104,18 @@ fun WearTAKSettingsNav(
                 listOf(
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.COMMANDS, builtInMenuTitle(stringResource(R.string.chat_commands), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.COMPANION, builtInMenuTitle(stringResource(R.string.companion_app), context.packageName)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, stringResource(R.string.gunshot_detection)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, builtInMenuTitle(stringResource(R.string.gunshot_detection), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.DATA_SYNC, builtInMenuTitle(stringResource(R.string.data_sync), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, stringResource(R.string.everywhere_comms)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, stringResource(R.string.uas_detection)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, stringResource(R.string.openvpn)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, builtInMenuTitle(stringResource(R.string.uas_detection), context.packageName)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, builtInMenuTitle(stringResource(R.string.openvpn), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SENSOR_MANAGER, stringResource(R.string.sensor_manager)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, stringResource(R.string.somewear_labs)),
                     PluginMenuEntry.Market(builtInMenuTitle(stringResource(R.string.takwerx_market_title), context.packageName)),
-                ) + menuPlugins.installedPluginMenuEntries()
-            ).withoutSomewearPlaceholder().withoutUninstalledPlaceholders(menuPlugins).alphabetizedPluginEntries()
+                ) + menuPlugins.installedPluginMenuEntries(context.packageName)
+            ).withoutSomewearPlaceholder()
+                .withoutUninstalledPlaceholders(menuPlugins, context.packageName)
+                .alphabetizedPluginEntries()
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -3210,8 +3213,11 @@ fun WearTAKSettingsNav(
                                 }
                                 BuiltInPlugin.DART, BuiltInPlugin.FALCON -> {
                                     val isDart = entry.kind == BuiltInPlugin.DART
-                                    val packageName = if (isDart) PluginDetectionEventBridge.DART_PACKAGE
+                                    val releasePackage = if (isDart) PluginDetectionEventBridge.DART_PACKAGE
                                         else PluginDetectionEventBridge.FALCON_PACKAGE
+                                    val packageName = AudioDetectorPluginPolicy.selectedPackage(
+                                        context.packageName, releasePackage,
+                                    )
                                     val detector = menuPlugins.firstOrNull {
                                         it.packageName == packageName
                                     }
@@ -3265,7 +3271,8 @@ fun WearTAKSettingsNav(
                                 val item = entry.plugin
                                 val needsDittoPermission = item.packageName == TrustedCommunityPlugin.PACKAGE &&
                                     item.isLoaded && dittoPermissionRecovery
-                                val isCrm = item.packageName == com.aitech.weartak_civ.integration.plugin.CRM_PLUGIN_PACKAGE
+                                val isCrm = item.packageName ==
+                                    com.aitech.weartak_civ.integration.plugin.CrmPluginPolicy.selectedPackage(context.packageName)
                                 val menuLabel = if (isCrm) {
                                     stringResource(R.string.unfunded_request)
                                 } else if (needsDittoPermission) {

@@ -87,8 +87,13 @@ class PluginSettingsCoordinator(
 
     internal fun setCrmEnabled(enabled: Boolean): SettingsApplyResultParcel = runBlocking {
         syncMutex.withLock {
+            val packageName = CrmPluginPolicy.selectedPackage(app.packageName)
+            if (packageName == null || !CrmPluginPolicy.authorized(app.packageManager, app.packageName, packageName)) {
+                crmSettingsState.value = null
+                return@withLock connectivityRejected("CRM settings are unavailable")
+            }
             if (crmSettingsState.value == null) return@withLock connectivityRejected("CRM settings are unavailable")
-            applyPluginSettings(CRM_PLUGIN_PACKAGE, Bundle().apply {
+            applyPluginSettings(packageName, Bundle().apply {
                 putBoolean("enable_crm", enabled)
             })
         }
@@ -114,7 +119,7 @@ class PluginSettingsCoordinator(
         pluginConnectionsState.update { it - pluginId }
         transportHosts.remove(pluginId)
         cache.remove(pluginId)
-        if (pluginId == CRM_PLUGIN_PACKAGE) crmSettingsState.value = null
+        if (pluginId == CrmPluginPolicy.selectedPackage(app.packageName)) crmSettingsState.value = null
         mainUiChangeRevisionsState.update { it - pluginId }
         updateOutboundCotAvailability()
     }
@@ -535,8 +540,10 @@ class PluginSettingsCoordinator(
                 }
                 .collect {
                     syncMutex.withLock {
-                        pushLegacyAudioSettingsLocked(PluginDetectionEventBridge.DART_PACKAGE, it)
-                        pushLegacyAudioSettingsLocked(PluginDetectionEventBridge.FALCON_PACKAGE, it)
+                        AudioDetectorPluginPolicy.selectedPackage(app.packageName, PluginDetectionEventBridge.DART_PACKAGE)
+                            ?.let { packageName -> pushLegacyAudioSettingsLocked(packageName, it) }
+                        AudioDetectorPluginPolicy.selectedPackage(app.packageName, PluginDetectionEventBridge.FALCON_PACKAGE)
+                            ?.let { packageName -> pushLegacyAudioSettingsLocked(packageName, it) }
                     }
                 }
         }
@@ -554,7 +561,7 @@ class PluginSettingsCoordinator(
             // A frozen plugin's handshake must not hold the shared settings sync mutex.
             refreshFromPluginLocked(pluginId, plugin)
             pushHostSettingsToPluginLocked(pluginId, plugin)
-            if (pluginId == CRM_PLUGIN_PACKAGE) {
+            if (CrmPluginPolicy.authorized(app.packageManager, app.packageName, pluginId)) {
                 migrateLegacyCrmSettings(pluginId, plugin)
             }
             if (legacyAudioSettingsFields(pluginId) != null) {
@@ -901,10 +908,10 @@ class PluginSettingsCoordinator(
             if (!force) onLegacyAudioSettingsRejected(pluginId, plugin)
             return false
         }
-        val (enabled, thresholdPercent) = when (pluginId) {
-            PluginDetectionEventBridge.DART_PACKAGE ->
+        val (enabled, thresholdPercent) = when {
+            PluginDetectionEventBridge.isDartPackage(pluginId) ->
                 settings.gunshotEnabled to settings.gunshotThresholdPercent
-            PluginDetectionEventBridge.FALCON_PACKAGE ->
+            PluginDetectionEventBridge.isFalconPackage(pluginId) ->
                 settings.uasEnabled to settings.uasThresholdPercent
             else -> return true
         }
@@ -953,9 +960,10 @@ class PluginSettingsCoordinator(
         val expectedFieldTypes: Map<String, String>,
     )
 
-    private fun legacyAudioSettingsFields(pluginId: String): LegacyAudioSettingsFields? =
-        when (pluginId) {
-            PluginDetectionEventBridge.DART_PACKAGE -> LegacyAudioSettingsFields(
+    private fun legacyAudioSettingsFields(pluginId: String): LegacyAudioSettingsFields? {
+        if (!AudioDetectorPluginPolicy.authorized(app.packageManager, app.packageName, pluginId)) return null
+        return when {
+            PluginDetectionEventBridge.isDartPackage(pluginId) -> LegacyAudioSettingsFields(
                 enabledFieldId = "enable_onnx_gunshot_service",
                 thresholdFieldId = "onnx_gunshot_trigger_threshold_percent",
                 expectedFieldTypes = mapOf(
@@ -963,7 +971,7 @@ class PluginSettingsCoordinator(
                     "onnx_gunshot_trigger_threshold_percent" to SettingsFieldTypes.NUMBER,
                 ),
             )
-            PluginDetectionEventBridge.FALCON_PACKAGE -> LegacyAudioSettingsFields(
+            PluginDetectionEventBridge.isFalconPackage(pluginId) -> LegacyAudioSettingsFields(
                 enabledFieldId = "enable_onnx_uas_service",
                 thresholdFieldId = "onnx_uas_trigger_threshold_percent",
                 expectedFieldTypes = mapOf(
@@ -973,6 +981,7 @@ class PluginSettingsCoordinator(
             )
             else -> null
         }
+    }
 
     private suspend fun pushHostSettingsToPluginLocked(pluginId: String, plugin: IWearTakPlugin) {
         val snapshot = snapshotBuilder.build()
@@ -1059,8 +1068,10 @@ class PluginSettingsCoordinator(
 
     private fun updateCache(pluginId: String, state: PluginSettingsState) {
         cache[pluginId] = state
-        if (pluginId == CRM_PLUGIN_PACKAGE) {
-            crmSettingsState.value = if (state.settingsSupported) crmPluginSettings(state.values) else null
+        if (pluginId == CrmPluginPolicy.selectedPackage(app.packageName)) {
+            crmSettingsState.value = if (CrmPluginPolicy.authorized(app.packageManager, app.packageName, pluginId) &&
+                state.settingsSupported
+            ) crmPluginSettings(state.values) else null
         }
         updateOutboundCotAvailability()
     }
@@ -1119,7 +1130,6 @@ class PluginSettingsCoordinator(
         const val KEY_RECEIVED_AT = "receivedAt"
         const val KEY_REMOVED_AT = "removedAt"
 
-        private const val CRM_PLUGIN_PACKAGE = "com.weartak.plugin.crm"
         private const val CRM_ENABLE = "enable_crm"
         private const val CRM_POOR_MAX = "crm_poor_max"
         private const val CRM_MODERATE_MAX = "crm_moderate_max"

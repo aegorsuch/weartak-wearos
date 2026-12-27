@@ -12,11 +12,14 @@ import com.aitech.weartak_civ.data.model.TakMissionStatus
 import com.aitech.weartak_civ.data.model.TakServerMissions
 import com.aitech.weartak_civ.integration.plugin.HandlerExertion
 import com.aitech.weartak_civ.integration.plugin.CRM_PLUGIN_PACKAGE
+import com.aitech.weartak_civ.integration.plugin.CrmPluginPolicy
 import com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
 import com.aitech.weartak_civ.integration.plugin.PluginDetectionEventBridge
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
 import com.aitech.weartak_civ.integration.plugin.TrustedCommunityPlugin
+import com.aitech.weartak_civ.integration.plugin.OpenVpnPluginIdentity
+import com.aitech.weartak_civ.integration.plugin.AudioDetectorPluginPolicy
 import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
 
 internal enum class BuiltInPlugin(@DrawableRes val brandIconRes: Int? = null) {
@@ -168,7 +171,9 @@ internal sealed interface PluginMenuEntry {
         override val key = "installed:${plugin.pluginId}"
         override val title = when (plugin.packageName) {
             HandlerExertion.PACKAGE -> "Handler"
+            HandlerExertion.DEV_PACKAGE -> "Handler Dev"
             CRM_PLUGIN_PACKAGE -> "CRM"
+            CrmPluginPolicy.DEV_PACKAGE -> "CRM Dev"
             else -> plugin.title
         }
     }
@@ -192,23 +197,34 @@ internal fun List<PluginUI>.forPluginMenu(hostPackage: String): List<PluginUI> =
         })
 }
 
-internal fun List<PluginMenuEntry>.withoutUninstalledPlaceholders(plugins: List<PluginUI>): List<PluginMenuEntry> =
+internal fun List<PluginMenuEntry>.withoutUninstalledPlaceholders(
+    plugins: List<PluginUI>,
+    hostPackage: String = "com.weartak.wearos",
+): List<PluginMenuEntry> =
     filter { entry ->
         if (entry !is PluginMenuEntry.BuiltIn) return@filter true
         when (entry.kind) {
-            BuiltInPlugin.DART -> plugins.any { it.packageName == PluginDetectionEventBridge.DART_PACKAGE }
-            BuiltInPlugin.FALCON -> plugins.any { it.packageName == PluginDetectionEventBridge.FALCON_PACKAGE }
-            BuiltInPlugin.OPENVPN -> plugins.any { it.packageName == OpenVpnHostContract.PLUGIN_PACKAGE }
+            BuiltInPlugin.DART -> plugins.any {
+                it.packageName == AudioDetectorPluginPolicy.selectedPackage(hostPackage, PluginDetectionEventBridge.DART_PACKAGE)
+            }
+            BuiltInPlugin.FALCON -> plugins.any {
+                it.packageName == AudioDetectorPluginPolicy.selectedPackage(hostPackage, PluginDetectionEventBridge.FALCON_PACKAGE)
+            }
+            BuiltInPlugin.OPENVPN -> plugins.any {
+                it.packageName == OpenVpnPluginIdentity.packageForHost(hostPackage)
+            }
             BuiltInPlugin.EVERYWHERE_COMMS, BuiltInPlugin.SENSOR_MANAGER -> false
             else -> true
         }
     }
 
-internal fun List<PluginUI>.installedPluginMenuEntries(): List<PluginMenuEntry> =
+internal fun List<PluginUI>.installedPluginMenuEntries(
+    hostPackage: String = "com.weartak.wearos",
+): List<PluginMenuEntry> =
     filterNot {
-        it.packageName == PluginDetectionEventBridge.DART_PACKAGE ||
-            it.packageName == PluginDetectionEventBridge.FALCON_PACKAGE ||
-            it.packageName == OpenVpnHostContract.PLUGIN_PACKAGE
+        it.packageName == AudioDetectorPluginPolicy.selectedPackage(hostPackage, PluginDetectionEventBridge.DART_PACKAGE) ||
+            it.packageName == AudioDetectorPluginPolicy.selectedPackage(hostPackage, PluginDetectionEventBridge.FALCON_PACKAGE) ||
+            it.packageName == OpenVpnPluginIdentity.packageForHost(hostPackage)
     }
         .map { PluginMenuEntry.Installed(it) }
 

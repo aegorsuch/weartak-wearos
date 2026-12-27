@@ -6,8 +6,18 @@ import com.aitech.weartak_civ.data.DataRepository
 
 internal object HailPliPolicy {
     const val PACKAGE = PluginTrust.HAIL_PLUGIN_PACKAGE
+    const val DEV_PACKAGE = "$PACKAGE.dev"
     const val POLICY_SNAPSHOT = "com.aitech.weartak.internal.hail.policy"
     private const val MANAGED_ENABLED = "hail_service_enabled"
+
+    fun packageForHost(hostPackage: String): String? = when (hostPackage) {
+        "com.weartak.wearos" -> PACKAGE
+        DevPluginPolicy.HOST -> DEV_PACKAGE
+        else -> null
+    }
+
+    fun isSelected(hostPackage: String, pluginPackage: String): Boolean =
+        pluginPackage == packageForHost(hostPackage)
 
     fun policyCode(policy: DataRepository.ManagedHailServicePolicy): Int = when {
         !policy.loaded -> -1

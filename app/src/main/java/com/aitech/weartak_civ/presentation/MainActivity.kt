@@ -2486,7 +2486,15 @@ fun MainScreen(
                     gunshotDetectionRepo.tryEmitGunshotFeedback(feedback) else uasRepo.tryEmitUasFeedback(feedback)
             },
             crmWarning = crmWarning,
-            onCrmDetails = { PluginActivityLauncher.launch(context, "com.weartak.plugin.crm") },
+            onCrmDetails = {
+                val launched = com.aitech.weartak_civ.integration.plugin.CrmPluginPolicy.selectedPackage(context.packageName)
+                    ?.takeIf {
+                        com.aitech.weartak_civ.integration.plugin.CrmPluginPolicy.authorized(
+                            context.packageManager, context.packageName, it,
+                        )
+                    }?.let { PluginActivityLauncher.launch(context, it) } == true
+                if (!launched) Toast.makeText(context, R.string.home_shortcut_plugin_launch_unavailable, Toast.LENGTH_SHORT).show()
+            },
             physioWarning = if (physioState != Utils.AlertChipState.None)
                 HomeStatusWarning("physio", TopMetricAlertSource.PHYSIO,
                     physioAlert ?: stringResource(R.string.top_display_metric), physioState, openPhysio) else null,

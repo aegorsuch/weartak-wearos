@@ -24,6 +24,9 @@ import com.weartak.plugin.sdk.transport.model.TransportSendRequestParcel
 import com.weartak.plugin.sdk.validation.SettingsSchemaContractValidator
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import android.content.pm.PackageManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,6 +62,7 @@ class PluginSettingsCoordinatorTest {
     fun setUp() {
         PluginDiagnostics.resetForTest()
         app = mockk(relaxed = true)
+        every { app.packageName } returns "com.weartak.wearos"
         val repo = mockk<DataRepository>(relaxed = true)
         every { app.repo } returns repo
         every { repo.getCallsign } returns flowOf("TEST")
@@ -206,6 +210,34 @@ class PluginSettingsCoordinatorTest {
         assertEquals(0, plugin.stopCalls)
         coordinator.unregisterPlugin(CRM_PLUGIN_PACKAGE)
         assertFalse(coordinator.setCrmEnabled(true).success)
+    }
+
+    @Test
+    fun devCrmSettingsUseOnlyApprovedMatchingPackage() {
+        val pm = mockk<PackageManager>()
+        every { app.packageName } returns DevPluginPolicy.HOST
+        every { app.packageManager } returns pm
+        mockkObject(DevPluginPolicy)
+        try {
+            var approved = true
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, CrmPluginPolicy.DEV_PACKAGE) } answers { approved }
+            val plugin = crmPlugin(true).apply {
+                applySettings(Bundle().apply {
+                    putBoolean("enable_crm", false)
+                    putDouble("crm_poor_max", 33.0)
+                    putDouble("crm_moderate_max", 66.0)
+                })
+            }
+            coordinator.onPluginConnected(CrmPluginPolicy.DEV_PACKAGE, plugin)
+            assertTrue(coordinator.setCrmEnabled(true).success)
+            assertTrue(plugin.getSettingsValues().getBoolean("enable_crm"))
+            approved = false
+            assertFalse(coordinator.setCrmEnabled(false).success)
+            assertTrue(plugin.getSettingsValues().getBoolean("enable_crm"))
+            assertEquals(null, coordinator.crmSettings.value)
+        } finally {
+            unmockkObject(DevPluginPolicy)
+        }
     }
 
     @Test
@@ -1021,6 +1053,38 @@ class PluginSettingsCoordinatorTest {
         assertEquals(74.0, dart.settingsValues.getDouble("onnx_gunshot_trigger_threshold_percent"), 0.0)
         assertEquals(false, falcon.settingsValues.getBoolean("enable_onnx_uas_service"))
         assertEquals(95.0, falcon.settingsValues.getDouble("onnx_uas_trigger_threshold_percent"), 0.0)
+    }
+
+    @Test
+    fun devAudioPreferencesAreAppliedOnBindAndLiveChanges() {
+        val pm = mockk<PackageManager>()
+        every { app.packageName } returns DevPluginPolicy.HOST
+        every { app.packageManager } returns pm
+        mockkObject(DevPluginPolicy)
+        try {
+            val dartId = PluginDetectionEventBridge.DART_DEV_PACKAGE
+            val falconId = PluginDetectionEventBridge.FALCON_DEV_PACKAGE
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, dartId) } returns true
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, falconId) } returns true
+            gunshotEnabled.value = true
+            gunshotThreshold.value = 67
+            uasEnabled.value = true
+            uasThreshold.value = 82
+            val dart = legacyAudioPlugin(dartId, "enable_onnx_gunshot_service", "onnx_gunshot_trigger_threshold_percent")
+            val falcon = legacyAudioPlugin(falconId, "enable_onnx_uas_service", "onnx_uas_trigger_threshold_percent")
+
+            coordinator.onPluginConnected(dartId, dart)
+            coordinator.onPluginConnected(falconId, falcon)
+            assertTrue(dart.settingsValues.getBoolean("enable_onnx_gunshot_service"))
+            assertEquals(82.0, falcon.settingsValues.getDouble("onnx_uas_trigger_threshold_percent"), 0.0)
+
+            gunshotEnabled.value = false
+            uasThreshold.value = 95
+            assertFalse(dart.settingsValues.getBoolean("enable_onnx_gunshot_service"))
+            assertEquals(95.0, falcon.settingsValues.getDouble("onnx_uas_trigger_threshold_percent"), 0.0)
+        } finally {
+            unmockkObject(DevPluginPolicy)
+        }
     }
 
     @Test
