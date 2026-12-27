@@ -1200,6 +1200,7 @@ class CotDispatchServiceAlertReadinessTest {
             app = mockk<WearTakApplication>(relaxed = true)
             every { app.pluginManager.settingsCoordinator } returns coordinator
             every { app.pluginManager.connectionFor(any()) } returns null
+            every { app.pluginManager.handlerConnection() } returns null
             service = spyk(CotDispatchService())
             every { service.applicationContext } returns app
             val preferences = RuntimeEnvironment.getApplication().getSharedPreferences(

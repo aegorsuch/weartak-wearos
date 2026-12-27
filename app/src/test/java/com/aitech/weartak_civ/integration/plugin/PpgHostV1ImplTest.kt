@@ -24,6 +24,8 @@ import com.weartak.plugin.sdk.ppg.v1.PpgContractV1
 import com.weartak.plugin.sdk.ppg.v1.PpgStateV1
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -41,6 +43,7 @@ class PpgHostV1ImplTest {
     private val app = mockk<WearTakApplication>(relaxed = true)
 
     init {
+        every { app.packageName } returns "com.weartak.wearos"
         every { app.crmRepo } returns crm
         every { app.repo } returns repo
     }
@@ -121,6 +124,49 @@ class PpgHostV1ImplTest {
         } finally {
             connection.tearDownBinder("test")
             awaitPluginLifecycle(packageName)
+        }
+    }
+
+    @Test
+    fun devCrmPpgRequiresApprovedSignerAndRejectsRevokedTrust() {
+        val packageName = CrmPluginPolicy.DEV_PACKAGE
+        every { app.packageName } returns DevPluginPolicy.HOST
+        val pm = app.packageManager
+        val ingress = mockk<PluginIngressPort>(relaxed = true)
+        every { ingress.packagesForUid(app, Process.myUid()) } returns setOf(packageName)
+        val manager = mockk<PluginManager>(relaxed = true)
+        every { manager.onConnectionReady(any()) } returns true
+        val component = ComponentName(packageName, ".PluginService")
+        mockkObject(DevPluginPolicy)
+        try {
+            var approved = false
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, packageName) } answers { approved }
+            val untrusted = PluginConnection(app, ingress, component, Process.myUid(), manager,
+                mockk<PluginTrust>(relaxed = true))
+            val untrustedPlugin = FakeWearTakPlugin(packageName, apiVersion = 2)
+            untrusted.onServiceConnected(component, untrustedPlugin.asBinder())
+            awaitPluginLifecycle(packageName)
+            assertEquals(null, requireNotNull(untrustedPlugin.lastInit).hostExtras.getBinder(PpgContractV1.EXTRA_CONTROL))
+            untrusted.tearDownBinder("test")
+            awaitPluginLifecycle(packageName)
+
+            approved = true
+            val trusted = PluginConnection(app, ingress, component, Process.myUid(), manager,
+                mockk<PluginTrust>(relaxed = true))
+            every { manager.connectionFor(packageName) } returns trusted
+            val plugin = FakeWearTakPlugin(packageName, apiVersion = 2)
+            trusted.onServiceConnected(component, plugin.asBinder())
+            awaitPluginLifecycle(packageName)
+            val control = IPpgHostV1.Stub.asInterface(
+                requireNotNull(plugin.lastInit).hostExtras.getBinder(PpgContractV1.EXTRA_CONTROL),
+            )
+            assertEquals(PpgContractV1.INVALID_REQUEST, control.unsubscribe("missing"))
+            approved = false
+            assertEquals(PpgContractV1.UNAUTHORIZED, control.unsubscribe("missing"))
+            trusted.tearDownBinder("test")
+            awaitPluginLifecycle(packageName)
+        } finally {
+            unmockkObject(DevPluginPolicy)
         }
     }
 

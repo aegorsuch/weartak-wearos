@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           repository: aegorsuch/weartak-takwerx-market
-          ref: ddc8f11b7fab15e4d79745dfcf14115abf0e9a37
+          ref: 3b9835120565e667baa27b8ff2103d9e2eac2552
           persist-credentials: false
       - run: node --test market-publisher/tests/publish_catalog.test.mjs
 
@@ -34,9 +34,9 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    uses: aegorsuch/weartak-takwerx-market/.github/workflows/publish-market-catalog.yml@ddc8f11b7fab15e4d79745dfcf14115abf0e9a37
+    uses: aegorsuch/weartak-takwerx-market/.github/workflows/publish-market-catalog.yml@3b9835120565e667baa27b8ff2103d9e2eac2552
     with:
-      publisher_ref: ddc8f11b7fab15e4d79745dfcf14115abf0e9a37
+      publisher_ref: 3b9835120565e667baa27b8ff2103d9e2eac2552
       market_catalog_public_key: ${{ vars.MARKET_CATALOG_PUBLIC_KEY }}
     secrets:
       catalog_signing_key: ${{ secrets.MARKET_CATALOG_SIGNING_KEY }}

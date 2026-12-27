@@ -189,6 +189,7 @@ import com.aitech.weartak_civ.integration.plugin.PluginActivityLauncher
 import com.aitech.weartak_civ.integration.plugin.DittoPdlMode
 import com.aitech.weartak_civ.integration.plugin.TrustedCommunityPlugin
 import com.aitech.weartak_civ.integration.plugin.PluginDetectionEventBridge
+import com.aitech.weartak_civ.integration.plugin.AudioDetectorPluginPolicy
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginRepositoryOutcome
 import com.aitech.weartak_civ.integration.plugin.PluginUninstallRequest
@@ -1717,9 +1718,22 @@ fun WearTAKSettingsNav(
             val index = backStackEntry.arguments?.getInt("index") ?: -1
             Log.d(TAG, "edit_server_screen index: $index")
             Log.d(TAG, "Edited TAK server list size=${takServerList.size}")
+            var editProposal by remember(index) {
+                mutableStateOf<com.aitech.weartak_civ.service.AdbServerEditProposal.Proposal?>(null)
+            }
+            var stagedIdentityMigration by rememberSaveable(index) { mutableStateOf(false) }
+            var proposalResolved by remember(index) { mutableStateOf(false) }
+            LaunchedEffect(index) {
+                editProposal = takServerList.getOrNull(index)?.let {
+                    com.aitech.weartak_civ.service.AdbServerEditProposal.take(context, it)
+                }
+                if (editProposal != null) stagedIdentityMigration = true
+                proposalResolved = true
+            }
+            if (!proposalResolved) return@composable
             var name by remember { mutableStateOf(takServerList.getOrNull(index)?.name.orEmpty()) }
-            var address by remember { mutableStateOf(takServerList.getOrNull(index)?.address.orEmpty()) }
-            var port by remember { mutableStateOf(takServerList.getOrNull(index)?.port.toString().orEmpty()) }
+            var address by remember { mutableStateOf(editProposal?.address ?: takServerList.getOrNull(index)?.address.orEmpty()) }
+            var port by remember { mutableStateOf(editProposal?.port?.toString() ?: takServerList.getOrNull(index)?.port.toString().orEmpty()) }
             var username by remember { mutableStateOf(takServerList.getOrNull(index)?.username.orEmpty()) }
             var password by remember { mutableStateOf(takServerList.getOrNull(index)?.password.orEmpty()) }
             var validationAttempted by remember { mutableStateOf(false) }
@@ -1768,7 +1782,7 @@ fun WearTAKSettingsNav(
                     caLoadFailed = true
                 }
             }
-            Log.d(TAG, "address=$address, serverSettingsChanged=${serverConnSettingsChanged.value}")
+            Log.d(TAG, "serverSettingsChanged=${serverConnSettingsChanged.value}")
 
             val importCa = backStackEntry.arguments?.getBoolean("importCa") == true
             val caTrustSettings: @Composable () -> Unit = {
@@ -1807,6 +1821,9 @@ fun WearTAKSettingsNav(
                 columnContent = {
                     // Compose recovery before offscreen form fields so its review opens immediately.
                     if (importCa) item { caTrustSettings() }
+                    if (stagedIdentityMigration) {
+                        item { Text(stringResource(R.string.endpoint_migration_adb_proposal)) }
+                    }
                     item {
                         Text(
                             stringResource(takServerStatusLabel(
@@ -1927,7 +1944,7 @@ fun WearTAKSettingsNav(
                     if (migrateIdentity && serverConnSettingsChanged.value) return@confirm
                     validationAttempted = true
                     if (requiresExplicitEndpointMigration(endpointChanged, migrateIdentity, isP12Cert,
-                            username, password)) {
+                            username, password, stagedIdentityMigration = stagedIdentityMigration)) {
                         Toast.makeText(mainActivity, mainActivity.getString(R.string.endpoint_migration_required),
                             Toast.LENGTH_LONG).show()
                         return@confirm
@@ -3103,16 +3120,18 @@ fun WearTAKSettingsNav(
                 listOf(
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.COMMANDS, builtInMenuTitle(stringResource(R.string.chat_commands), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.COMPANION, builtInMenuTitle(stringResource(R.string.companion_app), context.packageName)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, stringResource(R.string.gunshot_detection)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.DART, builtInMenuTitle(stringResource(R.string.gunshot_detection), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.DATA_SYNC, builtInMenuTitle(stringResource(R.string.data_sync), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.EVERYWHERE_COMMS, stringResource(R.string.everywhere_comms)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, stringResource(R.string.uas_detection)),
-                    PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, stringResource(R.string.openvpn)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.FALCON, builtInMenuTitle(stringResource(R.string.uas_detection), context.packageName)),
+                    PluginMenuEntry.BuiltIn(BuiltInPlugin.OPENVPN, builtInMenuTitle(stringResource(R.string.openvpn), context.packageName)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SENSOR_MANAGER, stringResource(R.string.sensor_manager)),
                     PluginMenuEntry.BuiltIn(BuiltInPlugin.SOMEWEAR_LABS, stringResource(R.string.somewear_labs)),
                     PluginMenuEntry.Market(builtInMenuTitle(stringResource(R.string.takwerx_market_title), context.packageName)),
-                ) + menuPlugins.installedPluginMenuEntries()
-            ).withoutSomewearPlaceholder().withoutUninstalledPlaceholders(menuPlugins).alphabetizedPluginEntries()
+                ) + menuPlugins.installedPluginMenuEntries(context.packageName)
+            ).withoutSomewearPlaceholder()
+                .withoutUninstalledPlaceholders(menuPlugins, context.packageName)
+                .alphabetizedPluginEntries()
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -3210,8 +3229,11 @@ fun WearTAKSettingsNav(
                                 }
                                 BuiltInPlugin.DART, BuiltInPlugin.FALCON -> {
                                     val isDart = entry.kind == BuiltInPlugin.DART
-                                    val packageName = if (isDart) PluginDetectionEventBridge.DART_PACKAGE
+                                    val releasePackage = if (isDart) PluginDetectionEventBridge.DART_PACKAGE
                                         else PluginDetectionEventBridge.FALCON_PACKAGE
+                                    val packageName = AudioDetectorPluginPolicy.selectedPackage(
+                                        context.packageName, releasePackage,
+                                    )
                                     val detector = menuPlugins.firstOrNull {
                                         it.packageName == packageName
                                     }
@@ -3265,7 +3287,8 @@ fun WearTAKSettingsNav(
                                 val item = entry.plugin
                                 val needsDittoPermission = item.packageName == TrustedCommunityPlugin.PACKAGE &&
                                     item.isLoaded && dittoPermissionRecovery
-                                val isCrm = item.packageName == com.aitech.weartak_civ.integration.plugin.CRM_PLUGIN_PACKAGE
+                                val isCrm = item.packageName ==
+                                    com.aitech.weartak_civ.integration.plugin.CrmPluginPolicy.selectedPackage(context.packageName)
                                 val menuLabel = if (isCrm) {
                                     stringResource(R.string.unfunded_request)
                                 } else if (needsDittoPermission) {

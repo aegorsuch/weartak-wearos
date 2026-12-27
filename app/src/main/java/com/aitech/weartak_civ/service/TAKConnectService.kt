@@ -72,6 +72,7 @@ import com.aitech.weartak_civ.events.NwConnEvent
 import com.aitech.weartak_civ.events.NwConnEvent.Companion.WIFI
 import com.aitech.weartak_civ.events.TakChatEvent
 import com.aitech.weartak_civ.integration.plugin.PluginCotIngress
+import com.aitech.weartak_civ.integration.plugin.OpenVpnPluginIdentity
 import com.aitech.weartak_civ.manager.NetworkManager
 import com.aitech.weartak_civ.manager.TakNetworkPreference
 import com.aitech.weartak_civ.manager.MulticastWifiRequest
@@ -80,7 +81,6 @@ import com.aitech.weartak_civ.presentation.MainActivity
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.dataRepository
 import com.aitech.weartak_civ.presentation.MainActivity.Constants.mainActivity
 import com.aitech.weartak_civ.presentation.requestStatusIconsComplicationUpdate
-import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
 import com.aitech.weartak_civ.service.LicenseManager.isLicenseValid
 import com.aitech.weartak_civ.data.takserver.TakEnrollment
 import com.aitech.weartak_civ.data.takserver.TakEnrollmentStage
@@ -2947,9 +2947,14 @@ class TAKConnectService: Service() {
             val vpnProfileId = detail.openVpnProfileId
             val vpnPluginPackage = detail.openVpnPluginPackage
             val vpnRouteSelected = vpnProfileId != null || vpnPluginPackage != null
-            val providerRegistry = (activeService?.application as? WearTakApplication)?.openVpnProviderRegistry
+            val hostApplication = activeService?.application as? WearTakApplication
+            val expectedOpenVpnPluginPackage = activeService?.application?.packageName
+                ?.let(OpenVpnPluginIdentity::packageForHost)
+            val providerRegistry = hostApplication?.openVpnProviderRegistry
             if (vpnRouteSelected) {
-                if (vpnProfileId.isNullOrBlank() || vpnPluginPackage != OpenVpnHostContract.PLUGIN_PACKAGE) {
+                if (vpnProfileId.isNullOrBlank() || vpnPluginPackage.isNullOrBlank() ||
+                    expectedOpenVpnPluginPackage == null || vpnPluginPackage != expectedOpenVpnPluginPackage
+                ) {
                     detail.connectionStatusLiveData.postValue("OpenVPN route needs profile re-selection")
                     return null
                 }

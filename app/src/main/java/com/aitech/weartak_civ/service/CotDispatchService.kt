@@ -1660,7 +1660,8 @@ class CotDispatchService : Service() {
 
     private fun buildPluginHailDetail(snapshot: DataRepository.PliSnapshot): String {
         val app = applicationContext as WearTakApplication
-        val connection = app.pluginManager.connectionFor(HailPliPolicy.PACKAGE) ?: return ""
+        val pluginPackage = HailPliPolicy.packageForHost(app.packageName) ?: return ""
+        val connection = app.pluginManager.connectionFor(pluginPackage) ?: return ""
         val managedPolicy = dataRepository.managedHailServicePolicy.value
         val physio = snapshot.physioData.data
         val request = PliSnapshotV1(

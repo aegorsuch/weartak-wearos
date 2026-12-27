@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
 import androidx.wear.compose.material.Chip
 import androidx.wear.compose.material.Text
-import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
+import com.aitech.weartak_civ.integration.plugin.OpenVpnPluginIdentity
 
 @Composable
 fun OpenVpnPluginLaunchPage(navController: NavController) {
@@ -27,8 +27,8 @@ fun OpenVpnPluginLaunchPage(navController: NavController) {
             item {
                 Chip(
                     onClick = {
-                        val intent = context.packageManager
-                            .getLaunchIntentForPackage(OpenVpnHostContract.PLUGIN_PACKAGE)
+                        val packageName = OpenVpnPluginIdentity.packageForHost(context.packageName)
+                        val intent = packageName?.let(context.packageManager::getLaunchIntentForPackage)
                         if (intent == null) {
                             pluginMissing = true
                         } else {

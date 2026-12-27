@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.content.pm.ServiceInfo
 import android.os.Process
+import androidx.test.core.app.ApplicationProvider
 import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.cep.engine.config.ParserException
 import com.aitech.weartak_civ.cep.engine.config.ReasonCodes
@@ -29,6 +30,8 @@ import java.time.Duration
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.mockk.slot
 import io.mockk.just
 import io.mockk.Runs
@@ -50,14 +53,16 @@ import com.weartak.plugin.sdk.model.PluginStatusParcel
 import com.weartak.plugin.sdk.model.PluginErrorParcel
 import com.weartak.plugin.sdk.v3.WearTakPluginV3Contract
 import com.weartak.plugin.sdk.aidl.IWearTakHostCallback
+import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowBinder
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PluginConnectionBindTrustTest {
 
     private val pluginPkg = "com.trust.fail.plugin"
-    private val hostPkg = "com.aitech.weartak_civ"
+    private val hostPkg = "com.weartak.wearos"
     private val pluginUid = 10_001
     private val bindFlags = mutableListOf<Int>()
 
@@ -134,6 +139,55 @@ class PluginConnectionBindTrustTest {
         val c = PluginDiagnostics.snapshot().categoryCounts
         assertTrue((c[PluginDiagnostics.AdmissionCategory.TRUST_FAILURE] ?: 0) >= 1)
         assertEquals(listOf(Context.BIND_AUTO_CREATE), bindFlags)
+    }
+
+    @Test
+    fun dittoDevCannotBindWithoutChannelSpecificTrafficFencing() {
+        val packageName = TrustedCommunityPlugin.DEV_PACKAGE
+        val app = mockHostApp(listOf(resolveInfoFor(packageName))) { _, _ ->
+            error("Ditto Dev must not bind as an ordinary plugin")
+        }
+        every { app.packageName } returns DevPluginPolicy.HOST
+        val manager = PluginManager(app, mockk(relaxed = true), mockk(relaxed = true))
+        manager.refreshBindings()
+        assertFalse(manager.hasConnectionForTest(packageName))
+        assertFalse(manager.bindPackage(packageName))
+        assertTrue(bindFlags.isEmpty())
+    }
+
+    @Test
+    fun devOpenVpnServicesAreExposedOnlyToApprovedSigner() {
+        val packageName = "${OpenVpnHostContract.PLUGIN_PACKAGE}.dev"
+        var plugin = FakeWearTakPlugin(packageName, apiVersion = 2)
+        val app = mockHostApp(listOf(resolveInfoFor(packageName))) { intent, conn ->
+            conn.onServiceConnected(intent.component!!, plugin.asBinder())
+        }
+        every { app.packageName } returns DevPluginPolicy.HOST
+        every { app.applicationContext } returns ApplicationProvider.getApplicationContext<Context>()
+        every { app.openVpnProviderRegistry } returns PluginOpenVpnProviderRegistry(DevPluginPolicy.HOST)
+        val pm = app.packageManager
+        val ingress = mockk<PluginIngressPort>(relaxed = true)
+        every { ingress.packagesForUid(any(), any()) } returns setOf(packageName)
+        mockkObject(DevPluginPolicy)
+        try {
+            var approved = false
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, packageName) } answers { approved }
+            val manager = PluginManager(app, ingress, mockk(relaxed = true), mockk(relaxed = true))
+            manager.refreshBindings()
+            awaitPluginLifecycle(packageName)
+            assertEquals(null, requireNotNull(plugin.lastInit).hostExtras.getBinder(OpenVpnHostContract.EXTRA_BINDER))
+            manager.unbindPackage(packageName)
+            awaitPluginLifecycle(packageName)
+            approved = true
+            plugin = FakeWearTakPlugin(packageName, apiVersion = 2)
+            manager.bindPackage(packageName)
+            awaitPluginLifecycle(packageName)
+            assertNotNull(requireNotNull(plugin.lastInit).hostExtras.getBinder(OpenVpnHostContract.EXTRA_BINDER))
+            manager.shutdownAll()
+            awaitPluginLifecycle(packageName)
+        } finally {
+            unmockkObject(DevPluginPolicy)
+        }
     }
 
     @Test
@@ -231,13 +285,13 @@ class PluginConnectionBindTrustTest {
                 hostCallback = callback
             }
         }
-        val app = mockHostApp(listOf(resolveInfoFor(packageName))) { intent, conn ->
+        val app = mockHostApp(listOf(resolveInfoFor(packageName)), resolvedUid = Process.myUid()) { intent, conn ->
             conn.onServiceConnected(intent.component!!, plugin.asBinder())
         }
         val ingress = mockk<PluginIngressPort>(relaxed = true)
         every { ingress.packagesForUid(any(), any()) } returns setOf(packageName)
         val trust = mockk<PluginTrust>()
-        coEvery { trust.enforce(packageName, pluginUid, setOf(packageName)) } answers { Unit }
+        coEvery { trust.enforce(packageName, Process.myUid(), setOf(packageName)) } answers { Unit }
         val manager = PluginManager(
             app,
             ingress,
@@ -287,6 +341,58 @@ class PluginConnectionBindTrustTest {
         assertFalse(packageName in manager.audioDetectionDelegates.value)
         report(PluginLifecycleState.RUNNING, true)
         assertFalse(packageName in manager.audioDetectionDelegates.value)
+    }
+
+    @Test
+    fun devAudioHealthRequiresApprovedDevSigner() {
+        val packageName = PluginDetectionEventBridge.FALCON_DEV_PACKAGE
+        var hostCallback: IWearTakHostCallback? = null
+        val plugin = object : FakeWearTakPlugin(packageName, WearTakPluginV3Contract.CONTRACT_API_VERSION) {
+            override fun registerHostCallback(callback: IWearTakHostCallback?) {
+                super.registerHostCallback(callback)
+                hostCallback = callback
+            }
+        }
+        val app = mockHostApp(listOf(resolveInfoFor(packageName)), resolvedUid = Process.myUid()) { intent, conn ->
+            conn.onServiceConnected(intent.component!!, plugin.asBinder())
+        }
+        every { app.packageName } returns DevPluginPolicy.HOST
+        val pm = app.packageManager
+        val ingress = mockk<PluginIngressPort>(relaxed = true)
+        every { ingress.packagesForUid(any(), any()) } returns setOf(packageName)
+        mockkObject(DevPluginPolicy)
+        try {
+            var approved = false
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, packageName) } answers { approved }
+            val manager = PluginManager(app, ingress, mockk(relaxed = true), mockk(relaxed = true))
+            manager.refreshBindings()
+            awaitPluginLifecycle(packageName)
+            fun reportHealthy() {
+                requireNotNull(hostCallback).onPluginStatusChanged(
+                    PluginStatusParcel(PluginLifecycleState.RUNNING, extras = Bundle().apply {
+                        putBoolean(PluginDetectionEventBridge.DETECTOR_READY_EXTRA, true)
+                    }),
+                )
+                ShadowLooper.shadowMainLooper().idle()
+            }
+            reportHealthy()
+            assertFalse(packageName in manager.audioDetectionDelegates.value)
+            approved = true
+            ShadowBinder.setCallingUid(Process.myUid() + 1)
+            reportHealthy()
+            assertFalse(packageName in manager.audioDetectionDelegates.value)
+            ShadowBinder.setCallingUid(Process.myUid())
+            reportHealthy()
+            assertTrue(packageName in manager.audioDetectionDelegates.value)
+            approved = false
+            reportHealthy()
+            assertFalse(packageName in manager.audioDetectionDelegates.value)
+            manager.shutdownAll()
+            awaitPluginLifecycle(packageName)
+        } finally {
+            ShadowBinder.setCallingUid(Process.myUid())
+            unmockkObject(DevPluginPolicy)
+        }
     }
 
     @Test
@@ -341,6 +447,39 @@ class PluginConnectionBindTrustTest {
         mgr.unbindPackage(handler)
         assertEquals(null, runBlocking { HandlerExertion.read(mgr) })
         awaitPluginLifecycle(handler)
+    }
+
+    @Test
+    fun devHandlerExertionRequiresApprovedSigner() {
+        val handler = HandlerExertion.DEV_PACKAGE
+        val plugin = object : FakeWearTakPlugin(handler) {
+            override fun getStatus() = PluginStatusParcel(PluginLifecycleState.RUNNING, "", 0,
+                Bundle().apply { putDouble("handler_exertion_fraction", 0.72) })
+        }
+        val app = mockHostApp(listOf(resolveInfoFor(handler))) { intent, conn ->
+            conn.onServiceConnected(intent.component!!, plugin.asBinder())
+        }
+        every { app.packageName } returns DevPluginPolicy.HOST
+        val pm = app.packageManager
+        val ingress = mockk<PluginIngressPort>(relaxed = true)
+        every { ingress.packagesForUid(any(), any()) } returns setOf(handler)
+        mockkObject(DevPluginPolicy)
+        try {
+            var approved = false
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, handler) } answers { approved }
+            val manager = PluginManager(app, ingress, mockk<PluginTrust>(relaxed = true))
+            manager.refreshBindings()
+            awaitPluginLifecycle(handler)
+            assertEquals(null, runBlocking { HandlerExertion.read(manager) })
+            approved = true
+            assertEquals(0.72, runBlocking { HandlerExertion.read(manager) }!!, 0.0)
+            approved = false
+            assertEquals(null, runBlocking { HandlerExertion.read(manager) })
+            manager.shutdownAll()
+            awaitPluginLifecycle(handler)
+        } finally {
+            unmockkObject(DevPluginPolicy)
+        }
     }
 
     @Test
@@ -536,6 +675,7 @@ class PluginConnectionBindTrustTest {
             val app = mockHostApp(listOf(resolveInfoFor(hailPackage))) { intent, conn ->
                 conn.onServiceConnected(intent.component!!, plugin.asBinder())
             }
+            every { app.packageName } returns "com.weartak.wearos"
             val ingress = mockk<PluginIngressPort>(relaxed = true)
             every { ingress.packagesForUid(any(), any()) } returns setOf(hailPackage)
             val trust = mockk<PluginTrust>(relaxed = true)
@@ -553,6 +693,46 @@ class PluginConnectionBindTrustTest {
             )
             mgr.unbindPackage(hailPackage)
             awaitPluginLifecycle(hailPackage)
+        }
+    }
+
+    @Test
+    fun hailDevPliCapabilityRequiresApprovedDevSigner() {
+        mockkObject(DevPluginPolicy)
+        try {
+            for (approved in listOf(false, true)) {
+                val hailPackage = HailPliPolicy.DEV_PACKAGE
+                val plugin = FakeWearTakPlugin(hailPackage, WearTakPluginV3Contract.CONTRACT_API_VERSION)
+                val app = mockHostApp(listOf(resolveInfoFor(hailPackage))) { intent, conn ->
+                    conn.onServiceConnected(intent.component!!, plugin.asBinder())
+                }
+                every { app.packageName } returns DevPluginPolicy.HOST
+                val packageManager = app.packageManager
+                every {
+                    DevPluginPolicy.approvedPlugin(packageManager, DevPluginPolicy.HOST, hailPackage)
+                } returns approved
+                val ingress = mockk<PluginIngressPort>(relaxed = true)
+                every { ingress.packagesForUid(any(), any()) } returns setOf(hailPackage)
+                val mgr = PluginManager(app, ingress, mockk<PluginTrust>(relaxed = true))
+
+                mgr.refreshBindings()
+                awaitPluginLifecycle(hailPackage)
+
+                assertNotNull(
+                    "Hail Dev failed to initialize with approved=$approved; diagnostics=${PluginDiagnostics.snapshot()}",
+                    plugin.lastInit,
+                )
+                assertEquals(
+                    if (approved) com.weartak.plugin.sdk.pli.v1.PliDetailContractV1.VERSION else 0,
+                    requireNotNull(plugin.lastInit).hostExtras.getInt(
+                        com.weartak.plugin.sdk.pli.v1.PliDetailContractV1.EXTRA_VERSION,
+                    ),
+                )
+                mgr.shutdownAll()
+                awaitPluginLifecycle(hailPackage)
+            }
+        } finally {
+            unmockkObject(DevPluginPolicy)
         }
     }
 

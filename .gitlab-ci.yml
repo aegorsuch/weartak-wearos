@@ -663,6 +663,48 @@ agp_resolution_diagnostic:
   script:
     - sh ci/diagnose_agp_resolution.sh
 
+# Temporary CI-only Dev artifact for endpoint-control qualification; remove this job and
+# the weartakEndpointCiDevVersionCode override in app/build.gradle before merging.
+adb_endpoint_dev_apk:
+  extends: .artifactory_credentials
+  stage: build
+  needs:
+    - build_plugin_sdk
+    - host_lint_debug
+    - wear_version_check
+    - release_publisher_tests
+  image:
+    name: ${TAK_REGISTRY_HOST}/devsecops/gradle-build-launcher:17-${GRADLE_BUILD_LAUNCHER_TAG}
+    entrypoint: [""]
+  script:
+    - chmod +x gradlew
+    - sh ci/build_plugin_sdk.sh
+    - >-
+      ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+      :app:testDebugUnitTest
+      --tests '*AdbTestCommandTest'
+      --tests '*AdbTestControlLauncherTest'
+      --tests '*AdbTestControlsTest'
+      --tests '*ServerFormValidationTest'
+      --tests '*TakServerEndpointMigrationTest'
+      --tests '*ServerCaTrustEditorTest' --console=plain
+    - sh ci/verify_endpoint_ci_version_guard.sh
+    - >-
+      ./gradlew --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+      -PweartakEndpointCiDevVersionCode=680 :app:assembleDebug --console=plain
+    - sha256sum app/build/outputs/apk/debug/*.apk > app/build/outputs/apk/debug/sha256sums.txt
+  artifacts:
+    when: on_success
+    expire_in: 7 days
+    access: developer
+    paths:
+      - app/build/outputs/apk/debug/*.apk
+      - app/build/outputs/apk/debug/output-metadata.json
+      - app/build/outputs/apk/debug/sha256sums.txt
+      - app/build/test-results/testDebugUnitTest/
+  rules:
+    - if: '$CI_SERVER_HOST == "git.tak.gov" && $CI_PROJECT_ID == "6739" && $CI_PROJECT_PATH == "core/weartak-core/wearos-tak-civ" && $CI_COMMIT_BRANCH == "aegorsuch-weartak-263-audio-host" && $CI_PIPELINE_SOURCE == "push"'
+
 
 # ---------------------------------------------------------------------------
 # Common WearTAK release build

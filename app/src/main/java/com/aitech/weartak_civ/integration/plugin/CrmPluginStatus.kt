@@ -10,12 +10,30 @@
 package com.aitech.weartak_civ.integration.plugin
 
 import android.os.Bundle
+import android.content.pm.PackageManager
 import com.aitech.weartak_civ.data.CrmThresholdRanges
 import com.weartak.plugin.sdk.model.SensorEventParcel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal const val CRM_PLUGIN_PACKAGE = "com.weartak.plugin.crm"
+
+internal object CrmPluginPolicy {
+    const val DEV_PACKAGE = "$CRM_PLUGIN_PACKAGE.dev"
+
+    fun selectedPackage(hostPackage: String): String? = when (hostPackage) {
+        "com.weartak.wearos" -> CRM_PLUGIN_PACKAGE
+        DevPluginPolicy.HOST -> DEV_PACKAGE
+        else -> null
+    }
+
+    fun isCrmPackage(pluginPackage: String): Boolean =
+        pluginPackage == CRM_PLUGIN_PACKAGE || pluginPackage == DEV_PACKAGE
+
+    fun authorized(pm: PackageManager, hostPackage: String, pluginPackage: String): Boolean =
+        pluginPackage == selectedPackage(hostPackage) &&
+            (pluginPackage != DEV_PACKAGE || DevPluginPolicy.approvedPlugin(pm, hostPackage, pluginPackage))
+}
 
 internal data class CrmPluginStatus(
     val status: String,

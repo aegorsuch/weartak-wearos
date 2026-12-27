@@ -87,7 +87,11 @@ class PluginViewModel(
         viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    coordinator.invokeHostedMainUiAction(CRM_PLUGIN_PACKAGE, "crm-thresholds")
+                    val app = getApplication<Application>()
+                    val packageName = CrmPluginPolicy.selectedPackage(app.packageName)
+                    if (packageName != null && CrmPluginPolicy.authorized(app.packageManager, app.packageName, packageName)) {
+                        coordinator.invokeHostedMainUiAction(packageName, "crm-thresholds")
+                    } else null
                 }
                 if (result !is HostedPluginMainUiResult.Ready) {
                     Toast.makeText(getApplication(), R.string.crm_settings_open_failed, Toast.LENGTH_LONG).show()

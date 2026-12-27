@@ -146,7 +146,7 @@ class PluginConnection(
     }
 
     private fun isHailPliProviderActive(): Boolean {
-        if (pluginPackage != HailPliPolicy.PACKAGE || !hailDataEligible || !trustVerified ||
+        if (!HailPliPolicy.isSelected(app.packageName, pluginPackage) || !hailDataEligible || !trustVerified ||
             !ready || closed || pluginBinder?.isBinderAlive != true ||
             manager.connectionFor(pluginPackage) !== this || !manager.isEnabled(pluginPackage)
         ) return false
@@ -246,7 +246,7 @@ class PluginConnection(
     private val deathRecipient = IBinder.DeathRecipient {
         ready = false
         manager.unregisterHailPliDetails(this)
-        if (pluginPackage == CRM_PLUGIN_PACKAGE) manager.crmPluginStatus.clear(this)
+        if (CrmPluginPolicy.isCrmPackage(pluginPackage)) manager.crmPluginStatus.clear(this)
         dittoPdlModeState.close()
         pluginOnlyPliProducer?.close()
         hostPointEndpoint?.revoke()
@@ -267,7 +267,7 @@ class PluginConnection(
     }
 
     private fun onBinderDiedInternal() {
-        if (pluginPackage == CRM_PLUGIN_PACKAGE) manager.crmPluginStatus.clear(this)
+        if (CrmPluginPolicy.isCrmPackage(pluginPackage)) manager.crmPluginStatus.clear(this)
         hostPointEndpoint?.revoke()
         hostTransportV1?.closeBinding(TransportCloseReason.DISCONNECTED)
         hostOpenVpnServicesV1?.close()
@@ -342,9 +342,13 @@ class PluginConnection(
     }
 
     private fun postAudioHealth(healthy: Boolean) {
-        if (pluginPackage != PluginDetectionEventBridge.DART_PACKAGE &&
-            pluginPackage != PluginDetectionEventBridge.FALCON_PACKAGE
+        if (!PluginDetectionEventBridge.isDartPackage(pluginPackage) &&
+            !PluginDetectionEventBridge.isFalconPackage(pluginPackage)
         ) return
+        if (!AudioDetectorPluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage)) {
+            mainHandler.post { manager.updateAudioDetectionHealth(this, false) }
+            return
+        }
         val receivedAt = SystemClock.elapsedRealtime()
         mainHandler.post {
             if (closed) return@post
@@ -406,7 +410,7 @@ class PluginConnection(
             return
         }
         trustVerified = true
-        if (pluginPackage == PluginDetectionEventBridge.DART_PACKAGE) {
+        if (PluginDetectionEventBridge.isDartPackage(pluginPackage)) {
             try {
                 runBlocking { manager.dartAudioConsent.initialize() }
             } catch (error: java.io.IOException) {
@@ -415,9 +419,13 @@ class PluginConnection(
                 return
             }
         }
-        if (pluginPackage == HailPliPolicy.PACKAGE) {
+        if (HailPliPolicy.isSelected(app.packageName, pluginPackage)) {
             hailDataEligible = try {
-                pluginTrust.isApprovedHailSigner(pluginPackage, pluginUid, senderPackages)
+                if (pluginPackage == HailPliPolicy.DEV_PACKAGE) {
+                    DevPluginPolicy.approvedPlugin(app.packageManager, app.packageName, pluginPackage)
+                } else {
+                    pluginTrust.isApprovedHailSigner(pluginPackage, pluginUid, senderPackages)
+                }
             } catch (error: PackageManager.NameNotFoundException) {
                 Log.w(TAG, "HAIL data integration disabled: package signer unavailable")
                 false
@@ -535,19 +543,24 @@ class PluginConnection(
                 }
                 val healthy = status?.state == com.weartak.plugin.sdk.model.PluginLifecycleState.RUNNING &&
                     status.extras.getBoolean(PluginDetectionEventBridge.DETECTOR_READY_EXTRA, false)
-                postAudioHealth(healthy)
+                if (android.os.Binder.getCallingUid() == pluginUid) postAudioHealth(healthy)
             },
             onError = {
-                if (pluginPackage == CRM_PLUGIN_PACKAGE &&
+                if (CrmPluginPolicy.isCrmPackage(pluginPackage) &&
                     android.os.Binder.getCallingUid() == pluginUid
                 ) manager.crmPluginStatus.invalidate(this)
-                postAudioHealth(false)
+                if (android.os.Binder.getCallingUid() == pluginUid) postAudioHealth(false)
             },
             interceptSensorEvent = { event ->
-                if (pluginPackage != CRM_PLUGIN_PACKAGE || event.sensorKey != CrmPluginStatusStore.SENSOR_KEY) {
+                if (!CrmPluginPolicy.isCrmPackage(pluginPackage) || event.sensorKey != CrmPluginStatusStore.SENSOR_KEY) {
                     false
                 } else {
-                    if (android.os.Binder.getCallingUid() == pluginUid && ready && hasVerifiedTrust &&
+                    if (android.os.Binder.getCallingUid() == pluginUid &&
+                        !CrmPluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage)
+                    ) {
+                        manager.crmPluginStatus.invalidate(this)
+                    } else if (android.os.Binder.getCallingUid() == pluginUid && ready && hasVerifiedTrust &&
+                        CrmPluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage) &&
                         pluginBinder?.isBinderAlive == true && manager.connectionFor(pluginPackage) === this
                     ) {
                         try {
@@ -626,7 +639,7 @@ class PluginConnection(
             !closed && ready && trustVerified && pluginBinder === service && service.isBinderAlive &&
                 manager.connectionFor(pluginPackage) === this
         })
-        val openVpnServices = if (pluginPackage == OpenVpnHostContract.PLUGIN_PACKAGE) {
+        val openVpnServices = if (OpenVpnPluginIdentity.authorized(app.packageManager, app.packageName, pluginPackage)) {
             HostOpenVpnServicesV1Impl(
                 app,
                 pluginPackage,
@@ -661,7 +674,7 @@ class PluginConnection(
             bloodhounds = app.bhRepo,
             trafficAdmission = dittoTrafficAdmission,
         ) else null
-        val ppgHost = if (pluginPackage == CRM_PLUGIN_PACKAGE &&
+        val ppgHost = if (CrmPluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage) &&
             api >= WearTakPluginV2Contract.CONTRACT_API_VERSION
         ) {
             val serviceConfig = ServiceConfiguration(app, app.repo, app.audioRepo)
@@ -674,6 +687,9 @@ class PluginConnection(
                 },
                 authorize = {
                     try {
+                        if (!CrmPluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage)) {
+                            return@PpgHostV1Impl false
+                        }
                         runBlocking {
                             pluginTrust.enforce(pluginPackage, pluginUid, ingress.packagesForUid(app, pluginUid))
                         }
@@ -727,7 +743,7 @@ class PluginConnection(
             hostUid = android.os.Process.myUid(),
             pluginIdExpected = pluginPackage,
             hostExtras = android.os.Bundle().apply {
-                if (pluginPackage == HailPliPolicy.PACKAGE && hailDataEligible) {
+                if (HailPliPolicy.isSelected(app.packageName, pluginPackage) && hailDataEligible) {
                     putInt(PliDetailContractV1.EXTRA_VERSION, PliDetailContractV1.VERSION)
                 }
                 putInt(com.weartak.plugin.sdk.MainUiActionContract.HOST_PRESENTATION_VERSION_KEY,
@@ -819,7 +835,7 @@ class PluginConnection(
         mainHandler.post {
             if (!closed && manager.onConnectionReady(this)) {
                 ready = true
-                if (pluginPackage == HailPliPolicy.PACKAGE && hailDataEligible) {
+                if (HailPliPolicy.isSelected(app.packageName, pluginPackage) && hailDataEligible) {
                     val registration = manager.registerHailPliDetails(
                         owner = this,
                         isActive = ::isHailPliProviderActive,
@@ -833,7 +849,9 @@ class PluginConnection(
                         manager.unregisterHailPliDetails(this)
                     }
                 }
-                if (pluginPackage == CRM_PLUGIN_PACKAGE) manager.crmPluginStatus.activate(this)
+                if (CrmPluginPolicy.authorized(app.packageManager, app.packageName, pluginPackage)) {
+                    manager.crmPluginStatus.activate(this)
+                }
                 mainHandler.removeCallbacks(handshakeTimeout)
                 PluginDiagnostics.markConnected(pluginPackage)
                 if (pluginPackage == TrustedCommunityPlugin.PACKAGE) manager.onConnectionInitialized(this)
@@ -860,7 +878,7 @@ class PluginConnection(
     override fun onServiceDisconnected(name: ComponentName?) {
         ready = false
         manager.unregisterHailPliDetails(this)
-        if (pluginPackage == CRM_PLUGIN_PACKAGE) manager.crmPluginStatus.clear(this)
+        if (CrmPluginPolicy.isCrmPackage(pluginPackage)) manager.crmPluginStatus.clear(this)
         dittoPdlModeState.close()
         pluginOnlyPliProducer?.close()
         hostPointEndpoint?.revoke()
@@ -879,7 +897,7 @@ class PluginConnection(
     override fun onBindingDied(name: ComponentName?) {
         ready = false
         manager.unregisterHailPliDetails(this)
-        if (pluginPackage == CRM_PLUGIN_PACKAGE) manager.crmPluginStatus.clear(this)
+        if (CrmPluginPolicy.isCrmPackage(pluginPackage)) manager.crmPluginStatus.clear(this)
         dittoPdlModeState.close()
         pluginOnlyPliProducer?.close()
         hostPointEndpoint?.revoke()
@@ -989,7 +1007,7 @@ class PluginConnection(
     ) {
         ready = false
         manager.unregisterHailPliDetails(this)
-        if (pluginPackage == CRM_PLUGIN_PACKAGE) manager.crmPluginStatus.clear(this)
+        if (CrmPluginPolicy.isCrmPackage(pluginPackage)) manager.crmPluginStatus.clear(this)
         dittoPdlModeState.close()
         pluginOnlyPliProducer?.close()
         hostPointEndpoint?.revoke()
@@ -1219,7 +1237,6 @@ class PluginConnection(
     companion object {
         private const val HAIL_ENABLED_SETTING = "enable_hail"
         private const val TAG = "CEP-PluginConnection"
-        private const val CRM_PLUGIN_PACKAGE = "com.weartak.plugin.crm"
         private const val HANDSHAKE_TIMEOUT_MS = 10_000L
         private const val AUDIO_HEALTH_TIMEOUT_MS = 15_000L
         internal const val DITTO_PLUGIN_ONLY_KEY = "com.weartak.plugin.ditto.pluginOnly.version"

@@ -74,7 +74,7 @@ class HostPcmControlV3Impl(
     }
 
     init {
-        if (pluginPackage == PluginDetectionEventBridge.DART_PACKAGE) {
+        if (PluginDetectionEventBridge.isDartPackage(pluginPackage)) {
             dartAudioConsent?.addRevocation(revokeDartSubscription)
         }
     }
@@ -90,7 +90,7 @@ class HostPcmControlV3Impl(
             return rejected(PcmSubscriptionStatus.INVALID_REQUEST)
         }
 
-        if (pluginPackage == PluginDetectionEventBridge.DART_PACKAGE) {
+        if (PluginDetectionEventBridge.isDartPackage(pluginPackage)) {
             return dartAudioConsent?.whileEnabled { subscribeAllowed(request, callback) } ?: run {
                 Log.w(TAG, "DART PCM subscription rejected: monitoring is disabled")
                 rejected(PcmSubscriptionStatus.UNAUTHORIZED)
@@ -223,7 +223,7 @@ class HostPcmControlV3Impl(
                 chunks += next
             }
 
-            if (pluginPackage == PluginDetectionEventBridge.DART_PACKAGE &&
+            if (PluginDetectionEventBridge.isDartPackage(pluginPackage) &&
                 dartAudioConsent?.enabled?.value != true
             ) return
             if (!listeningSent) {
@@ -232,7 +232,7 @@ class HostPcmControlV3Impl(
                 )
                 listeningSent = true
             }
-            if (pluginPackage == PluginDetectionEventBridge.DART_PACKAGE) {
+            if (PluginDetectionEventBridge.isDartPackage(pluginPackage)) {
                 currentCoroutineContext().ensureActive()
                 if (dartAudioConsent?.enabled?.value != true) return
             }

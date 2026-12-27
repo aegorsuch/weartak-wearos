@@ -8,7 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.navigation.NavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract
+import com.aitech.weartak_civ.integration.plugin.OpenVpnPluginIdentity
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -23,7 +23,7 @@ class OpenVpnPluginLaunchPageTest {
     fun missingOptionalPluginShowsInstallMessage() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertNull(context.packageManager.getLaunchIntentForPackage(
-            OpenVpnHostContract.PLUGIN_PACKAGE,
+            requireNotNull(OpenVpnPluginIdentity.packageForHost(context.packageName)),
         ))
 
         composeRule.setContent {

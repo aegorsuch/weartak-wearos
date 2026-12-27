@@ -81,6 +81,7 @@ internal object AdbTestControls {
         if (!enabled) synchronized(lock) {
             revoking = true
             gridGrants.clear()
+            AdbServerEditProposal.clear()
             check(context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putBoolean(ENABLED, false).putString(GENERATION, UUID.randomUUID().toString()).commit()) {
                 "Unable to revoke ADB Test Controls"
