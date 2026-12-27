@@ -24,5 +24,6 @@ internal fun requiresExplicitEndpointMigration(
     isP12Cert: Boolean,
     username: String,
     password: String,
+    stagedIdentityMigration: Boolean = false,
 ): Boolean = endpointChanged && !migrationSelected &&
-    (isP12Cert || username.isBlank() || password.isBlank())
+    (stagedIdentityMigration || isP12Cert || username.isBlank() || password.isBlank())

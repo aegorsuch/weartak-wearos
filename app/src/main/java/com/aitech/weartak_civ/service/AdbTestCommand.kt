@@ -22,6 +22,7 @@ internal object AdbTestCommandParser {
         "tak-endpoint-status" to (emptySet<String>() to emptySet()),
         "server-status" to (emptySet<String>() to emptySet()),
         "server-remove" to (setOf("name", "address", "port") to emptySet()),
+        "server-edit-stage" to (setOf("name", "address", "port", "new_address", "new_port") to emptySet()),
         "server-enroll" to (setOf("name", "address", "port", "username", "password") to emptySet()),
         "profile-set" to (setOf("profile") to emptySet()),
         "profile-check" to (setOf("profile") to emptySet()),
@@ -95,11 +96,14 @@ internal object AdbTestCommandParser {
             route !in setOf(CotRoute.TAK, CotRoute.MULTICAST, CotRoute.COMPANION)) return null
         if (name == "chat" && com.aitech.weartak_civ.command.SensitiveEnrollment
                 .isSensitiveText(arguments.getValue("message"))) return null
-        if (name in setOf("server-remove", "server-enroll")) {
+        if (name in setOf("server-remove", "server-enroll", "server-edit-stage")) {
             val validation = com.aitech.weartak_civ.command.ChatCommandValidation
             if (validation.serverName(arguments["name"]) == null ||
                 validation.serverAddress(arguments["address"]) == null ||
                 validation.port(arguments["port"]) == null) return null
+            if (name == "server-edit-stage" &&
+                (validation.serverAddress(arguments["new_address"]) == null ||
+                    validation.port(arguments["new_port"]) == null)) return null
         }
         if (name == "point-drop") {
             if (DataRepository.MarkerType.parse(arguments.getValue("type")) == null) return null
