@@ -353,7 +353,7 @@ class BloodhoundRemoteAlertTest {
         repository.activate(shortLived.uid)
         assertFalse(repository.bloodhoundMap.value[shortLived.uid]!!.bhEvent.remoteAlert!!.isStale)
         withTimeout(3_000L) { repository.listBhItemsUi.first { it.singleOrNull()?.isStale == true } }
-        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { it.single().isStale } }
+        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { it.singleOrNull()?.isStale == true } }
         assertEquals(shortLived.uid, repository.activeUid.value)
         assertNotNull(repository.bloodhoundMap.value[shortLived.uid]?.bhEvent?.remoteAlert)
 
@@ -371,12 +371,12 @@ class BloodhoundRemoteAlertTest {
         val now = System.currentTimeMillis()
         val stale = alert("refresh-stale", now - 10_000L, stale = now - 1L)
         assertTrue(repository.applyEmergencyEvent(stale, "TAK", sourceServerId = SERVER_A, deviceUid = SELF_UID))
-        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { it.single().isStale } }
+        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { it.singleOrNull()?.isStale == true } }
         val fresh = stale.copy(time = now, start = now, stale = now + 60_000L)
         assertTrue(repository.applyEmergencyEvent(fresh, "TAK", sourceServerId = SERVER_A, deviceUid = SELF_UID))
         assertFalse(repository.applyEmergencyEvent(stale, "TAK", sourceServerId = SERVER_A, deviceUid = SELF_UID))
         withTimeout(3_000L) { repository.listBhItemsUi.first { it.singleOrNull()?.isStale == false } }
-        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { !it.single().isStale } }
+        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { it.singleOrNull()?.isStale == false } }
         assertEquals(now, repository.bloodhoundMap.value[fresh.uid]?.bhEvent?.mapItem?.cotEvent?.time)
     }
 
@@ -387,7 +387,7 @@ class BloodhoundRemoteAlertTest {
         val stale = alert("cancel-stale", now - 10_000L, stale = now - 1L)
         assertTrue(repository.applyEmergencyEvent(stale, "TAK-A", sourceServerId = SERVER_A, deviceUid = SELF_UID))
         assertTrue(repository.applyEmergencyEvent(stale, "TAK-B", sourceServerId = SERVER_B, deviceUid = SELF_UID))
-        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { it.single().isStale } }
+        withTimeout(3_000L) { repository.remoteEmergencyMapItems.first { it.singleOrNull()?.isStale == true } }
 
         assertTrue(repository.applyEmergencyEvent(
             stale.copy(time = now, cancelled = true), "TAK-A", sourceServerId = SERVER_A, deviceUid = SELF_UID
