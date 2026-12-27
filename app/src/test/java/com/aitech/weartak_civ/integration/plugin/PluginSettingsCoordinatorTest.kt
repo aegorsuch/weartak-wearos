@@ -28,12 +28,16 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import android.content.pm.PackageManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.CoroutineScope
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -41,6 +45,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +57,8 @@ class PluginSettingsCoordinatorTest {
     private lateinit var app: WearTakApplication
     private lateinit var coordinator: PluginSettingsCoordinator
     private lateinit var fakePlugin: FakeWearTakPlugin
+    private lateinit var watcherJob: CompletableJob
+    private val watcherErrors = ConcurrentLinkedQueue<Throwable>()
     private val networkLocked = MutableStateFlow(false)
     private val gunshotEnabled = MutableStateFlow(false)
     private val gunshotThreshold = MutableStateFlow(90)
@@ -75,10 +82,12 @@ class PluginSettingsCoordinatorTest {
         every { repo.getRole } returns flowOf("Member")
         every { repo.reportingUpdateIntervalSecs } returns MutableStateFlow(60)
         every { repo.sitxStatus } returns MutableStateFlow(DataRepository.SitxServerStatus.DISCONNECTED)
+        watcherJob = SupervisorJob()
+        val exceptionHandler = CoroutineExceptionHandler { _, error -> watcherErrors.add(error) }
         coordinator = PluginSettingsCoordinator(
             app,
             HostSettingsSnapshotBuilder(app),
-            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            CoroutineScope(watcherJob + Dispatchers.Unconfined + exceptionHandler),
         )
         fakePlugin = FakeWearTakPlugin("com.plugin.settings")
         fakePlugin.pluginCapabilities = PluginCapabilitiesParcel(hostedSettingsUi = true)
@@ -106,6 +115,12 @@ class PluginSettingsCoordinatorTest {
             else -> SettingsSchemaParcel()
         }
         fakePlugin.setSettingsSchemaForTest(schema)
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { watcherJob.cancelAndJoin() }
+        assertTrue("Host settings watcher failed: $watcherErrors", watcherErrors.isEmpty())
     }
 
     private fun crmPlugin(marker: Boolean): FakeWearTakPlugin =
@@ -215,6 +230,7 @@ class PluginSettingsCoordinatorTest {
     @Test
     fun devCrmSettingsUseOnlyApprovedMatchingPackage() {
         val pm = mockk<PackageManager>()
+        every { pm.checkSignatures(any<String>(), any<String>()) } returns PackageManager.SIGNATURE_NO_MATCH
         every { app.packageName } returns DevPluginPolicy.HOST
         every { app.packageManager } returns pm
         mockkObject(DevPluginPolicy)
@@ -236,6 +252,7 @@ class PluginSettingsCoordinatorTest {
             assertTrue(plugin.getSettingsValues().getBoolean("enable_crm"))
             assertEquals(null, coordinator.crmSettings.value)
         } finally {
+            runBlocking { watcherJob.cancelAndJoin() }
             unmockkObject(DevPluginPolicy)
         }
     }
@@ -1083,6 +1100,7 @@ class PluginSettingsCoordinatorTest {
             assertFalse(dart.settingsValues.getBoolean("enable_onnx_gunshot_service"))
             assertEquals(95.0, falcon.settingsValues.getDouble("onnx_uas_trigger_threshold_percent"), 0.0)
         } finally {
+            runBlocking { watcherJob.cancelAndJoin() }
             unmockkObject(DevPluginPolicy)
         }
     }
