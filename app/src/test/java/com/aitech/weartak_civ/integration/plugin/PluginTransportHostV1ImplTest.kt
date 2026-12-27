@@ -716,6 +716,47 @@ class PluginTransportHostV1ImplTest {
     }
 
     @Test
+    fun producerInvalidationRespectsRevokedDittoTrafficGeneration() = runTest {
+        every { ingress.packagesForUid(app, any()) } returns setOf(TrustedCommunityPlugin.PACKAGE)
+        val fence = DittoTrafficFence(initiallyEnabled = true)
+        val generation = requireNotNull(fence.currentGeneration())
+        val reasons = mutableListOf<String>()
+        fun host() = PluginTransportHostV1Impl(
+            app, ingress, TrustedCommunityPlugin.PACKAGE, Process.myUid(),
+            dispatcher = StandardTestDispatcher(testScheduler), pluginOnlyPli = true,
+            restartablePluginOnly = true, trustedDittoPlugin = { true },
+            trafficAdmission = { fence.enter(generation) }, onPliUnavailable = { reasons.add(it) },
+        ).also(hosts::add)
+        val caps = capabilities().copy(
+            outboundPayloadKinds = listOf(TransportPayloadKind.COT_XML_UTF8),
+            inboundPayloadKinds = listOf(TransportPayloadKind.COT_XML_UTF8),
+            channelIds = listOf(DittoPliTransportSession.GENERAL_CHANNEL),
+            deviceReceipts = false, recipientReceipts = false,
+        )
+        val failed = host()
+        val failedSession = register(failed, RecordingCallback(), caps)
+        failed.invalidatePluginPli()
+        assertEquals(listOf(PluginTransportHostV1Impl.PLI_UNAVAILABLE), reasons)
+        assertEquals(TransportResultCode.INACTIVE_SESSION, failed.unregisterTransport(failedSession).code)
+
+        val stopping = host()
+        val session = register(stopping, RecordingCallback(), caps)
+        fence.disable()
+        stopping.invalidatePluginPli()
+        assertNotEquals(generation, fence.enable())
+        stopping.invalidatePluginPli()
+        assertEquals(listOf(PluginTransportHostV1Impl.PLI_UNAVAILABLE), reasons)
+        assertEquals(TransportResultCode.INACTIVE_SESSION,
+            stopping.receiveMessage(session, DittoPliTransportSession.GENERAL_CHANNEL, inboundMessage("blocked")).code)
+        stopping.prepareForPluginStop()
+        assertEquals(TransportResultCode.INACTIVE_SESSION,
+            stopping.registerTransport(caps, RecordingCallback()).code)
+        assertEquals(TransportResultCode.ACCEPTED, stopping.unregisterTransport(session).code)
+        assertEquals(TransportResultCode.INACTIVE_SESSION, stopping.unregisterTransport(session).code)
+        runCurrent()
+    }
+
+    @Test
     fun gatedGeneralDittoChannelCarriesCotAndLocalSubmissionIsTerminal() = runTest {
         every { ingress.packagesForUid(app, any()) } returns setOf(TrustedCommunityPlugin.PACKAGE)
         var trusted = true

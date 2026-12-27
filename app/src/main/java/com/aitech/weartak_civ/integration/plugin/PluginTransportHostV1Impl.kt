@@ -791,19 +791,26 @@ internal class PluginTransportHostV1Impl(
     }
 
     internal fun invalidatePluginPli() {
-        val (closed, current) = synchronized(lock) {
-            if (!pluginOnlyPli || bindingClosed) false to null
-            else {
-                bindingClosed = true
-                bindingActive = false
-                deliveryUpdates.clear()
-                true to registration.also { registration = null }
+        val admission = trafficAdmission?.invoke()
+        // A revoked generation is being detached; leave its registration for plugin stop.
+        if (trafficAdmission != null && admission == null) return
+        try {
+            val (closed, current) = synchronized(lock) {
+                if (!pluginOnlyPli || bindingClosed) false to null
+                else {
+                    bindingClosed = true
+                    bindingActive = false
+                    deliveryUpdates.clear()
+                    true to registration.also { registration = null }
+                }
             }
-        }
-        if (closed) {
-            finishCloseBinding(current, TransportCloseReason.DISCONNECTED)
-            Log.e(TAG, "Ditto PLI connection unavailable: $PLI_UNAVAILABLE")
-            checkNotNull(onPliUnavailable).invoke(PLI_UNAVAILABLE)
+            if (closed) {
+                finishCloseBinding(current, TransportCloseReason.DISCONNECTED)
+                Log.e(TAG, "Ditto PLI connection unavailable: $PLI_UNAVAILABLE")
+                checkNotNull(onPliUnavailable).invoke(PLI_UNAVAILABLE)
+            }
+        } finally {
+            admission?.close()
         }
     }
 
