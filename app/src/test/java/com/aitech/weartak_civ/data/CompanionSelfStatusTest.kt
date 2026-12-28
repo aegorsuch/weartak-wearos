@@ -136,6 +136,18 @@ class CompanionSelfStatusTest {
         assertNull(selfStatusSnapshot(input.copy(policy = input.policy.copy(savedMopp = null)), now).ppe)
     }
 
+    @Test fun noneMoppRemarkRequiresSavedSelectionAndActivePlugin() {
+        val savedNone = input.copy(policy = input.policy.copy(savedMopp = SavedMoppStatus(MoppStatus.NONE, now)))
+        assertEquals("MOPP:None",
+            SelfStatusSnapshot(selfStatusSnapshot(savedNone, now).ppe, null).remarksLine(now))
+        assertEquals("",
+            SelfStatusSnapshot(selfStatusSnapshot(savedNone.copy(
+                policy = savedNone.policy.copy(moppEnabled = false)), now).ppe, null).remarksLine(now))
+        assertEquals("",
+            SelfStatusSnapshot(selfStatusSnapshot(savedNone.copy(
+                policy = savedNone.policy.copy(savedMopp = null)), now).ppe, null).remarksLine(now))
+    }
+
     @Test fun olderPliRemarksRespectMonitoringAndSensorPolicy() {
         val old = input.copy(
             heartRate = PhysioSample(72, now - 86_400_000),

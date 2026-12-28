@@ -77,13 +77,15 @@ data class LaceReport(
 data class SavedLaceStatus(val report: LaceReport, val savedAtMillis: Long) {
     // Keeps the existing readable LACE format; notes are user text and stay verbatim.
     fun remarksSegment(): String {
+        fun LaceLevel.remarksLabel() = if (this == LaceLevel.YELLOW) "AMBER" else name
         val notes = listOf(
             "Liquid" to report.liquidNeeds, "Ammo" to report.ammoDetails,
             "Equipment" to report.equipmentNotes,
         ).mapNotNull { (label, text) ->
             text?.takeIf { it.isNotBlank() }?.let { "$label: ${it.trim()}" }
         }.joinToString("; ")
-        return "LACE: L:${report.liquid} A:${report.ammo} C:${report.casualties} E:${report.equipment} " +
+        return "LACE: L:${report.liquid.remarksLabel()} A:${report.ammo.remarksLabel()} " +
+            "C:${report.casualties.remarksLabel()} E:${report.equipment.remarksLabel()} " +
             "(WIA U:${report.wiaUrgent} P:${report.wiaPriority} R:${report.wiaRoutine} KIA:${report.kia})" +
             if (notes.isEmpty()) "" else " - $notes"
     }
