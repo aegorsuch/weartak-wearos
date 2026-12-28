@@ -10,6 +10,13 @@ import com.aitech.weartak_civ.WearTakApplication
 import com.aitech.weartak_civ.BuildConfig
 import com.aitech.weartak_civ.data.CompanionAppRepository
 import com.aitech.weartak_civ.data.DataRepository
+import com.aitech.weartak_civ.data.MoppStatus
+import com.aitech.weartak_civ.data.SavedMoppStatus
+import com.aitech.weartak_civ.data.SelfStatusInputs
+import com.aitech.weartak_civ.data.SelfStatusPolicy
+import com.aitech.weartak_civ.data.LaceReport
+import com.aitech.weartak_civ.data.LaceLevel
+import com.aitech.weartak_civ.data.SavedLaceStatus
 import com.aitech.weartak_civ.events.InteractionPliRefresh
 import com.aitech.weartak_civ.events.PliRefreshReason
 import com.aitech.weartak_civ.events.MessageEvent
@@ -21,6 +28,11 @@ import io.mockk.mockk
 import io.mockk.spyk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -41,6 +53,57 @@ import org.xml.sax.InputSource
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class InteractionIdentityPliTest {
+    @Test fun effectiveStatusChangesRefreshButStartupTimestampAndUnsettledChangesDoNot() = runBlocking {
+        val activity = mockk<MainActivity>()
+        every { activity.applicationContext } returns RuntimeEnvironment.getApplication()
+        MainActivity.mainActivity = activity
+        val initial = SelfStatusInputs(
+            SelfStatusPolicy(true, SavedMoppStatus(MoppStatus.LEVEL_0, 1L), false, false, false, false, 30, 60),
+            null, null,
+        )
+        val inputs = MutableStateFlow(initial)
+        val requests = LinkedBlockingQueue<PliRefreshReason>()
+        val repo = mockk<DataRepository>()
+        every { repo.selfStatusInputs() } returns inputs
+        every { repo.requestInteractionPliRefresh(any()) } answers { requests.add(firstArg()); Unit }
+        val service = CotDispatchService()
+        CotDispatchService::class.java.getDeclaredField("dataRepository").apply {
+            isAccessible = true
+            set(service, repo)
+        }
+        fun update(value: SelfStatusInputs, expected: PliRefreshReason?) {
+            inputs.value = value
+            assertEquals(expected, requests.poll(if (expected == null) 250 else 3_000, TimeUnit.MILLISECONDS))
+        }
+        try {
+            service.startStatusPliRefresh()
+            withTimeout(3_000) { inputs.subscriptionCount.first { it > 0 } }
+            assertNull(requests.poll(250, TimeUnit.MILLISECONDS))
+            val none = initial.copy(policy = initial.policy.copy(savedMopp = SavedMoppStatus(MoppStatus.NONE, 2L)))
+            update(none.copy(laceGeneration = -1L), PliRefreshReason.MOPP_CHANGED)
+            update(none.copy(laceGeneration = -1L, policy = none.policy.copy(age = 32)), null)
+            update(none, PliRefreshReason.MOPP_CHANGED)
+            update(none.copy(policy = none.policy.copy(savedMopp = SavedMoppStatus(MoppStatus.NONE, 3L))), null)
+            val disabled = none.copy(policy = none.policy.copy(moppEnabled = false))
+            update(disabled, PliRefreshReason.MOPP_CHANGED)
+            update(disabled.copy(policy = disabled.policy.copy(savedMopp = SavedMoppStatus(MoppStatus.LEVEL_4, 4L))), null)
+            update(none, PliRefreshReason.MOPP_CHANGED)
+            val report = LaceReport(LaceLevel.GREEN, LaceLevel.GREEN, LaceLevel.GREEN, LaceLevel.GREEN, 0, 0, 0, 0)
+            val lace = none.copy(policy = none.policy.copy(lace = SavedLaceStatus(report, 5L)))
+            update(lace.copy(laceGeneration = -1L), null)
+            update(lace, PliRefreshReason.LACE_CHANGED)
+            update(lace.copy(policy = lace.policy.copy(lace = SavedLaceStatus(report, 6L))), null)
+            val edited = lace.copy(policy = lace.policy.copy(lace = SavedLaceStatus(report.copy(ammo = LaceLevel.RED), 7L)))
+            update(edited, PliRefreshReason.LACE_CHANGED)
+            update(none, PliRefreshReason.LACE_CHANGED)
+            update(none.copy(policy = none.policy.copy(age = 31)), null)
+        } finally {
+            (CotDispatchService::class.java.getDeclaredField("serviceScope").apply {
+                isAccessible = true
+            }.get(service) as CoroutineScope).cancel()
+        }
+    }
+
     @Test fun identityBurstPublishesLatestIdentityWithoutWaitingForNewFixAndPreservesFixTime() = runBlocking {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
         MainActivity.device_uid = "test-watch"
@@ -68,7 +131,10 @@ class InteractionIdentityPliTest {
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         }
         val repo = mockk<DataRepository>()
-        every { repo.selfPliReportingState } returns MutableStateFlow(DataRepository.SelfPliReportingState(true, 0L))
+        val reportingState = MutableStateFlow(DataRepository.SelfPliReportingState(true, 0L))
+        every { repo.selfPliReportingState } returns reportingState
+        val locationEnabled = MutableStateFlow(true)
+        every { repo.getEnableLocationService } returns locationEnabled
         val currentLocation = MutableStateFlow<Location?>(fix)
         every { repo.latestLocation } returns currentLocation
         every { repo.isCurrentLocationInput(any()) } answers { realRepo.isCurrentLocationInput(firstArg()) }
@@ -85,6 +151,9 @@ class InteractionIdentityPliTest {
         every { repo.shouldSuppressWatchTransportNow() } returns false
         coEvery { repo.snapshotInteractionPli(any()) } coAnswers {
             realRepo.snapshotInteractionPli(firstArg())
+        }
+        coEvery { repo.snapshotStatusChangePli(any()) } coAnswers {
+            realRepo.snapshotStatusChangePli(firstArg())
         }
         val companion = mockk<CompanionAppRepository>()
         every { companion.gateway } returns com.aitech.weartak_civ.cot.CompanionGatewaySession()
@@ -135,6 +204,90 @@ class InteractionIdentityPliTest {
         assertEquals("WearTAK", takv.getAttribute("platform"))
         assertEquals(BuildConfig.VERSION_NAME, takv.getAttribute("version"))
         assertNull(sent.poll(250, TimeUnit.MILLISECONDS))
+        for ((reason, remarks) in listOf(
+            PliRefreshReason.MOPP_CHANGED to "MOPP:None",
+            PliRefreshReason.LACE_CHANGED to "MOPP:None; LACE: L:GREEN",
+        )) {
+            coEvery { repo.snapshotStatusChangePli(any()) } returns snapshot.copy(remarks = remarks)
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            val statusUpdate = sent.poll(3, TimeUnit.SECONDS)
+            assertNotNull(statusUpdate)
+            assertTrue(statusUpdate!!.xml.contains("<remarks>$remarks</remarks>"))
+            locationEnabled.value = false
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+            locationEnabled.value = true
+            currentLocation.value = null
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+            currentLocation.value = fix
+            coEvery { repo.snapshotStatusChangePli(any()) } returns snapshot.copy(loc = null)
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+            coEvery { repo.snapshotStatusChangePli(any()) } returns snapshot.copy(loc = snapshot.loc!!.copy(lat = Double.NaN))
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+            coEvery { repo.snapshotStatusChangePli(any()) } returns snapshot
+            reportingState.value = DataRepository.SelfPliReportingState(false, 1L)
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+            reportingState.value = DataRepository.SelfPliReportingState(true, 0L)
+            coEvery { repo.snapshotStatusChangePli(any()) } returns snapshot.copy(laceGeneration = -1L)
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+        }
+        suspend fun assertIndependentStatusDispatch() {
+            val statusRepo = spyk(realRepo)
+            val laceAvailability = com.aitech.weartak_civ.integration.plugin.LacePluginAvailability
+            val moppAvailability = com.aitech.weartak_civ.integration.plugin.MoppPluginAvailability
+            val moppOwner = Any()
+            val report = LaceReport(LaceLevel.GREEN, LaceLevel.GREEN, LaceLevel.GREEN, LaceLevel.GREEN, 0, 0, 0, 0)
+            val statusInput = SelfStatusInputs(
+                SelfStatusPolicy(true, SavedMoppStatus(MoppStatus.NONE, 1L), false, false, false, false, 30, 60,
+                    SavedLaceStatus(report, 2L)), null, null, -1L,
+            )
+            try {
+                laceAvailability.beginMutation()
+                laceAvailability.finishMutation(null)
+                every { statusRepo.selfStatusInputs() } returns flowOf(statusInput)
+                coEvery { repo.snapshotStatusChangePli(any()) } coAnswers {
+                    statusRepo.snapshotStatusChangePli(firstArg())
+                }
+                service.onIdentityPliRefresh(InteractionPliRefresh(PliRefreshReason.MOPP_CHANGED))
+                val moppOnly = sent.poll(3, TimeUnit.SECONDS)!!
+                assertTrue(moppOnly.xml.contains("<remarks>MOPP:None</remarks>"))
+                assertFalse(moppOnly.xml.contains("LACE:"))
+                val moppOnlySnapshot = (moppOnly.companionPayload as CotCompanionPayload.Pli).snapshot
+                assertNull(moppOnlySnapshot.laceGeneration)
+                assertNotNull(moppOnlySnapshot.moppGeneration)
+
+                laceAvailability.beginMutation()
+                laceAvailability.finishMutation(realRepo.laceStatusStore.read().revision)
+                val laceGeneration = laceAvailability.capture(realRepo.laceStatusStore.read().revision, false)
+                assertTrue(laceGeneration >= 0)
+                every { statusRepo.selfStatusInputs() } returns flow {
+                    moppAvailability.acquire(moppOwner)
+                    emit(statusInput.copy(laceGeneration = laceGeneration))
+                }
+                service.onIdentityPliRefresh(InteractionPliRefresh(PliRefreshReason.LACE_CHANGED))
+                val laceOnly = sent.poll(3, TimeUnit.SECONDS)!!
+                assertTrue(laceOnly.xml.contains("<remarks>LACE:"))
+                assertFalse(laceOnly.xml.contains("MOPP"))
+                val laceOnlySnapshot = (laceOnly.companionPayload as CotCompanionPayload.Pli).snapshot
+                assertNull(laceOnlySnapshot.moppGeneration)
+                assertEquals(laceGeneration, laceOnlySnapshot.laceGeneration)
+            } finally {
+                moppAvailability.release(moppOwner)
+                laceAvailability.beginMutation()
+                laceAvailability.finishMutation(realRepo.laceStatusStore.read().revision)
+            }
+            coEvery { repo.snapshotStatusChangePli(any()) } coAnswers {
+                realRepo.snapshotStatusChangePli(firstArg())
+            }
+        }
+        coEvery { repo.snapshotStatusChangePli(any()) } coAnswers {
+            realRepo.snapshotStatusChangePli(firstArg())
+        }
         coEvery { repo.snapshotPli() } returns snapshot.copy(loc = null)
         service.buildAndSendPhysioLocationCotMsg()
         assertNull(sent.poll(150, TimeUnit.MILLISECONDS))
@@ -173,9 +326,19 @@ class InteractionIdentityPliTest {
         assertTrue(fallbackSnapshot.time.time > fallbackSnapshot.loc.timeMillis)
         assertTrue(fallbackSnapshot.loc.ce!! > fix.accuracy)
         assertTrue(fallback.xml.contains("<weartak_location timeMillis='${fix.time - 60_000L}'/>"))
+        for (reason in listOf(PliRefreshReason.MOPP_CHANGED, PliRefreshReason.LACE_CHANGED)) {
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            val update = (sent.poll(3, TimeUnit.SECONDS)!!.companionPayload as CotCompanionPayload.Pli).snapshot
+            assertEquals(fix.time - 60_000L, update.loc!!.timeMillis)
+            assertTrue(update.loc.ce!! > fix.accuracy)
+        }
         currentLocation.value = null
         service.onIdentityPliRefresh(InteractionPliRefresh(PliRefreshReason.CALLSIGN_CHANGED))
         assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+        for (reason in listOf(PliRefreshReason.MOPP_CHANGED, PliRefreshReason.LACE_CHANGED)) {
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+        }
         val reportingClock = CotDispatchService::class.java.getDeclaredField("lastLocationUpdateRcvd").apply {
             isAccessible = true
             setLong(service, 123L)
@@ -186,8 +349,13 @@ class InteractionIdentityPliTest {
         service.onMessageEvent(MessageEvent(MessageEvent.CALLSIGN_TEAM_ROLE_CHANGED, 0))
         assertNull(sent.poll(150, TimeUnit.MILLISECONDS))
         currentLocation.value = fix
+        assertIndependentStatusDispatch()
         shadowOf(app).denyPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
         service.onIdentityPliRefresh(InteractionPliRefresh(PliRefreshReason.CALLSIGN_CHANGED))
         assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+        for (reason in listOf(PliRefreshReason.MOPP_CHANGED, PliRefreshReason.LACE_CHANGED)) {
+            service.onIdentityPliRefresh(InteractionPliRefresh(reason))
+            assertNull(sent.poll(350, TimeUnit.MILLISECONDS))
+        }
     }
 }

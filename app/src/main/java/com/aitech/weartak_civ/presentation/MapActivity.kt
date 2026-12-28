@@ -2851,6 +2851,73 @@ internal fun MapApp(exitActivity: () -> Unit, mapVm: MapViewModel,
             selectedMapTargetKeys != null || selectedMapShapeKey != null ||
             selectedRoute != null || selectedRoutePoint != null
     )
+    val mapVoiceHandler by rememberUpdatedState<(String, Map<String, String>) -> Boolean>({ command, args ->
+        if (lifecycleOwner.lifecycle.currentState != Lifecycle.State.RESUMED ||
+            mapPreview != null || mapOverlayOpen
+        ) false else when (command) {
+            "map.zoom_in" -> { changeZoom(1.0); true }
+            "map.zoom_out" -> { changeZoom(-1.0); true }
+            "map.center" -> if (locationFlow != null) { snapToSelf(); true } else false
+            "map.pitch" -> if (mapSource == MapSource.DEFAULT) {
+                val tilted = cameraState.position.tilt < 22.5
+                MapSourcePreferences(mapPreferences).saveTiltedView(tilted)
+                scope.launch { cameraState.animateTo(mapPitchPosition(cameraState.position, tilted)) }
+                true
+            } else false
+            "map.layer.set" -> {
+                val id = args["layer"]
+                val visible = args["visible"]?.toBooleanStrictOrNull()
+                if (id == null || visible == null || topoLayers.none { it.first == id }) false else {
+                    val layers = layerGroups[id] ?: setOf(id)
+                    hiddenLayers = if (visible) hiddenLayers - layers else hiddenLayers + layers
+                    mapPreferences.edit().putStringSet("hidden_layers", hiddenLayers).apply()
+                    true
+                }
+            }
+            "map.team.set" -> {
+                val teamName = args["team"]
+                val visible = args["visible"]?.toBooleanStrictOrNull()
+                if (teamName == null || visible == null || teamName !in presentTeams) false else {
+                    visibleUserTeams = if (visible) visibleUserTeams + teamName else visibleUserTeams - teamName
+                    mapPreferences.edit().putStringSet("visible_user_teams", visibleUserTeams).apply()
+                    true
+                }
+            }
+            "map.role.set", "map.leo_role.set" -> {
+                val roleName = args["role"]
+                val visible = args["visible"]?.toBooleanStrictOrNull()
+                val leo = command == "map.leo_role.set"
+                if (roleName == null || visible == null ||
+                    roleName !in (if (leo) presentUserRolesLEO else presentUserRoles)
+                ) false else {
+                    if (leo) {
+                        visibleUserRolesLEO = if (visible) visibleUserRolesLEO + roleName else visibleUserRolesLEO - roleName
+                        userRolePreferences.saveLeoRoles(visibleUserRolesLEO)
+                    } else {
+                        visibleUserRoles = if (visible) visibleUserRoles + roleName else visibleUserRoles - roleName
+                        userRolePreferences.saveStandardRoles(visibleUserRoles)
+                    }
+                    true
+                }
+            }
+            "map.channel.set" -> {
+                val server = takChannels.singleOrNull { it.serverId == args["server_id"] }
+                val channel = server?.channels?.singleOrNull { it.name == args["channel"] }
+                val enabled = args["enabled"]?.toBooleanStrictOrNull()
+                if (networkSettingsLocked || server?.status != TakChannelStatus.READY ||
+                    channel == null || channel.updating || enabled == null
+                ) false else {
+                    if (channel.active != enabled) mapVm.updateTakChannel(server.serverId, channel.bitPosition, enabled)
+                    true
+                }
+            }
+            else -> false
+        }
+    })
+    DisposableEffect(lifecycleOwner) {
+        val registration = MapVoiceActions.register { command, arguments -> mapVoiceHandler(command, arguments) }
+        onDispose { registration.close() }
+    }
     DisposableEffect(activity, lifecycleOwner) {
         activity?.setBezelZoomHandler { scroll ->
             // A retained map destination must not consume input on the selected-user screen.

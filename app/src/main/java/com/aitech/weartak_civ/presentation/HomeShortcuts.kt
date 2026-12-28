@@ -448,9 +448,8 @@ private fun HomeShortcutPicker(
     }
 }
 
-internal fun openHomeShortcut(context: Context, shortcut: HomeShortcut) {
-    val builtIn = shortcut as? HomeShortcut.BuiltIn ?: return
-    val intent = when (builtIn.key) {
+internal fun homeShortcutIntent(context: Context, builtIn: HomeShortcut.BuiltIn): Intent =
+    when (builtIn.key) {
         HomeShortcut.MAP.key -> Intent(context, MapActivity::class.java)
         HomeShortcut.CHAT.key -> Intent(context, ChatActivity::class.java)
         HomeShortcut.ALERTS.key -> Intent(context, SosActivity::class.java)
@@ -465,7 +464,10 @@ internal fun openHomeShortcut(context: Context, shortcut: HomeShortcut) {
             error("Time is rendered on the home screen")
         else -> error("Unsupported home shortcut: ${builtIn.key}")
     }
-    context.startActivity(intent)
+
+internal fun openHomeShortcut(context: Context, shortcut: HomeShortcut) {
+    val builtIn = shortcut as? HomeShortcut.BuiltIn ?: return
+    context.startActivity(homeShortcutIntent(context, builtIn))
 }
 
 internal suspend fun openInstalledHomeShortcut(
@@ -474,6 +476,10 @@ internal suspend fun openInstalledHomeShortcut(
     pluginViewModel: PluginViewModel,
 ) {
     when {
+        pluginViewModel.supportsNativeMapOverlay(plugin.pluginId) ->
+            context.startActivity(Intent(context, MapActivity::class.java).apply {
+                putExtra(MapActivity.EXTRA_PLUGIN_MAP_PREVIEW, plugin.pluginId)
+            })
         pluginViewModel.supportsHostedMainUi(plugin.pluginId) ->
             context.startActivity(settingsShortcutIntent(context, hostedPluginMainUiRoute(plugin.pluginId)))
         !PluginActivityLauncher.launch(context, plugin.packageName) ->

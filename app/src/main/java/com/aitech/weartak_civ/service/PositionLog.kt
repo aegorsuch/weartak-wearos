@@ -39,7 +39,12 @@ internal class PositionLog(context: Context) {
     private val currentAttempt = AtomicReference<Tick?>(null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private sealed interface Operation {
-        data class Fix(val uid: String, val location: Location, val generatedDuringCapture: Boolean) : Operation
+        data class Fix(
+            val uid: String,
+            val resourceId: String,
+            val location: Location,
+            val generatedDuringCapture: Boolean
+        ) : Operation
         data class Selection(val key: PositionFixKey, val selected: Boolean, val expected: Boolean) : Operation
         data class Attempt(val key: PositionFixKey, val id: String, val withinInterval: Boolean, val expected: Boolean) : Operation
         data class Untracked(val key: PositionFixKey, val route: PositionUntrackedRoute, val expected: Boolean) : Operation
@@ -55,7 +60,8 @@ internal class PositionLog(context: Context) {
             for (operation in queue) {
                 when (operation) {
                     is Operation.Fix -> try {
-                        if (journal.append(operation.uid, operation.location, operation.generatedDuringCapture))
+                        if (journal.append(operation.uid, operation.resourceId, operation.location,
+                                operation.generatedDuringCapture))
                             fail(IOException("Position log retention limit reached; older fixes discarded"))
                     } catch (error: SQLiteException) {
                         fail(error)
@@ -114,7 +120,9 @@ internal class PositionLog(context: Context) {
         preferences.edit().putBoolean("incomplete", true).apply()
     }
 
-    fun record(uid: String, location: Location) {
+    fun record(uid: String, location: Location) = record(uid, "", location)
+
+    fun record(uid: String, resourceId: String, location: Location) {
         if (!enabled.value) return
         if (uid.isBlank() || location.time <= 0 ||
             !location.latitude.isFinite() || location.latitude !in -90.0..90.0 ||
@@ -122,7 +130,7 @@ internal class PositionLog(context: Context) {
             fail(IOException("Position callback has no valid identity, timestamp, or coordinates"))
             return
         }
-        if (queue.trySend(Operation.Fix(uid, Location(location),
+        if (queue.trySend(Operation.Fix(uid, resourceId.trim(), Location(location),
                 location.elapsedRealtimeNanos >= captureStartNanos)).isFailure)
             fail(IOException("Position log queue overflow"))
     }
@@ -227,7 +235,7 @@ internal enum class PositionUntrackedRoute(val column: String) {
 
 internal class PositionJournal(context: Context, private val maxRows: Int = 50_000,
     private val maxPendingRoutes: Int = 10_000) :
-    SQLiteOpenHelper(context, "position-log.db", null, 7) {
+    SQLiteOpenHelper(context, "position-log.db", null, 8) {
     init {
         require(maxRows > 0 && maxPendingRoutes > 0)
     }
@@ -249,13 +257,14 @@ internal class PositionJournal(context: Context, private val maxRows: Int = 50_0
             sitx_attempts INTEGER NOT NULL DEFAULT 0,
             tak_unresolved INTEGER NOT NULL DEFAULT 0, multicast_unresolved INTEGER NOT NULL DEFAULT 0,
             sitx_unresolved INTEGER NOT NULL DEFAULT 0,
+            resource_id TEXT,
             UNIQUE(uid, provider, fix_ms, elapsed_ns, latitude, longitude)
         )""")
         createPendingRoutes(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 1 || newVersion != 7) throw SQLiteException("Unsupported position log upgrade")
+        if (oldVersion < 1 || newVersion != 8) throw SQLiteException("Unsupported position log upgrade")
         if (oldVersion == 1) {
             db.execSQL("ALTER TABLE fixes ADD COLUMN tak_status TEXT")
             db.execSQL("ALTER TABLE fixes ADD COLUMN tak_written_ms INTEGER")
@@ -282,15 +291,19 @@ internal class PositionJournal(context: Context, private val maxRows: Int = 50_0
             db.execSQL("ALTER TABLE fixes ADD COLUMN plugin_offered INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE fixes ADD COLUMN companion_offered INTEGER NOT NULL DEFAULT 0")
         }
-        db.execSQL("ALTER TABLE fixes ADD COLUMN tak_attempts INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE fixes ADD COLUMN multicast_attempts INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE fixes ADD COLUMN sitx_attempts INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE fixes ADD COLUMN tak_unresolved INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE fixes ADD COLUMN multicast_unresolved INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE fixes ADD COLUMN sitx_unresolved INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 7) {
+            db.execSQL("ALTER TABLE fixes ADD COLUMN tak_attempts INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE fixes ADD COLUMN multicast_attempts INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE fixes ADD COLUMN sitx_attempts INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE fixes ADD COLUMN tak_unresolved INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE fixes ADD COLUMN multicast_unresolved INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE fixes ADD COLUMN sitx_unresolved INTEGER NOT NULL DEFAULT 0")
+            createPendingRoutes(db)
+        }
+        if (oldVersion < 8)
+            db.execSQL("ALTER TABLE fixes ADD COLUMN resource_id TEXT")
         db.execSQL("UPDATE fixes SET tak_status = 'write_unconfirmed' WHERE tak_status = 'not_written'")
         db.execSQL("UPDATE fixes SET multicast_status = 'write_unconfirmed' WHERE multicast_status = 'not_written'")
-        createPendingRoutes(db)
     }
 
     private fun createPendingRoutes(db: SQLiteDatabase) {
@@ -301,12 +314,22 @@ internal class PositionJournal(context: Context, private val maxRows: Int = 50_0
     }
 
     @Synchronized
-    fun append(uid: String, location: Location, generatedDuringCapture: Boolean = false): Boolean {
+    fun append(uid: String, location: Location, generatedDuringCapture: Boolean = false): Boolean =
+        append(uid, "", location, generatedDuringCapture)
+
+    @Synchronized
+    fun append(
+        uid: String,
+        resourceId: String,
+        location: Location,
+        generatedDuringCapture: Boolean = false
+    ): Boolean {
         val db = writableDatabase
         db.beginTransaction()
         try {
             val values = ContentValues().apply {
                 put("uid", uid)
+                if (resourceId.isNotBlank()) put("resource_id", resourceId.trim())
                 put("provider", location.provider.orEmpty())
                 put("fix_ms", location.time)
                 put("elapsed_ns", location.elapsedRealtimeNanos)
@@ -443,7 +466,7 @@ internal class PositionJournal(context: Context, private val maxRows: Int = 50_0
 
     @Synchronized
     fun export(writer: Writer, allowNeverSent: Boolean) {
-        writer.write("device_id,fix_timestamp,latitude_wgs84_deg,longitude_wgs84_deg,horizontal_accuracy_m,bearer,disposition,relayed,tak_status,tak_first_write_timestamp,multicast_status,multicast_first_write_timestamp,sitx_status,sitx_first_accept_timestamp,first_handoff_timestamp,first_handoff_bearer,untracked_offers,tak_attempts,tak_pending,multicast_attempts,multicast_pending,sitx_attempts,sitx_pending\r\n")
+        writer.write("device_id,device_uid,fix_timestamp,latitude_wgs84_deg,longitude_wgs84_deg,horizontal_accuracy_m,bearer,disposition,relayed,tak_status,tak_first_write_timestamp,multicast_status,multicast_first_write_timestamp,sitx_status,sitx_first_accept_timestamp,first_handoff_timestamp,first_handoff_bearer,untracked_offers,tak_attempts,tak_pending,multicast_attempts,multicast_pending,sitx_attempts,sitx_pending\r\n")
         readableDatabase.rawQuery(
             """SELECT uid, fix_ms, latitude, longitude, accuracy_m, tak_status, tak_written_ms,
                multicast_status, multicast_written_ms, sitx_status, sitx_written_ms, disposition,
@@ -453,22 +476,28 @@ internal class PositionJournal(context: Context, private val maxRows: Int = 50_0
                multicast_attempts,
                multicast_unresolved + (SELECT COUNT(*) FROM pending_routes p WHERE p.fix_id = fixes.id AND p.bearer = 'MULTICAST'),
                sitx_attempts,
-               sitx_unresolved + (SELECT COUNT(*) FROM pending_routes p WHERE p.fix_id = fixes.id AND p.bearer = 'SITX')
+               sitx_unresolved + (SELECT COUNT(*) FROM pending_routes p WHERE p.fix_id = fixes.id AND p.bearer = 'SITX'),
+               resource_id
                FROM fixes ORDER BY id""", null
         ).use { cursor ->
             while (cursor.moveToNext()) {
+                val disposition = if (cursor.getInt(17) == 1) "unknown" else cursor.getString(11)
+                    ?: if (allowNeverSent && cursor.getInt(12) == 1 && cursor.getInt(13) == 0 &&
+                        cursor.getInt(14) == 1) "never_sent" else "unknown"
+                val bearer = buildList {
+                    if (cursor.getString(5) == PositionBearer.TAK_SERVER.success) add("TAK_SERVER")
+                    if (cursor.getString(7) == PositionBearer.MULTICAST.success) add("MULTICAST")
+                    if (cursor.getString(9) == PositionBearer.SITX.success) add("SITX")
+                }.joinToString(";").ifEmpty {
+                    if (disposition == "never_sent") "none" else "unknown"
+                }
                 val fields = listOf(
-                    cursor.getString(0), Instant.ofEpochMilli(cursor.getLong(1)).toString(),
+                    cursor.getString(26)?.takeIf { it.isNotBlank() } ?: "unavailable",
+                    cursor.getString(0),
+                    Instant.ofEpochMilli(cursor.getLong(1)).toString(),
                     cursor.getDouble(2).toString(), cursor.getDouble(3).toString(),
                     if (cursor.isNull(4)) "" else cursor.getDouble(4).toString(),
-                    buildList {
-                        if (cursor.getString(5) == PositionBearer.TAK_SERVER.success) add("TAK_SERVER")
-                        if (cursor.getString(7) == PositionBearer.MULTICAST.success) add("MULTICAST")
-                        if (cursor.getString(9) == PositionBearer.SITX.success) add("SITX")
-                    }.joinToString(";"),
-                    if (cursor.getInt(17) == 1) "unknown" else cursor.getString(11)
-                        ?: if (allowNeverSent && cursor.getInt(12) == 1 && cursor.getInt(13) == 0 &&
-                            cursor.getInt(14) == 1) "never_sent" else "unknown", "",
+                    bearer, disposition, "unknown",
                     cursor.getString(5) ?: "", if (cursor.isNull(6)) "" else Instant.ofEpochMilli(cursor.getLong(6)).toString(),
                     cursor.getString(7) ?: "", if (cursor.isNull(8)) "" else Instant.ofEpochMilli(cursor.getLong(8)).toString(),
                     cursor.getString(9) ?: "", if (cursor.isNull(10)) "" else Instant.ofEpochMilli(cursor.getLong(10)).toString(),

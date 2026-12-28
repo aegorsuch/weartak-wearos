@@ -6,6 +6,17 @@ import org.junit.Test
 
 class ServerFormValidationTest {
     @Test
+    fun stagedEndpointEditRequiresExplicitIdentityMigration() {
+        assertTrue(requiresExplicitEndpointMigration(true, false, false, "user", "password",
+            stagedIdentityMigration = true))
+        assertFalse(requiresExplicitEndpointMigration(true, true, false, "user", "password",
+            stagedIdentityMigration = true))
+        assertFalse(requiresExplicitEndpointMigration(false, false, false, "user", "password",
+            stagedIdentityMigration = true))
+        assertFalse(requiresExplicitEndpointMigration(true, false, false, "user", "password"))
+    }
+
+    @Test
     fun requiredValuesAndPortBoundariesMatchAddAndEditRules() {
         fun valid(name: String = "Test", address: String = "example.invalid", port: String = "8089",
                   username: String = "test", password: String = "test-only", optional: Boolean = false) =

@@ -37,6 +37,7 @@ adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) a
 Get-Content -Raw -Encoding UTF8 .\server-ca.pem | adb -s SERIAL shell -T 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev ca-stage'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev ca-stage-clear'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-remove name=Ops address=tak.example.invalid port=8089'
+adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev server-edit-stage name=Ops address=old.example.invalid port=8089 new_address=odin-takx-server.local new_port=8089'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=RECIPIENT_UID title=CALLSIGN message=TEST route=tak'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat destination=All\ Chat\ Rooms title=All\ Chat\ Rooms message=TEST route=multicast'
 adb -s SERIAL shell 'CLASSPATH=$(pm path com.weartak.wearos.dev | cut -d: -f2) app_process /system/bin com.aitech.weartak_civ.service.AdbTestControlLauncher com.weartak.wearos.dev chat-received id=CHAT_REQUEST_ID'
@@ -97,9 +98,14 @@ Companion handoff, and the Disabled reporting strategy; they do not enable
 other endpoints. Disabled reporting does not suppress alerts or markers, which
 may include location information.
 Test chat is not queued for retry when its selected route is unavailable.
-For cancellation, use the alert creation request ID and the same route.
-Cancellation only applies to an active test alert in the running process and
-does not send another emergency SMS. A multicast cancellation gets up to two
+For an active test alert, use its creation request ID and the same route.
+The same command can retry a previously cancelled alert by its exact UID on an
+explicitly selected route if a positional cancellation is still stored in the
+plugin alert journal, its latest activation matches, and its sender matches this
+watch. This journal is not a complete alert history: unknown, superseded,
+active ordinary, and queued alerts are rejected. Historical retries rebuild a
+fresh cancellation through the alert service; they do not replay stored XML.
+Cancellation does not send another emergency SMS. A multicast cancellation gets up to two
 additional guarded sends while the service and test authorization remain active.
 These are best effort; socket writes do not confirm remote cancellation.
 Alert creation requires a valid location;
@@ -125,6 +131,17 @@ It respects managed settings and removes that server's associated approved CA.
 Its success means the change was saved and any running TAK service refreshed.
 If refresh fails after saving, logcat reports `persisted=true`; inspect settings
 before retrying. Do not put credentials in these arguments.
+
+`server-edit-stage` requires a unique existing profile matching the supplied name,
+host, and port and an unused, different destination. It only prefills the existing
+profile editor; it does not save, change identity, or approve a CA. Open that
+profile on the watch within five minutes, select **Same server, new endpoint**,
+review and approve the destination CA fingerprint, and save. Staging expires
+after five minutes, process restart, or disabling ADB Test Controls, and a
+matching editor consumes it once. A successful `result=edit_staged` confirms
+only that the proposal was staged, not that any server was changed or connected.
+Managed or locked server settings reject the command. Use the Release package
+`com.weartak.wearos` in both package positions for Release.
 
 ### Home grid transfer
 

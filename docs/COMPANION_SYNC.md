@@ -33,6 +33,23 @@ The phone must prove its catalog is complete and restored before sending an
 authoritative snapshot that removes absent mirrors; its restore-finished flag
 alone does not establish that proof.
 
+The watch also advertises `phoneRouteDeleteVersion: 1` in `watch_info.payload`.
+Gateway mode enables it only when the phone offers version 1 in
+`gateway_hello` and the watch echoes it in `gateway_ready`. Route upserts may
+include a `revision`, exactly 64 lowercase hexadecimal characters containing
+the sender's SHA-256 revision. Its bytes do not count toward the legacy
+6,000-byte route-record limit; the complete message remains limited to 65,536
+bytes.
+
+A capable phone may send `phone_route_delete` with the same top-level session
+and a payload containing `routeVersion: 1`, the shared `sequence`, original
+`serverId`, `uid`, and the route's last-sent `revision`. The watch removes only
+an unchanged phone mirror imported with that exact revision in the current
+connection session. Malformed, stale, unowned, edited, or mismatched routes
+remain intact; deletion never removes a TAK/network route. The watch-local
+**Remove from watch** action remains local and does not request deletion on the
+phone. Partial updates never imply deletion by omission.
+
 Route display is separate from route-follow navigation. Catalog sync does not
 start, stop, or alter navigation.
 

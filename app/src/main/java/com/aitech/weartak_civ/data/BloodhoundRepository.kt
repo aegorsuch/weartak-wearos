@@ -499,11 +499,33 @@ class BloodhoundRepository(
             _activeUid.value == session.uid
         }
 
+    internal fun startRouteIfNone(route: TakRoute, mode: RouteFollow.StartMode, location: TakRoutePoint?): Boolean =
+        synchronized(bloodhoundStateLock) {
+            if (_routeFollow.value != null || _activeUid.value != null) false else startRoute(route, mode, location)
+        }
+
     fun stopRoute() = synchronized(bloodhoundStateLock) {
         val session = _routeFollow.value ?: return@synchronized
         dismissPhoneRoute(session)
         setRouteSession(null)
         removeTarget(session.uid)
+    }
+
+    internal fun stopRouteIfSession(sessionId: String): Boolean = synchronized(bloodhoundStateLock) {
+        val session = _routeFollow.value?.takeIf { it.localSessionId == sessionId } ?: return@synchronized false
+        stopRoute()
+        true
+    }
+
+    internal fun stopPhoneRouteIfMatches(route: TakRoute): Boolean = synchronized(bloodhoundStateLock) {
+        val session = _routeFollow.value ?: return@synchronized false
+        val exactMirror = session.route == route
+        val matchingPhoneNavigation = session.phoneSessionId != null &&
+            session.route.uid == route.uid && session.route.points == route.points &&
+            session.route.method == route.method
+        if (!exactMirror && !matchingPhoneNavigation) return@synchronized false
+        stopRoute()
+        true
     }
 
     internal fun stopRouteForLocalMapClear() = synchronized(bloodhoundStateLock) {
@@ -645,6 +667,39 @@ class BloodhoundRepository(
             )
         )
     }
+
+    internal fun startLocalMarkerIfAvailable(
+        marker: DataRepository.DroppedMarker,
+        eligible: () -> Boolean,
+    ): Boolean = synchronized(bloodhoundStateLock) {
+        val location = marker.location ?: return@synchronized false
+        val key = SourceCotKey(NON_TAK_BLOODHOUND_SOURCE_ID, marker.uid)
+        val existing = bloodhoundStore.item(key)
+        if (!eligible() || marker.uid.isBlank() || marker.cotType == DataRepository.MarkerCotType.CLEAR ||
+            marker.waitingForUpdatedLocation || !location.lat.isFinite() || !location.lon.isFinite() ||
+            location.lat !in -90.0..90.0 || location.lon !in -180.0..180.0 ||
+            _activeKey.value != null || _routeFollow.value != null ||
+            (visibleKey(marker.uid) != null && visibleKey(marker.uid) != key) ||
+            (existing != null && !existing.bhEvent.tracksLocalMarker)
+        ) return@synchronized false
+        addMarkerTarget(marker.uid, marker.title, marker.markerType.type, location.lat, location.lon,
+            marker.timeDropped, tracksLocalMarker = true)
+        if (visibleKey(marker.uid) != key || bloodhoundStore.item(key)?.bhEvent?.tracksLocalMarker != true) {
+            return@synchronized false
+        }
+        activate(marker.uid)
+        _activeKey.value == key
+    }
+
+    internal fun stopLocalMarkerIfActive(uid: String, timeDropped: Long): Boolean =
+        synchronized(bloodhoundStateLock) {
+            val key = SourceCotKey(NON_TAK_BLOODHOUND_SOURCE_ID, uid)
+            val item = bloodhoundStore.item(key)
+            if (_activeKey.value != key || item?.bhEvent?.tracksLocalMarker != true ||
+                item.bhEvent.timeIssued != timeDropped
+            ) return@synchronized false
+            stopTracking(uid)
+        }
 
     fun addUserTarget(user: DataRepository.ReceivedUser): Boolean =
         synchronized(bloodhoundStateLock) {

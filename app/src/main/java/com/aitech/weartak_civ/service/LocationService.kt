@@ -627,7 +627,8 @@ class LocationService : Service() {
             override fun onLocationChanged(location: Location) {
                 if (listeners[kind] === this) {
                     (application as? com.aitech.weartak_civ.WearTakApplication)
-                        ?.positionLog?.record(MainActivity.device_uid, location)
+                        ?.positionLog?.record(MainActivity.device_uid,
+                            dataRepository.deviceInfo.value.callsign, location)
                     completeFix(location)
                 }
             }
@@ -647,7 +648,10 @@ class LocationService : Service() {
             override fun onLocationResult(result: LocationResult) {
                 if (fusedCallbacks[kind] === this) {
                     val log = (application as? com.aitech.weartak_civ.WearTakApplication)?.positionLog
-                    result.locations.forEach { log?.record(MainActivity.device_uid, it) }
+                    result.locations.forEach {
+                        log?.record(MainActivity.device_uid,
+                            dataRepository.deviceInfo.value.callsign, it)
+                    }
                     result.locations.dropLast(1).forEach {
                         log?.recordSelection(MainActivity.device_uid, it, false)
                     }

@@ -68,12 +68,12 @@ class PluginUiModelsTest {
 
     @Test
     fun goTennaAndTakCadHideOnlyMenuSubtitleForEveryLoadingStatus() {
-        for (id in listOf("com.weartak.plugin.gotenna", "com.weartak.plugin.takcad")) {
+        for (id in listOf("com.weartak.plugin.gotenna", "com.weartak.plugin.gotenna.dev", "com.weartak.plugin.takcad")) {
             for (status in PluginLoadingStatus.entries) {
                 for (subtitle in listOf(null, "Plugin subtitle")) {
                     val plugin = plugin(status, subtitle).copy(
                         pluginId = id,
-                        title = if (id.endsWith("gotenna")) "goTenna" else "TAK CAD",
+                        title = if (id.startsWith("com.weartak.plugin.gotenna")) "goTenna" else "TAK CAD",
                         desc = "Plugin description",
                     )
 
@@ -85,5 +85,11 @@ class PluginUiModelsTest {
                 }
             }
         }
+        assertEquals(
+            "Plugin subtitle",
+            plugin(PluginLoadingStatus.LOADED, "Plugin subtitle").copy(
+                pluginId = "com.weartak.plugin.gotenna.dev.other",
+            ).menuLabel,
+        )
     }
 }

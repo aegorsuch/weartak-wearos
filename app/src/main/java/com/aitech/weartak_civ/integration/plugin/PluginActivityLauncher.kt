@@ -5,7 +5,7 @@ import android.content.Context
 import android.util.Log
 
 internal object PluginActivityLauncher {
-    fun launch(context: Context, packageName: String): Boolean {
+    fun launch(context: Context, packageName: String, allowWearerReview: Boolean = true): Boolean {
         return try {
             // Resolve by package even when unloaded plugins have no cached capabilities.
             val intent = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -18,8 +18,10 @@ internal object PluginActivityLauncher {
                     intent.flags = intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK.inv()
                 }
                 context.startActivity(intent)
-                (context.applicationContext as? com.aitech.weartak_civ.WearTakApplication)
-                    ?.pluginManager?.connectionFor(packageName)?.allowCertificateReviewFromWearerLaunch()
+                if (allowWearerReview) {
+                    (context.applicationContext as? com.aitech.weartak_civ.WearTakApplication)
+                        ?.pluginManager?.connectionFor(packageName)?.allowCertificateReviewFromWearerLaunch()
+                }
                 true
             }
         } catch (e: ActivityNotFoundException) {

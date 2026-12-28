@@ -294,9 +294,8 @@ open class PluginManager(
 
     internal fun updateAudioDetectionHealth(conn: PluginConnection, healthy: Boolean) {
         val packageName = conn.connectionPackageName
-        if (packageName != PluginDetectionEventBridge.DART_PACKAGE &&
-            packageName != PluginDetectionEventBridge.FALCON_PACKAGE
-        ) {
+        if (!AudioDetectorPluginPolicy.authorized(app.packageManager, app.packageName, packageName)) {
+            releaseAudioDetectionPlugin(conn)
             return
         }
         if (!healthy) {
@@ -376,6 +375,10 @@ open class PluginManager(
 
     private fun bind(cn: ComponentName) {
         if (stopped || !isEnabled(cn.packageName) || !networkBindingAllowed(cn.packageName)) return
+        if (cn.packageName == TrustedCommunityPlugin.DEV_PACKAGE) {
+            Log.w(TAG, "Ditto Dev binding rejected: channel-specific traffic fencing is not supported")
+            return
+        }
         if (PluginLifecycleWork.isBusy(cn.packageName)) {
             Log.w(TAG, "Plugin lifecycle busy; replacement remains fenced pkg=${cn.packageName}")
             if ((reconnectAttempts[cn.packageName] ?: 0) >= 5 &&
@@ -439,6 +442,18 @@ open class PluginManager(
 
     internal fun connectionFor(packageName: String): PluginConnection? =
         connections[packageName]
+
+    internal fun handlerConnection(): PluginConnection? {
+        val packageName = when (app.packageName) {
+            "com.weartak.wearos" -> HandlerExertion.PACKAGE
+            DevPluginPolicy.HOST -> HandlerExertion.DEV_PACKAGE
+            else -> return null
+        }
+        if (packageName == HandlerExertion.DEV_PACKAGE &&
+            !DevPluginPolicy.approvedPlugin(app.packageManager, app.packageName, packageName)
+        ) return null
+        return connectionFor(packageName)
+    }
 
     internal fun dittoCotSelected(): Boolean {
         val packageName = TrustedCommunityPlugin.PACKAGE

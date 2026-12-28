@@ -44,6 +44,7 @@ internal fun DiagnosticsDeliveryDestinationsPage(
     uploading: Boolean,
     incomplete: Boolean,
     localAvailable: Boolean,
+    privacyText: Int = R.string.diagnostics_delivery_privacy,
     onBack: () -> Unit,
     onServer: (String) -> Unit,
     onLocal: () -> Unit,
@@ -60,7 +61,7 @@ internal fun DiagnosticsDeliveryDestinationsPage(
     ) {
         item { Text(stringResource(R.string.logging_send), fontSize = 15.sp,
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
-        item { Text(stringResource(R.string.diagnostics_delivery_privacy), fontSize = 11.sp,
+        item { Text(stringResource(privacyText), fontSize = 11.sp,
             textAlign = TextAlign.Center) }
         if (incomplete) item { Text(stringResource(R.string.position_log_failed), fontSize = 11.sp,
             textAlign = TextAlign.Center) }

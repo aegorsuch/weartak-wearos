@@ -74,9 +74,7 @@ internal class HostOpenVpnServicesV1Impl(
 
     override fun registerProvider(provider: IOpenVpnRawTcpProviderV1?): Bundle = guarded {
         val candidate = requireNotNull(provider) { "OpenVPN provider is required" }
-        if (pluginPackage != C.PLUGIN_PACKAGE ||
-            !providerRegistry.register(pluginPackage, expectedUid, candidate)
-        ) {
+        if (!providerRegistry.register(pluginPackage, expectedUid, candidate)) {
             return@guarded C.result(C.UNSUPPORTED, "OpenVPN provider contract is unavailable")
         }
         C.result(C.OK)
@@ -117,6 +115,11 @@ internal class HostOpenVpnServicesV1Impl(
     private inline fun guarded(block: () -> Bundle): Bundle {
         if (Binder.getCallingUid() != expectedUid) {
             Log.w(TAG, "OpenVPN host services rejected UID mismatch")
+            return C.result(C.UNAUTHORIZED)
+        }
+        if (!OpenVpnPluginIdentity.authorized(app.packageManager, app.packageName, pluginPackage)) {
+            Log.w(TAG, "OpenVPN host services rejected plugin identity")
+            close()
             return C.result(C.UNAUTHORIZED)
         }
         synchronized(lock) { if (closed) return C.result(C.CLOSED) }

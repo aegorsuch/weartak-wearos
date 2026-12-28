@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.net.SocketFactory
 
 internal class PluginOpenVpnProviderRegistry(
+    private val hostPackage: String = "com.weartak.wearos",
     private val onChanged: () -> Unit = {},
 ) {
     internal class Registration(
@@ -39,7 +40,7 @@ internal class PluginOpenVpnProviderRegistry(
         expectedUid: Int,
         provider: IOpenVpnRawTcpProviderV1,
     ): Boolean {
-        if (pluginPackage != C.PLUGIN_PACKAGE || expectedUid < 0) return false
+        if (pluginPackage != OpenVpnPluginIdentity.packageForHost(hostPackage) || expectedUid < 0) return false
         val binder = provider.asBinder()
         if (!binder.isBinderAlive) return false
         val apiVersion = try {

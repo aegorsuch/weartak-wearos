@@ -2,8 +2,17 @@ package com.aitech.weartak_civ.integration.plugin
 
 import android.os.IBinder
 import android.os.IInterface
+import android.os.Process
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.test.core.app.ApplicationProvider
+import com.aitech.weartak_civ.WearTakApplication
 import com.weartak.plugin.sdk.openvpn.v1.IOpenVpnRawTcpProviderV1
 import com.weartak.plugin.sdk.openvpn.v1.OpenVpnHostContract as C
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.SocketException
@@ -94,6 +103,7 @@ class PluginOpenVpnProviderRegistryTest {
         val registry = PluginOpenVpnProviderRegistry()
 
         assertFalse(registry.register("com.example.unselected", HOST_UID, provider))
+        assertFalse(registry.register("${C.PLUGIN_PACKAGE}.dev", HOST_UID, provider))
         assertEquals(null, registry.socketFactory(
             pluginPackage = C.PLUGIN_PACKAGE,
             serverId = "configured-server",
@@ -105,6 +115,54 @@ class PluginOpenVpnProviderRegistryTest {
             connectionGeneration = 20,
             allowed = { true },
         ))
+    }
+
+    @Test
+    fun devHostAcceptsOnlyDevOpenVpnPackage() {
+        val registry = PluginOpenVpnProviderRegistry(hostPackage = "com.weartak.wearos.dev")
+
+        assertFalse(registry.register(C.PLUGIN_PACKAGE, HOST_UID, FakeProvider()))
+        assertTrue(registry.register("${C.PLUGIN_PACKAGE}.dev", HOST_UID, FakeProvider()))
+        assertTrue(registry.isConnected("${C.PLUGIN_PACKAGE}.dev", "selected-profile"))
+        assertFalse(registry.isConnected(C.PLUGIN_PACKAGE, "selected-profile"))
+    }
+
+    @Test
+    fun openVpnIdentityRejectsUnknownHost() {
+        assertEquals(C.PLUGIN_PACKAGE, OpenVpnPluginIdentity.packageForHost("com.weartak.wearos"))
+        assertEquals("${C.PLUGIN_PACKAGE}.dev", OpenVpnPluginIdentity.packageForHost("com.weartak.wearos.dev"))
+        assertEquals(null, OpenVpnPluginIdentity.packageForHost("org.example.host"))
+        val registry = PluginOpenVpnProviderRegistry(hostPackage = "org.example.host")
+        assertFalse(registry.register(C.PLUGIN_PACKAGE, HOST_UID, FakeProvider()))
+        assertFalse(registry.register("${C.PLUGIN_PACKAGE}.dev", HOST_UID, FakeProvider()))
+    }
+
+    @Test
+    fun devHostServicesRequireMatchingSignerAndRevokeOnTrustLoss() {
+        val pm = mockk<PackageManager>()
+        val app = mockk<WearTakApplication>(relaxed = true)
+        every { app.packageName } returns DevPluginPolicy.HOST
+        every { app.packageManager } returns pm
+        every { app.applicationContext } returns ApplicationProvider.getApplicationContext<Context>()
+        val pluginPackage = "${C.PLUGIN_PACKAGE}.dev"
+        mockkObject(DevPluginPolicy)
+        try {
+            var approved = true
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, pluginPackage) } answers { approved }
+            assertFalse(OpenVpnPluginIdentity.authorized(pm, DevPluginPolicy.HOST, C.PLUGIN_PACKAGE))
+            assertFalse(OpenVpnPluginIdentity.authorized(pm, "com.weartak.wearos", pluginPackage))
+            val host = HostOpenVpnServicesV1Impl(
+                app, pluginPackage, Process.myUid(),
+                PluginOpenVpnProviderRegistry(DevPluginPolicy.HOST), {}, {},
+            )
+            assertEquals(C.OK, host.capabilities.getString(C.KEY_STATUS))
+            approved = false
+            assertEquals(C.UNAUTHORIZED, host.capabilities.getString(C.KEY_STATUS))
+            approved = true
+            assertEquals(C.CLOSED, host.capabilities.getString(C.KEY_STATUS))
+        } finally {
+            unmockkObject(DevPluginPolicy)
+        }
     }
 
     @Test

@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattServer
 import com.aitech.weartak_civ.cot.CompanionGatewaySession
 import com.aitech.weartak_civ.data.CompanionAppRepository
+import com.aitech.weartak_civ.data.BloodhoundRepository
 import com.aitech.weartak_civ.data.CompanionRouteCatalog
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.data.model.TakRoute
@@ -13,6 +14,7 @@ import com.aitech.weartak_civ.data.model.TakRoutePoint
 import com.aitech.weartak_civ.presentation.MainActivity
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +31,7 @@ class CompanionRouteCatalogTest {
     private val repo by lazy { DataRepository(RuntimeEnvironment.getApplication()) }
     private val gateway = CompanionGatewaySession()
     private val service = CompanionAppService()
+    private val bloodhound = mockk<BloodhoundRepository>(relaxed = true)
     private var bonded = true
     private var ready = true
 
@@ -42,6 +45,7 @@ class CompanionRouteCatalogTest {
         every { cap.companionAppReady } answers { MutableStateFlow(ready) }
         inject("repo\$delegate", lazyOf(repo))
         inject("capRepo\$delegate", lazyOf(cap))
+        inject("bhRepo\$delegate", lazyOf(bloodhound))
         inject("connectedDevice", peer)
         inject("phoneRouteSessionId", "12345678-1234-1234-1234-123456789abc")
         inject("notificationsEnabled", true)
@@ -262,6 +266,14 @@ class CompanionRouteCatalogTest {
         maxRoute.put("padding", "x".repeat(6000 - routeEmptySize))
         assertEquals(6000, maxRoute.toString().toByteArray(Charsets.UTF_8).size)
         assertEquals(1, CompanionRouteCatalog.parse(snapshot(5, maxRoute)).routes.size)
+        val revisedMaxRoute = JSONObject(maxRoute.toString()).put("revision", "a".repeat(64))
+        assertTrue(revisedMaxRoute.toString().toByteArray(Charsets.UTF_8).size > 6000)
+        assertEquals(1, CompanionRouteCatalog.parse(snapshot(5, revisedMaxRoute)).routes.size)
+        val oversizedLegacyRoute = JSONObject(maxRoute.toString())
+            .put("padding", "x".repeat(6000 - routeEmptySize + 1))
+        assertTrue(runCatching {
+            CompanionRouteCatalog.parse(snapshot(5, oversizedLegacyRoute))
+        }.isFailure)
         val fullFrame = snapshot(6, route("frame"))
         val emptyFrameSize = fullFrame.put("padding", "").toString().toByteArray(Charsets.UTF_8).size
         fullFrame.put("padding", "x".repeat(CompanionRouteCatalog.MAX_FRAME_BYTES - emptyFrameSize))
@@ -271,6 +283,75 @@ class CompanionRouteCatalogTest {
         assertTrue(runCatching {
             CompanionRouteCatalog.parse(JSONObject(fullFrame.toString()).put("extra", "x"))
         }.isFailure)
+    }
+
+    @Test fun routeRevisionsAreOptionalAndDeletionFieldsAreStrict() {
+        assertNull(CompanionRouteCatalog.parse(snapshot(0, route("legacy")))
+            .records.single().revision)
+        val revision = "a".repeat(64)
+        assertEquals(revision, CompanionRouteCatalog.parse(snapshot(
+            1, route("versioned").put("revision", revision)
+        )).records.single().revision)
+
+        listOf("A".repeat(64), "a".repeat(63), "g".repeat(64), 123).forEach { invalid ->
+            assertTrue(runCatching {
+                CompanionRouteCatalog.parse(snapshot(2, route("invalid").put("revision", invalid)))
+            }.isFailure)
+        }
+        val invalidDeletes = listOf(
+            deletion(0, "phone", "route", "A".repeat(64)),
+            deletion(-1, "phone", "route", revision),
+            deletion(0, "", "route", revision),
+            deletion(0, "phone", "", revision),
+            deletion(0, "phone", "route", "a".repeat(63))
+        )
+        invalidDeletes.forEach { assertTrue(runCatching {
+            CompanionRouteCatalog.parseDeletion(it)
+        }.isFailure) }
+    }
+
+    @Test fun explicitDeletionUsesSharedSequenceRevisionAndExactCurrentMirror() {
+        val revision = "a".repeat(64)
+        val foreign = TakRoute("same", "Network", listOf(TakRoutePoint(2.0, 2.0)), "tak-server")
+        repo.upsertTakRoute(foreign)
+        receive(snapshot(1, route("same").put("revision", revision)))
+
+        receive(deletion(2, "phone", "same", "b".repeat(64)))
+        assertTrue(repo.takRouteCopies.any { it.uid == "same" && it.phoneMirror })
+        receive(deletion(2, "phone", "same", revision))
+        assertFalse(repo.takRouteCopies.any { it.uid == "same" && it.phoneMirror })
+        assertTrue(repo.takRouteCopies.contains(foreign))
+
+        val secondRevision = "c".repeat(64)
+        receive(partial(3, route("second").put("revision", secondRevision)))
+        val mirror = repo.takRouteCopies.single { it.uid == "second" && it.phoneMirror }
+        repo.upsertTakRoute(mirror.copy(name = "Watch edit"))
+        receive(deletion(4, "phone", "second", secondRevision))
+        assertEquals("Watch edit", repo.takRouteCopies.single { it.uid == "second" && it.phoneMirror }.name)
+        assertTrue(repo.takRouteCopies.contains(foreign))
+        verify(exactly = 1) { bloodhound.stopPhoneRouteIfMatches(any()) }
+    }
+
+    @Test fun gatewayDeletionRequiresNegotiatedCapabilityReadyStateAndCurrentSession() {
+        val revision = "d".repeat(64)
+        gateway.negotiate(JSONObject().put("version", 1).put("session", "legacy-gateway"))
+        gateway.confirm("legacy-gateway")
+        receive(snapshot(0, route("legacy").put("revision", revision)))
+        receive(deletion(1, "phone", "legacy", revision))
+        assertTrue(repo.takRouteCopies.any { it.uid == "legacy" && it.phoneMirror })
+
+        gateway.reset()
+        val ack = gateway.negotiate(JSONObject().put("version", 1).put("session", "delete-gateway")
+            .put("phoneRoutePartialVersion", 1).put("phoneRouteDeleteVersion", 1))
+        assertEquals(1, ack.getInt("phoneRouteDeleteVersion"))
+        receive(snapshot(0, route("new").put("revision", revision)))
+        assertFalse(gateway.ready)
+        gateway.confirm("delete-gateway")
+        receive(snapshot(0, route("new").put("revision", revision)))
+        receive(deletion(1, "phone", "new", revision).put("session", "legacy-gateway"))
+        assertTrue(repo.takRouteCopies.any { it.uid == "new" && it.phoneMirror })
+        receive(deletion(1, "phone", "new", revision))
+        assertFalse(repo.takRouteCopies.any { it.uid == "new" })
     }
 
     private fun route(uid: String) = JSONObject().put("routeVersion", 1).put("serverId", "phone")
@@ -284,6 +365,13 @@ class CompanionRouteCatalogTest {
 
     private fun partial(sequence: Long, vararg routes: JSONObject) =
         snapshot(sequence, *routes).put("msg_type", "phone_routes_partial")
+
+    private fun deletion(sequence: Long, serverId: String, uid: String, revision: String) = JSONObject()
+        .put("msg_type", "phone_route_delete")
+        .put("session", gateway.session ?: CompanionAppService::class.java.getDeclaredField("phoneRouteSessionId")
+            .apply { isAccessible = true }.get(service))
+        .put("payload", JSONObject().put("routeVersion", 1).put("sequence", sequence)
+            .put("serverId", serverId).put("uid", uid).put("revision", revision))
 
     private fun receive(json: JSONObject) {
         CompanionAppService::class.java.getDeclaredMethod("handleCompanionLine", String::class.java)

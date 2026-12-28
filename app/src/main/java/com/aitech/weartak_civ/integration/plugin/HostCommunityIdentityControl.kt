@@ -64,6 +64,7 @@ internal class HostCommunityIdentityControl(
 
 internal object TrustedCommunityPlugin {
     const val PACKAGE = "com.weartak.plugin.ditto"
+    const val DEV_PACKAGE = "$PACKAGE.dev"
     const val GATE_VERSION_NAME = "5.8.4-p79+82730d83"
     private val releaseDigest = "1579b600cd84e619e76a91c2db6b031938c999bc2aad926b9a51ec2b166d348d"
         .chunked(2).map { it.toInt(16).toByte() }.toByteArray()

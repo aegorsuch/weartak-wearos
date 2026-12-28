@@ -32,6 +32,46 @@ class TrackedPluginAlertTest {
 
     private fun tracker() = TrackedPluginAlert(preferences, { clock }, { clock += it })
 
+    private fun cancellationXml(uid: String, sender: String, type: String = "b-a-o-can") =
+        """<event uid="$uid" type="$type" time="2026-01-01T00:00:00Z" start="2026-01-01T00:00:00Z" stale="2026-01-01T00:15:00Z"><point lat="41" lon="-87"/><detail><physiology alertCategory="CAT_TEST" alertDescription="Test" alertPriority="2"><device><uid>$sender</uid></device></physiology><emergency cancel="true"/></detail></event>"""
+
+    @Test fun historicalCancellationRequiresOwnedCurrentPositionalClear() {
+        val tracker = tracker()
+        val clear = TrackedPluginAlert.PendingClear(
+            "alert", "first", true, cancellationXml("alert", "watch"), "watch", "Callsign",
+        )
+        assertTrue(tracker.activate("alert", "first"))
+        assertTrue(tracker.rememberClear(clear))
+        val recovered = tracker().recoverOwnedCancellation("alert", "watch")
+        assertEquals("first", recovered?.activationId)
+        assertEquals(AlertState.CANCEL, recovered?.alertState)
+        assertEquals(2, recovered?.priority)
+        assertFalse(requireNotNull(recovered).sendSms)
+        assertNull(tracker().recoverOwnedCancellation("alert", "other"))
+        assertNull(tracker().recoverOwnedCancellation("unknown", "watch"))
+        assertTrue(tracker.activate("alert", "second"))
+        assertNull(tracker().recoverOwnedCancellation("alert", "watch"))
+    }
+
+    @Test fun historicalCancellationRejectsMismatchedOrInvalidSavedEvents() {
+        val tracker = tracker()
+        fun save(uid: String, xml: String, positional: Boolean = true) {
+            assertTrue(tracker.activate(uid, "first"))
+            assertTrue(tracker.rememberClear(
+                TrackedPluginAlert.PendingClear(uid, "first", positional, xml, "watch", "Callsign")
+            ))
+        }
+        save("wrong-sender", cancellationXml("wrong-sender", "other"))
+        save("wrong-uid", cancellationXml("other", "watch"))
+        save("wrong-type", cancellationXml("wrong-type", "watch", "b-a-o"))
+        save("malformed", "<event")
+        save("non-positional", cancellationXml("non-positional", "watch"), false)
+        save("no-priority", cancellationXml("no-priority", "watch").replace(" alertPriority=\"2\"", ""))
+        listOf("wrong-sender", "wrong-uid", "wrong-type", "malformed", "non-positional", "no-priority").forEach {
+            assertNull(tracker().recoverOwnedCancellation(it, "watch"))
+        }
+    }
+
     private suspend fun TrackedPluginAlert.testSubmit(
         uid: String, activationId: String, state: AlertState, positional: Boolean, xml: String,
         selected: suspend () -> Boolean, ready: () -> Boolean = { true },

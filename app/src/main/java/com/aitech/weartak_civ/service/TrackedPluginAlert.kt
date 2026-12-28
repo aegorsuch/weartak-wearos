@@ -3,6 +3,7 @@ package com.aitech.weartak_civ.service
 import android.content.SharedPreferences
 import android.os.SystemClock
 import android.util.Log
+import com.aitech.weartak_civ.cot.CotMessageParser
 import com.aitech.weartak_civ.data.DataRepository
 import com.aitech.weartak_civ.integration.plugin.PluginTransportHostV1Impl
 import java.security.MessageDigest
@@ -12,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONException
 import org.json.JSONObject
+import org.w3c.dom.Element
 
 internal class TrackedPluginAlert(
     private val preferences: SharedPreferences,
@@ -93,6 +95,33 @@ internal class TrackedPluginAlert(
             emptyList()
         }
     }
+
+    fun recoverOwnedCancellation(uid: String, deviceUid: String): DataRepository.CustomEmergencyAlert? =
+        synchronized(fenceLock) {
+            if (storageFailed || deviceUid.isBlank()) return@synchronized null
+            val latest = preferences.getString(latestKey(uid), null) ?: return@synchronized null
+            val clear = pendingClears().firstOrNull {
+                it.uid == uid && it.activationId == latest && it.positional && it.senderUid == deviceUid
+            } ?: return@synchronized null
+            val event = CotMessageParser.parseEmergencyOrNull(clear.xml) ?: return@synchronized null
+            if (event.uid != uid || event.senderUid != deviceUid || !event.cancelled ||
+                event.type != "b-a-o-can") return@synchronized null
+            val physiology = CotMessageParser.parseDocumentOrNull(clear.xml)
+                ?.getElementsByTagName("physiology")?.item(0) as? Element ?: return@synchronized null
+            val priority = physiology.getAttribute("alertPriority").toIntOrNull()
+                ?.takeIf { it > 0 } ?: return@synchronized null
+            DataRepository.CustomEmergencyAlert(
+                uuid = uid,
+                alertState = DataRepository.AlertState.CANCEL,
+                category = event.category ?: return@synchronized null,
+                description = event.description ?: return@synchronized null,
+                priority = priority,
+                sendSms = false,
+                timeMillis = System.currentTimeMillis(),
+                enqueuedToBeSent = false,
+                activationId = latest,
+            )
+        }
 
     fun cancel(uid: String, activationId: String): Boolean = synchronized(fenceLock) {
         if (storageFailed) return@synchronized false

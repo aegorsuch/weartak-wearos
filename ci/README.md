@@ -223,8 +223,8 @@ References: [job-token allowlists and user permissions](https://docs.gitlab.com/
 
 Run `python ci/build_plugin_sdk.py` before host Gradle. `ci/plugin-sdk.json`
 pins upstream source commit/tree, the additive transport-v1 overlay, and the
-combined release AAR SHA-256. Upstream SDK `35b294158c60ab455eb27ad7e69407efc6a6affc`
-adds the unpublished shared Ditto contracts. This composite retains the
+combined release AAR SHA-256. SDK revision `35b294158c60ab455eb27ad7e69407efc6a6affc`
+introduced the shared Ditto contracts. This composite retains the
 canonical APIs and notices, with 17 frozen
 transport source/AIDL/test files added. The repository includes the overlay-only
 ZIP and per-file inventory under `ci/plugin-sdk-transport/`; both are independently
@@ -255,8 +255,9 @@ AAR. An explicit local `-PweartakPluginSdkAar=<absolute-path>` override remains
 available for integration validation. Neither SDK build nor override grants
 signing, distribution or third-party license rights.
 Host APKs include the pinned SDK GPL license and additional permission unchanged
-under `assets/licenses/weartak-plugin-sdk/`. The public source commit plus pinned
-overlay identify the corresponding combined SDK source. These notices do not
+under `assets/licenses/weartak-plugin-sdk/`. The pinned source commit plus pinned
+overlay identify the corresponding combined SDK source; ensure both are accessible
+to recipients before distributing a dependent binary. These notices do not
 relicense host or third-party material, or authorize distribution of this snapshot.
 
 ### Authenticated local host identity

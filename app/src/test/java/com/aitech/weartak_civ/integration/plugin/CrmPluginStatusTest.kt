@@ -10,6 +10,7 @@
 package com.aitech.weartak_civ.integration.plugin
 
 import android.os.Bundle
+import android.content.pm.PackageManager
 import com.aitech.weartak_civ.data.CrmThresholdRanges
 import com.weartak.plugin.sdk.model.SensorEventParcel
 import org.junit.Assert.assertEquals
@@ -17,6 +18,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -25,6 +30,22 @@ class CrmPluginStatusTest {
     private val now = 100_000L
     private val owner = Any()
     private val store = CrmPluginStatusStore().apply { activate(owner) }
+
+    @Test fun channelAndSignerMustMatch() {
+        val pm = mockk<PackageManager>()
+        mockkObject(DevPluginPolicy)
+        try {
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, CrmPluginPolicy.DEV_PACKAGE) } returns false
+            assertTrue(CrmPluginPolicy.authorized(pm, "com.weartak.wearos", CRM_PLUGIN_PACKAGE))
+            assertFalse(CrmPluginPolicy.authorized(pm, "com.weartak.wearos", CrmPluginPolicy.DEV_PACKAGE))
+            assertFalse(CrmPluginPolicy.authorized(pm, DevPluginPolicy.HOST, CRM_PLUGIN_PACKAGE))
+            assertFalse(CrmPluginPolicy.authorized(pm, DevPluginPolicy.HOST, CrmPluginPolicy.DEV_PACKAGE))
+            every { DevPluginPolicy.approvedPlugin(pm, DevPluginPolicy.HOST, CrmPluginPolicy.DEV_PACKAGE) } returns true
+            assertTrue(CrmPluginPolicy.authorized(pm, DevPluginPolicy.HOST, CrmPluginPolicy.DEV_PACKAGE))
+        } finally {
+            unmockkObject(DevPluginPolicy)
+        }
+    }
 
     private fun event(
         sequence: Long = 0,

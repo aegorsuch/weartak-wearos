@@ -41,6 +41,7 @@ class CompanionWatchInfoTest {
         assertEquals(60, payload.int)
         assertEquals(1, payload.phoneRouteVersion)
         assertEquals(1, payload.phoneRoutePartialVersion)
+        assertEquals(1, payload.phoneRouteDeleteVersion)
         assertNull(payload.phoneRouteSession)
         verify(exactly = 0) { context.getSystemService(Context.BLUETOOTH_SERVICE) }
         verify(exactly = 0) { context.checkPermission(any(), any(), any()) }
@@ -55,6 +56,7 @@ class CompanionWatchInfoTest {
         assertEquals("WATCH", json.getString("standaloneCallsign"))
         assertEquals(1, json.getInt("phoneRouteVersion"))
         assertEquals(1, json.getInt("phoneRoutePartialVersion"))
+        assertEquals(1, json.getInt("phoneRouteDeleteVersion"))
         assertFalse(json.has("phoneRedXVersion"))
         assertFalse(json.has("phoneRedXSession"))
         val capable = JSONObject(repository.envelopeToJson(

@@ -72,6 +72,19 @@ class RouteBloodhoundRepositoryTest {
         assertTrue(repo.bloodhoundMap.value.isEmpty())
     }
 
+    @Test fun voiceRouteOperationsDoNotReplaceOrStopChangedSessions() {
+        assertTrue(repo.startRouteIfNone(route, RouteFollow.StartMode.BEGINNING, null))
+        val originalId = repo.routeFollow.value!!.localSessionId
+        assertFalse(repo.startRouteIfNone(route, RouteFollow.StartMode.BEGINNING, null))
+        assertFalse(repo.stopRouteIfSession("different-session"))
+        assertEquals(originalId, repo.routeFollow.value!!.localSessionId)
+        assertTrue(repo.stopRouteIfSession(originalId))
+        repo.addMarkerTarget("other", "Other", "b-m-p-s-m", 1.0, 1.0, 1L)
+        repo.activate("other")
+        assertFalse(repo.startRouteIfNone(route, RouteFollow.StartMode.BEGINNING, null))
+        assertEquals("other", repo.activeUid.value)
+    }
+
     @Test fun removingRouteStopsOnlyMatchingSource() {
         repo.startRoute(route, RouteFollow.StartMode.BEGINNING, null)
         repo.reconcileRoutes(listOf(route, route.copy(serverId = "other")))

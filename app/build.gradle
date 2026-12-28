@@ -29,6 +29,8 @@ def wearVersionName = wearVersion.getProperty("versionName", "")
 def wearBaseCode = wearVersion.getProperty("baseVersionCode", "")
 def localDevUpdate = providers.gradleProperty("weartakLocalDevUpdate").orNull
 def localDevVersionCode = providers.gradleProperty("weartakLocalDevVersionCode").orNull
+// Temporary endpoint-control CI qualification; remove with adb_endpoint_dev_apk.
+def ciDevVersionCode = providers.gradleProperty("weartakEndpointCiDevVersionCode").orNull
 if (localDevUpdate != null || localDevVersionCode != null) {
     if (localDevUpdate != "true" || localDevVersionCode == null ||
             !(localDevVersionCode ==~ /[1-9][0-9]*/) || !localDevVersionCode.isLong() ||
@@ -39,6 +41,18 @@ if (localDevUpdate != null || localDevVersionCode != null) {
         throw new GradleException("Local Dev update requires a valid version code and only :app:assembleDebug outside CI.")
     }
 }
+if (ciDevVersionCode != null &&
+        (ciDevVersionCode != "680" || localDevUpdate != null || localDevVersionCode != null ||
+        System.getenv("CI_SERVER_HOST") != "git.tak.gov" ||
+        System.getenv("CI_PROJECT_ID") != "6739" ||
+        System.getenv("CI_PROJECT_PATH") != "core/weartak-core/wearos-tak-civ" ||
+        System.getenv("CI_COMMIT_BRANCH") != "aegorsuch-weartak-263-audio-host" ||
+        System.getenv("CI_PIPELINE_SOURCE") != "push" ||
+        System.getenv("CI_JOB_NAME") != "adb_endpoint_dev_apk" ||
+        gradle.startParameter.taskNames != [":app:assembleDebug"])) {
+    throw new GradleException("Endpoint CI Dev version override is restricted to its temporary debug APK job.")
+}
+def devUpdateBuild = localDevUpdate == "true" || ciDevVersionCode != null
 if (wearVersion.stringPropertyNames() != ["versionName", "baseVersionCode"].toSet() ||
         !(wearVersionName ==~ /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))?/) ||
         !(wearBaseCode ==~ /[1-9][0-9]*/) || !wearBaseCode.isLong() ||
@@ -58,7 +72,7 @@ android {
         applicationId "com.weartak.wearos"
         minSdk 34
         targetSdk 34
-        if (localDevUpdate == "true") {
+        if (devUpdateBuild) {
             ndk {
                 abiFilters "armeabi-v7a", "x86_64"
             }
@@ -79,8 +93,8 @@ android {
             throw new GradleException("CI_PIPELINE_IID must be in the versionCode pipeline range (1-9999).")
         }
         def ciPipelineIid = rawPipelineIid?.toInteger()
-        if (localDevUpdate == "true") {
-            versionCode localDevVersionCode.toInteger()
+        if (devUpdateBuild) {
+            versionCode((ciDevVersionCode ?: localDevVersionCode).toInteger())
             versionName baseVersionName
         } else if (ciPipelineIid != null) {
             versionCode baseVersionCode * 10000 + ciPipelineIid
@@ -264,11 +278,11 @@ android {
             [":app:clean", ":app:assembleRelease"],
     ]
     def requestedTasks = gradle.startParameter.taskNames.collect { it.tokenize(':').last().toLowerCase() }
-    if (localDevUpdate == "true" && (emulatorAbi != null || debugAbi != null ||
+    if (devUpdateBuild && (emulatorAbi != null || debugAbi != null ||
             arm64Qualification != null ||
             providers.gradleProperty("weartakWarningUiDemo").orElse("false").get() == "true" ||
             providers.gradleProperty("weartakDittoUiDemo").orElse("false").get() == "true")) {
-        throw new GradleException("Local Dev update cannot be combined with ABI or diagnostic overrides.")
+        throw new GradleException("Dev update cannot be combined with ABI or diagnostic overrides.")
     }
     if (arm64Qualification != null &&
             (arm64Qualification != "true" ||
@@ -302,7 +316,7 @@ android {
         abi {
             enable !isBuildingBundle && !gradle.startParameter.taskNames.any { it.toLowerCase().contains("nearbyfixture") }
             reset()
-            if (localDevUpdate == "true") {
+            if (devUpdateBuild) {
                 include "armeabi-v7a", "x86_64"
                 universalApk true
             } else {

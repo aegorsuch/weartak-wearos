@@ -207,7 +207,9 @@ class WearTakApplication : Application() {
 
         pluginStateStore = PluginStateStore(applicationContext)
         openVpnProviderRegistry =
-            com.aitech.weartak_civ.integration.plugin.PluginOpenVpnProviderRegistry {
+            com.aitech.weartak_civ.integration.plugin.PluginOpenVpnProviderRegistry(
+                hostPackage = packageName,
+            ) {
                 com.aitech.weartak_civ.service.TAKConnectService.onOpenVpnProviderChanged()
             }
         pluginIngress = PluginIngressPort(this)

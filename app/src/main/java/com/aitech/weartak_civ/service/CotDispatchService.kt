@@ -358,14 +358,39 @@ class CotDispatchService : Service() {
         startSendChatMessageCollector()
 
         startAnyEndpointConnectedCollector()
-        serviceScope.launch {
-            com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.updates.drop(1).collect {
-                if (com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isSettled())
-                    dataRepository.requestInteractionPliRefresh(PliRefreshReason.LACE_CHANGED)
-            }
-        }
+        startStatusPliRefresh()
         startOutboundPliAnnouncements()
         startPendingPluginAlertClears()
+    }
+
+    internal fun startStatusPliRefresh() {
+        serviceScope.launch {
+            var previousMopp: com.aitech.weartak_civ.data.MoppStatus? = null
+            var previousLace: com.aitech.weartak_civ.data.LaceReport? = null
+            var moppInitialized = false
+            var laceInitialized = false
+            var moppPending = false
+            dataRepository.selfStatusInputs().collect { input ->
+                val mopp = input.policy.savedMopp?.status.takeIf { input.policy.moppEnabled }
+                val moppChanged = moppInitialized && previousMopp != mopp
+                previousMopp = mopp
+                moppInitialized = true
+                val laceCurrent = com.aitech.weartak_civ.integration.plugin.LacePluginAvailability.isCurrent(input.laceGeneration)
+                val refreshMopp = moppChanged || (moppPending && laceCurrent)
+                moppPending = (moppPending || moppChanged) && !laceCurrent
+                val lace = input.policy.lace?.report
+                val laceChanged = laceCurrent && laceInitialized && previousLace != lace
+                if (laceCurrent) {
+                    previousLace = lace
+                    laceInitialized = true
+                }
+                if (refreshMopp || laceChanged) {
+                    dataRepository.requestInteractionPliRefresh(
+                        if (refreshMopp) PliRefreshReason.MOPP_CHANGED else PliRefreshReason.LACE_CHANGED
+                    )
+                }
+            }
+        }
     }
 
     private fun startAnyEndpointConnectedCollector() {
@@ -797,7 +822,28 @@ class CotDispatchService : Service() {
                 return@withLock
             }
             val alert = manualAlertMap[uid]
-            if (alert?.testDispatch == null) {
+            if (alert == null) {
+                if (physioAndAutoGenAlertMap.containsKey(uid) ||
+                    pendingManualAlertQueue.any { it.alert.uuid == uid } ||
+                    pendingPhysioAndAutoGenAlertQueue.any { it.alert.uuid == uid }) {
+                    Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=alert_active_or_queued")
+                    return@withLock
+                }
+                val historical = trackedPluginAlert.recoverOwnedCancellation(uid, MainActivity.device_uid)
+                if (historical == null) {
+                    Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=unknown_owned_cancellation")
+                    return@withLock
+                }
+                if (!adbAlertRouteReady(test)) {
+                    Log.w("WearTAK-AdbTest", "request=${test.requestId} result=not_offered")
+                    return@withLock
+                }
+                sendEmergencyAlert(CustomEmergencyAlertWithAddedState(
+                    smsSent = false, alert = historical.copy(testDispatch = test),
+                ))
+                return@withLock
+            }
+            if (alert.testDispatch == null) {
                 Log.w("WearTAK-AdbTest", "request=${test.requestId} rejected=not_test_alert")
                 return@withLock
             }
@@ -1614,7 +1660,8 @@ class CotDispatchService : Service() {
 
     private fun buildPluginHailDetail(snapshot: DataRepository.PliSnapshot): String {
         val app = applicationContext as WearTakApplication
-        val connection = app.pluginManager.connectionFor(HailPliPolicy.PACKAGE) ?: return ""
+        val pluginPackage = HailPliPolicy.packageForHost(app.packageName) ?: return ""
+        val connection = app.pluginManager.connectionFor(pluginPackage) ?: return ""
         val managedPolicy = dataRepository.managedHailServicePolicy.value
         val physio = snapshot.physioData.data
         val request = PliSnapshotV1(
@@ -2181,12 +2228,18 @@ class CotDispatchService : Service() {
     @Subscribe(threadMode = ThreadMode.MAIN)
     fun onIdentityPliRefresh(event: InteractionPliRefresh) {
         if (event.reason !in setOf(
-                PliRefreshReason.CALLSIGN_CHANGED, PliRefreshReason.TEAM_CHANGED, PliRefreshReason.ROLE_CHANGED
+                PliRefreshReason.CALLSIGN_CHANGED, PliRefreshReason.TEAM_CHANGED, PliRefreshReason.ROLE_CHANGED,
+                PliRefreshReason.MOPP_CHANGED, PliRefreshReason.LACE_CHANGED
             )) return
         identityPliJob?.cancel()
         identityPliJob = serviceScope.launch {
             // Merge settings saved together while the independent new GPS acquisition continues.
             kotlinx.coroutines.delay(150L)
+            val statusChange = event.reason == PliRefreshReason.MOPP_CHANGED || event.reason == PliRefreshReason.LACE_CHANGED
+            if (statusChange && !locationAnnouncementAllowed()) {
+                Log.i(TAG, "Status PLI refresh denied: location disabled or permission missing")
+                return@launch
+            }
             if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED &&
                 androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) !=
@@ -2199,8 +2252,15 @@ class CotDispatchService : Service() {
                 Log.i(TAG, "Identity PLI awaits first GPS fix: ${event.reason}")
                 return@launch
             }
-            val base = dataRepository.snapshotInteractionPli(location)
+            val base = if (statusChange) dataRepository.snapshotStatusChangePli(location)
+                else dataRepository.snapshotInteractionPli(location)
             val now = System.currentTimeMillis()
+            if (statusChange && (!locationAnnouncementAllowed() ||
+                    !dataRepository.isCurrentLocationInput(location) ||
+                    base.loc?.let { com.aitech.weartak_civ.cot.EmergencyLocationPolicy.usable(it) } != true)) {
+                Log.i(TAG, "Status PLI refresh denied: location unavailable or input changed")
+                return@launch
+            }
             val snapshot = base.copy(
                 loc = com.aitech.weartak_civ.cot.EmergencyLocationPolicy.forDispatch(base.loc, now),
                 time = if (now - location.time > FRESH_GPS_INTERVAL_MILLIS) {

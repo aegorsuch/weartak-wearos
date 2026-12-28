@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
 
 internal object HandlerExertion {
     const val PACKAGE = "com.weartak.plugin.handler"
+    const val DEV_PACKAGE = "$PACKAGE.dev"
     private const val KEY = "handler_exertion_fraction"
     private const val TIMEOUT_MS = 300L
     // A stuck Binder call retains the only slot until it returns, without blocking plugin teardown.
@@ -29,14 +30,17 @@ internal object HandlerExertion {
     }
 
     suspend fun read(manager: PluginManager): Double? {
-        val connection = manager.connectionFor(PACKAGE) ?: return null
+        val connection = manager.handlerConnection() ?: return null
         val result = CompletableDeferred<Double?>()
         val started = SystemClock.elapsedRealtime()
         try {
             worker.execute {
                 try {
                     val value = value(connection.handlerStatus())
-                    result.complete(value.takeIf { SystemClock.elapsedRealtime() - started <= TIMEOUT_MS })
+                    result.complete(value.takeIf {
+                        SystemClock.elapsedRealtime() - started <= TIMEOUT_MS &&
+                            manager.handlerConnection() === connection
+                    })
                 } catch (error: android.os.RemoteException) {
                     Log.w("HandlerExertion", "Handler status unavailable", error)
                     result.complete(null)

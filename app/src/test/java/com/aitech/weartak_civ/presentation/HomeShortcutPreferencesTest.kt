@@ -1,9 +1,20 @@
 package com.aitech.weartak_civ.presentation
 
+import android.app.Activity
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.aitech.weartak_civ.integration.plugin.PluginActivityLauncher
 import com.aitech.weartak_civ.integration.plugin.PluginLoadingStatus
 import com.aitech.weartak_civ.integration.plugin.PluginUI
+import com.aitech.weartak_civ.integration.plugin.PluginViewModel
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import io.mockk.verify
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,7 +23,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class HomeShortcutPreferencesTest {
@@ -272,6 +285,67 @@ class HomeShortcutPreferencesTest {
         assertEquals("plugin_main_ui/example.plugin", settingsShortcutRoute(intent))
         assertThrows(IllegalArgumentException::class.java) {
             settingsShortcutIntent(context, "plugin_main_ui/../plugins")
+        }
+    }
+
+    @Test
+    fun nativeMapPluginShortcutOpensMapBeforeHostedUi() = runBlocking {
+        val plugin = PluginUI(
+            icon = null, title = "UAS Tool", desc = "",
+            loadingStatus = PluginLoadingStatus.LOADED, pluginId = "example.uas",
+            versionName = "1", packageName = "example.uas",
+        )
+        val viewModel = mockk<PluginViewModel>()
+        coEvery { viewModel.supportsNativeMapOverlay(plugin.pluginId) } returns true
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+
+        openInstalledHomeShortcut(activity, plugin, viewModel)
+
+        val intent = shadowOf(activity).nextStartedActivity
+        assertEquals(MapActivity::class.java.name, intent.component?.className)
+        assertEquals(plugin.pluginId, intent.getStringExtra(MapActivity.EXTRA_PLUGIN_MAP_PREVIEW))
+        coVerify(exactly = 0) { viewModel.supportsHostedMainUi(any()) }
+    }
+
+    @Test
+    fun hostedPluginShortcutStillOpensHostedUi() = runBlocking {
+        val plugin = PluginUI(
+            icon = null, title = "Example", desc = "",
+            loadingStatus = PluginLoadingStatus.LOADED, pluginId = "example.plugin",
+            versionName = "1", packageName = "example.plugin",
+        )
+        val viewModel = mockk<PluginViewModel>()
+        coEvery { viewModel.supportsNativeMapOverlay(plugin.pluginId) } returns false
+        coEvery { viewModel.supportsHostedMainUi(plugin.pluginId) } returns true
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+
+        openInstalledHomeShortcut(activity, plugin, viewModel)
+
+        val intent = shadowOf(activity).nextStartedActivity
+        assertEquals("plugin_main_ui/example.plugin", settingsShortcutRoute(intent))
+    }
+
+    @Test
+    fun pluginWithoutHostedUiStillLaunchesItsActivity() = runBlocking {
+        val plugin = PluginUI(
+            icon = null, title = "Example", desc = "",
+            loadingStatus = PluginLoadingStatus.LOADED, pluginId = "example.plugin",
+            versionName = "1", packageName = "example.plugin",
+        )
+        val viewModel = mockk<PluginViewModel>()
+        coEvery { viewModel.supportsNativeMapOverlay(plugin.pluginId) } returns false
+        coEvery { viewModel.supportsHostedMainUi(plugin.pluginId) } returns false
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        mockkObject(PluginActivityLauncher)
+        try {
+            every { PluginActivityLauncher.launch(activity, plugin.packageName) } returns true
+
+            openInstalledHomeShortcut(activity, plugin, viewModel)
+
+            verify(exactly = 1) { PluginActivityLauncher.launch(activity, plugin.packageName) }
+            assertNull(shadowOf(activity).nextStartedActivity)
+        } finally {
+            unmockkObject(PluginActivityLauncher)
         }
     }
 

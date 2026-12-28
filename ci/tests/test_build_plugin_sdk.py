@@ -90,6 +90,27 @@ class WindowsCandidateChecksumContextTests(unittest.TestCase):
                 self.assertEqual(fetch.call_args.args[2], builder.WEARTAK_438_SDK_COMMIT)
                 self.assertEqual(builder.WEARTAK_438_SDK_TREE, "6c68cd240213980af9d2a9caf2352440c11b3114")
 
+    def test_nearby_drop_candidate_requires_protected_ci_and_fixed_revision(self):
+        with patch.object(builder.sys, "argv", ["build_plugin_sdk.py", "--candidate-nearby-drop-hash"]), \
+             patch.dict(builder.os.environ, {}, clear=True):
+            with self.assertRaises(RuntimeError):
+                builder.main()
+        environment = dict(self.environment, CI_COMMIT_SHA="a" * 40)
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(builder.sys, "argv", ["build_plugin_sdk.py", "--candidate-nearby-drop-hash"]), \
+                 patch.object(builder.sys, "platform", "windows"), \
+                 patch.dict(builder.os.environ, environment, clear=True), \
+                 patch.object(builder.tempfile, "TemporaryDirectory", return_value=SimpleNamespace(name=directory)), \
+                 patch.object(builder, "run", return_value=builder.TAK_GOV_SDK_REPOSITORY), \
+                 patch.object(builder, "verify_checkout_clean"), \
+                 patch.object(builder, "verify_candidate_core_checkout") as core_check, \
+                 patch.object(builder, "fetch_source", side_effect=RuntimeError("stop before fetch")) as fetch:
+                with self.assertRaisesRegex(RuntimeError, "stop before fetch"):
+                    builder.main()
+                core_check.assert_called_once_with(builder.ROOT, environment["CI_COMMIT_SHA"])
+                self.assertEqual(fetch.call_args.args[2], builder.NEARBY_DROP_SDK_COMMIT)
+                self.assertEqual(builder.NEARBY_DROP_SDK_TREE, "d0c7a05f2149d55bcfe984d823714d542509d23b")
+
     def test_438_core_checkout_must_match_ci_commit_and_be_clean(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

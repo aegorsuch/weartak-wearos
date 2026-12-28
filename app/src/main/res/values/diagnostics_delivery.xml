@@ -9,4 +9,7 @@
     <string name="diagnostics_delivery_unconfirmed">No receipt received. Delivery unconfirmed.</string>
     <string name="diagnostics_delivery_failed">Send failed. Check connection and retry.</string>
     <string name="diagnostics_delivery_privacy">Logs may contain sensitive location history. Local delivery uses unencrypted Wi-Fi. Server uploads may be accessible to others.</string>
+    <string name="plugin_log_delivery_privacy">Plugin logs may contain sensitive information. Local delivery uses unencrypted Wi-Fi. Server uploads may be accessible to others.</string>
+    <string name="plugin_log_delivery_confirm">Send plugin logs to %1$s?</string>
+    <string name="plugin_log_delivery_send">Send logs</string>
 </resources>
